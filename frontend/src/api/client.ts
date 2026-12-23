@@ -25,6 +25,7 @@ import type {
   Price,
   PriceFreshness,
   PriceHistory,
+  PriceRefresh,
   PushSubscription,
   RecognizeResponse,
   Scan,
@@ -351,6 +352,24 @@ export async function removeSoldLot(lotId: number): Promise<void> {
   if (!response.ok) {
     throw new Error(`request failed: ${response.status}`);
   }
+}
+
+export async function changePrinting(id: number, variant: string, quantity: number): Promise<void> {
+  await expectJsonOrDetail<CollectionItem>(
+    await fetch(`${BASE}/collection/${id}/printing`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ variant, quantity }),
+    }),
+  );
+}
+
+export async function startPriceRefresh(): Promise<PriceRefresh> {
+  return expectJson<PriceRefresh>(await fetch(`${BASE}/collection/prices/refresh`, { method: "POST" }));
+}
+
+export async function getPriceRefresh(): Promise<PriceRefresh> {
+  return expectJson<PriceRefresh>(await fetch(`${BASE}/collection/prices/refresh`));
 }
 
 export async function patchCollectionItem(

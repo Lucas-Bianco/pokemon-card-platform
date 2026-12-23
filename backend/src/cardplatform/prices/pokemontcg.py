@@ -36,8 +36,11 @@ class PokemonTcgIoProvider:
 
     def __init__(self, settings: Settings | None = None) -> None:
         self.settings = settings or default_settings
+        #: True when the last fetch got no answer, as opposed to "this card has no price".
+        self.gave_up = False
 
     def fetch(self, card_id: str) -> list[PriceQuote]:
+        self.gave_up = False
         payload = self._get_card(card_id)
         if payload is None:
             return []
@@ -88,8 +91,10 @@ class PokemonTcgIoProvider:
         try:
             return _attempt()
         except _TerminalHttpError:
+            self.gave_up = True
             return None
         except RetryError:
+            self.gave_up = True
             logger.error(
                 "price fetch gave up for %s after %s attempts",
                 card_id,

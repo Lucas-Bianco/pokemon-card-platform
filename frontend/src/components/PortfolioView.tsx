@@ -12,6 +12,8 @@ import CardArt from "./CardArt";
 import InsuranceValue from "./InsuranceValue";
 import Diversification from "./Diversification";
 import PortfolioHistoryChart from "./PortfolioHistoryChart";
+import PriceUpdater from "./PriceUpdater";
+import PrintingPicker from "./PrintingPicker";
 import PriceFreshness from "./PriceFreshness";
 import AcquisitionTimelineChart from "./AcquisitionTimelineChart";
 import VaultExport from "./VaultExport";
@@ -344,6 +346,7 @@ export default function PortfolioView({ onOpenCard, onScan }: Props) {
               : gainCards < items.length &&
                 ` Gain or loss covers the ${gainCards === 1 ? "one card" : `${gainCards} cards`} with a price you paid.`}
           </p>
+          <PriceUpdater onUpdated={load} />
 
           <div className="collection-tools">
             <div className="segmented" role="group" aria-label="Layout">
@@ -429,7 +432,7 @@ export default function PortfolioView({ onOpenCard, onScan }: Props) {
                           {item.card_name}
                         </td>
                         <td data-label="Finish" className="col-variant">
-                          {finishLabel(item.variant)}
+                          {finishLabel(item.printing ?? item.variant)}
                         </td>
                         <td data-label="Set" className="muted col-set">
                           {item.set_name}
@@ -493,6 +496,7 @@ export default function PortfolioView({ onOpenCard, onScan }: Props) {
                   {sourceLabel(openItem.market_source)}, {formatStaleness(openItem.market_source_updated_at)}
                 </p>
               )}
+              <PrintingPicker item={openItem} onChanged={load} />
               {renderHistory(openItem)}
               <div className="tray-actions">
                 {onOpenCard && editing !== openItem.id && (
@@ -600,7 +604,7 @@ function Tray({
             {item.card_name}
           </h2>
           <p className="muted small">
-            {item.set_name}, {finishLabel(item.variant).toLowerCase()}
+            {item.set_name}, {finishLabel(item.printing ?? item.variant).toLowerCase()}
             {item.quantity > 1 ? `, ${item.quantity} copies` : ""}
           </p>
         </div>

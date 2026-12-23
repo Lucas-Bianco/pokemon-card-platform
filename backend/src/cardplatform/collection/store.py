@@ -47,6 +47,8 @@ class PortfolioItem:
     priced: bool
     # Catalog art, so the Vault can show the card itself. None when the catalog has none.
     image_small: str | None = None
+    # What `variant` means for this card: "normal" on a holo-only card is the holo.
+    printing: str | None = None
 
 
 @dataclass(frozen=True)
@@ -962,6 +964,55 @@ class CollectionStore:
         self.session.commit()
         return item
 
+    def change_printing(self, item_id: int, variant: str, quantity: int | None = None) -> CollectionItem:
+        """Say which printing some or all copies of a holding are. Returns the row that
+        now holds them. LookupError for an unknown holding.
+
+        Copies join an existing row of that printing only when the purchase details agree:
+        a row holds one price paid, so merging different ones would lose a figure.
+        """
+        item = self.session.get(CollectionItem, item_id)
+        if item is None:
+            raise LookupError(f"unknown item: {item_id!r}")
+        moving = item.quantity if quantity is None else quantity
+        if not 1 <= moving <= item.quantity:
+            raise ValueError(f"You have {item.quantity} of these.")
+        if variant == item.variant:
+            return item
+
+        target = self._find(item.card_id, variant)
+        if target is not None and (target.acquired_price, target.condition) != (
+            item.acquired_price,
+            item.condition,
+        ):
+            raise ValueError(
+                "You already have that printing with a different price paid or condition. "
+                "Make them match first, then try again."
+            )
+        if target is None and moving == item.quantity:
+            item.variant = variant
+            self.session.commit()
+            return item
+        if target is None:
+            target = CollectionItem(
+                card_id=item.card_id,
+                variant=variant,
+                quantity=0,
+                condition=item.condition,
+                acquired_price=item.acquired_price,
+                acquired_at=item.acquired_at,
+                notes=item.notes,
+            )
+            self.session.add(target)
+        elif item.notes and item.notes != target.notes:
+            target.notes = f"{target.notes}; {item.notes}" if target.notes else item.notes
+        target.quantity += moving
+        item.quantity -= moving
+        if item.quantity == 0:
+            self.session.delete(item)
+        self.session.commit()
+        return target
+
     def _portfolio_item(self, row: CollectionItem) -> PortfolioItem:
         snapshot = self.prices.latest_price(row.card_id, row.variant)
         market = snapshot.market if snapshot is not None else None
@@ -987,6 +1038,7 @@ class CollectionStore:
             market_source_updated_at=snapshot.source_updated_at if priced else None,
             unrealized=unrealized,
             priced=priced,
+            printing=self.prices.printing(row.card_id, row.variant),
             image_small=row.card.image_small,
         )
 

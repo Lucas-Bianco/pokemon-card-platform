@@ -9,7 +9,7 @@ import json
 import logging
 import uuid
 from datetime import datetime, timezone
-from typing import Iterator
+from typing import Iterator, Literal
 
 from fastapi import Body, Depends, FastAPI, File, HTTPException, Query, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
@@ -70,6 +70,7 @@ from cardplatform.db.session import Database
 from cardplatform.prices import sold_comps_api_models as sold_models
 from cardplatform.prices.ebay_listings import EbayListingsProvider, parse_ebay_item_id
 from cardplatform.prices.listings_service import ListingsService
+from cardplatform.prices.refresher import PriceRefresher
 from cardplatform.prices.service import PriceService
 from cardplatform.recognition import detectors
 from cardplatform.scans.store import ScanStore
@@ -174,6 +175,17 @@ def get_recognition_stack() -> dict:
             "reader": CollectorNumberReader(),
         }
     return _recognition_stack
+
+
+_price_refresher: PriceRefresher | None = None
+
+
+def get_price_refresher() -> PriceRefresher:
+    """One per process, so two taps never start two updates."""
+    global _price_refresher
+    if _price_refresher is None:
+        _price_refresher = PriceRefresher(lambda: _get_database().session(), get_price_provider)
+    return _price_refresher
 
 
 def get_price_provider():
@@ -487,6 +499,26 @@ class CollectionItemUpdate(BaseModel):
     notes: str | None = None
 
 
+class PrintingChange(BaseModel):
+    """Omit `quantity` to change every copy."""
+
+    variant: Literal[
+        "normal", "holofoil", "reverseHolofoil", "1stEditionHolofoil", "1stEditionNormal",
+        "unlimitedHolofoil", "unlimited", "1stEdition",
+    ]
+    quantity: int | None = Field(default=None, ge=1)
+
+
+class PriceRefreshOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    running: bool
+    total: int
+    done: int
+    updated: int
+    failed: int
+
+
 class PortfolioItemOut(BaseModel):
     id: int
     card_id: str
@@ -505,6 +537,7 @@ class PortfolioItemOut(BaseModel):
     unrealized: float | None
     priced: bool
     image_small: str | None = None
+    printing: str | None = None
 
 
 class AllocationOut(BaseModel):
@@ -1878,6 +1911,29 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         return _item_out(item)
 
+    @app.post("/collection/{item_id}/printing", response_model=CollectionItemOut)
+    def change_printing(
+        item_id: int, payload: PrintingChange, session: Session = Depends(get_session)
+    ) -> CollectionItemOut:
+        try:
+            item = CollectionStore(session).change_printing(
+                item_id, payload.variant, payload.quantity
+            )
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return _item_out(item)
+
+    @app.post("/collection/prices/refresh", response_model=PriceRefreshOut, status_code=202)
+    def start_price_refresh(refresher: PriceRefresher = Depends(get_price_refresher)):
+        """Update every owned card's price in the background. Safe to call twice."""
+        return refresher.start()
+
+    @app.get("/collection/prices/refresh", response_model=PriceRefreshOut)
+    def price_refresh_status(refresher: PriceRefresher = Depends(get_price_refresher)):
+        return refresher.status
+
     @app.delete("/collection")
     def delete_collection_item(
         card_id: str = Query(...),
@@ -2894,6 +2950,7 @@ def _portfolio_item_out(item: PortfolioItem) -> PortfolioItemOut:
         unrealized=item.unrealized,
         priced=item.priced,
         image_small=item.image_small,
+        printing=item.printing,
     )
 
 

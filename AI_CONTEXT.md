@@ -72,7 +72,7 @@ Site: https://lucas-bianco.github.io/pokemon-card-platform/
 | 28 | On-device scanning — recognise with no backend | Planned, branch decision pending. The PWA is already offline-capable and OCR is already ONNX (rapidocr-onnxruntime), so the remaining pieces are a quantised encoder and shipping the ~40 MB index. Would make the scanner work with no server at all and removes the largest barrier to publishing (row 14). Potentially major; costs a real evaluation of accuracy loss from quantisation, scored against the zero-regression bar like any recognition change |
 | 29 | Physical card sorter — a machine that feeds cards past a camera, recognises each one and drops it in the right bin | ⬜ Idea (Lucas, 2026-12-01), needs a design. **Why (his words):** it's "another thing that allows me to get physical tech create": a hands-on hardware build (mechanics, motors, sensors, electronics), not only software. Builds on Phase 1a recognition + Phase 4 bulk mode: one card at a time under fixed lighting is the easiest possible recognition case. Sketch, not decided: a 3D-printed feeder (Lucas has an X2D and an A1) with a friction roller or a suction arm, a fixed overhead camera, and a servo-driven gate or carousel into bins. Sort rules chosen in the app: by set, by value band (via `PriceService.latest_price`, never ad hoc), by type, or "keep / bulk". The honesty rule still applies: an `ambiguous` card goes to a separate "check me" bin, never guessed. Each sorted card is logged to the collection, which also feeds Binder memory (row 26). Open questions: hardware budget, controller (an Oryx Pi or a microcontroller), sleeves/toploaders, damage risk to cards |
 
-**Tests:** 1000 backend (pytest) + 457 frontend (vitest), 2026-12-22.
+**Tests:** 1009 backend (pytest) + 463 frontend (vitest), 2026-12-22.
 
 ### UI — "Grading Lab" (2026-08-01)
 
@@ -1759,3 +1759,17 @@ Effect on his collection: total 1,787.97 → 1,779.35 (small only because errors
 The card page's "Compare prices" (`PriceSources.tsx`) lists every source with its own currency and date. It warns
 when the numbers differ by 1.5 times or more, which no recent euro/dollar rate explains. Nothing is converted.
 These are ungraded prices, also for cards noted as graded.
+
+## Updating prices from the app, and choosing a printing (2026-12-22)
+
+- **Update prices** (Collection page). `POST /collection/prices/refresh` starts `PriceRefresher`
+  (`prices/refresher.py`): one background thread per server process, one card at a time, a session per card.
+  `GET` on the same path reports `running / total / done / updated / failed`. A second POST joins the running
+  update. `failed` counts cards the source would not answer for (`gave_up` on the provider), so an outage never
+  reads as "nothing newer". A server restart stops the update; run it again, since saved prices are deduplicated.
+  Nothing starts it by itself: prices are only as new as the last tap or `refresh-collection-prices` run.
+- **Printing** (card tray). `POST /collection/{id}/printing` with `variant` and an optional `quantity` moves some
+  or all copies to another printing. It refuses (409) to merge rows whose price paid or condition differ, because
+  a row holds one of each. Every scanned card starts as `normal`, and a photo cannot tell a reverse holo from
+  a regular card, so only the owner can set this.
+- Portfolio items carry `printing`: what `normal` means for that card. Show that, not `variant`.

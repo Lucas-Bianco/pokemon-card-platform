@@ -3068,3 +3068,8 @@ p.sold-comps { margin: 0; padding: var(--sp-3) var(--sp-4); }
 .price-sources small { display: block; color: var(--fg-dim); }
 .price-sources strong { font-variant-numeric: tabular-nums; }
 .price-gap { margin: var(--sp-3) 0 0; font-weight: 650; }
+/* ----- Updating prices, choosing a printing ------------------------------- */
+.price-updater { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin: var(--sp-3) 0; }
+.printing { display: flex; flex-wrap: wrap; align-items: end; gap: var(--sp-3); margin-top: var(--sp-3); }
+.printing label { display: grid; gap: 4px; color: var(--fg-dim); font-size: 0.86rem; }
+.printing .error { flex-basis: 100%; margin: 0; }

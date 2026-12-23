@@ -16,6 +16,7 @@ import CornerAdjust from "./CornerAdjust";
 import Browse from "./Browse";
 import Dashboard from "./Dashboard";
 import Deals from "./Deals";
+import { finishLabel } from "../lib/format";
 import More from "./More";
 import ReviewScans from "./ReviewScans";
 import PortfolioView from "./PortfolioView";
@@ -612,14 +613,14 @@ function BulkPane({ bulk }: { bulk: BulkFlow }) {
                   onRescan={() => onRescan(i)}
                 />
                 <label className="bulk-variant">
-                  <span>Variant</span>
+                  <span>Printing</span>
                   <select
                     value={variants[i] ?? "normal"}
                     onChange={(e) => onVariantChange(i, e.target.value)}
                   >
                     {variantOptions.map((v) => (
                       <option key={v} value={v}>
-                        {v}
+                        {finishLabel(v)}
                       </option>
                     ))}
                   </select>

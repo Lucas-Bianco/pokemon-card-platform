@@ -127,6 +127,15 @@ export interface PortfolioItem {
   unrealized: number | null;
   priced: boolean;
   image_small?: string | null;
+  printing?: string | null;
+}
+
+export interface PriceRefresh {
+  running: boolean;
+  total: number;
+  done: number;
+  updated: number;
+  failed: number;
 }
 
 export interface Allocation {
