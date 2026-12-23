@@ -8,6 +8,7 @@ export interface Price {
   high: number | null;
   market: number | null;
   source_updated_at: string | null;
+  currency?: string;
 }
 
 export interface CardSummary {

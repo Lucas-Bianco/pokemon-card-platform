@@ -116,33 +116,28 @@ def test_single_holding_multi_snapshots_step_timeline(store, seeded):
     assert h.points[1].observed_at == t(2)
 
 
-def test_tcgplayer_preferred_over_cardmarket_at_each_point(store, seeded):
-    # tcg at t1=10, then a newer cardmarket at t2=20. latest_price prefers tcg by
-    # source priority (not recency), so the effective price at t2 is still 10.
+def test_a_newer_cardmarket_price_changes_nothing(store, seeded):
     hold(seeded, "base1-4", quantity=1)
     snap(seeded, "base1-4", "tcgplayer", "normal", 10.0, t(1))
     snap(seeded, "base1-4", "cardmarket", "aggregate", 20.0, t(2))
     h = store.portfolio_history()
-    assert [p.market_value for p in h.points] == [10.0, 10.0]
+    assert [p.market_value for p in h.points] == [10.0]
 
 
-def test_cardmarket_fallback_when_no_tcg(store, seeded):
+def test_cardmarket_alone_never_prices_a_holding(store, seeded):
     hold(seeded, "base1-4", quantity=1)
     snap(seeded, "base1-4", "cardmarket", "aggregate", 18.0, t(1))
-    snap(seeded, "base1-4", "cardmarket", "aggregate", 22.0, t(2))
     h = store.portfolio_history()
-    assert [p.market_value for p in h.points] == [18.0, 22.0]
+    assert all(p.priced_items == 0 for p in h.points)
 
 
-def test_tcg_then_cardmarket_then_back_to_tcg_matches_latest_price_resolution(store, seeded):
-    # cm first (no tcg yet) -> effective = cm. tcg arrives -> effective = tcg. A
-    # later cm must NOT displace tcg (source priority, not recency).
+def test_history_starts_at_the_first_dollar_price(store, seeded):
     hold(seeded, "base1-4", quantity=1)
     snap(seeded, "base1-4", "cardmarket", "aggregate", 18.0, t(1))
     snap(seeded, "base1-4", "tcgplayer", "normal", 10.0, t(2))
     snap(seeded, "base1-4", "cardmarket", "aggregate", 99.0, t(3))
     h = store.portfolio_history()
-    assert [p.market_value for p in h.points] == [18.0, 10.0, 10.0]
+    assert [p.market_value for p in h.points] == [10.0]
 
 
 def test_multiple_holdings_summed_and_priced_items_grows(store, seeded):

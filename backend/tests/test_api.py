@@ -155,6 +155,8 @@ def test_every_source_and_variant_pair_is_represented_with_its_own_timestamp(cli
     assert by_source["tcgplayer"]["source_updated_at"] == "2026/07/29"
     assert by_source["cardmarket"]["variant"] == "aggregate"
     assert by_source["cardmarket"]["source_updated_at"] == "2026/07/01"
+    assert by_source["tcgplayer"]["currency"] == "USD"
+    assert by_source["cardmarket"]["currency"] == "EUR"
 
 
 def test_prices_for_an_unpriced_card_is_an_empty_list_not_a_404(client):

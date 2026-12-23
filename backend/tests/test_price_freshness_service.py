@@ -218,15 +218,10 @@ def test_oldest_and_newest_fetched_at_span_priced_holdings(store, seeded):
     assert f.newest_fetched_at == days_ago(2)
 
 
-def test_cardmarket_fallback_prices_a_holding_and_uses_its_fetched_at(store, seeded):
-    # No TCGplayer snapshot — latest_price falls back to the Cardmarket aggregate,
-    # so the holding IS priced and its fetched_at seeds the band age.
+def test_cardmarket_does_not_price_a_holding(store, seeded):
     hold(seeded, "base1-4", quantity=1)
     snap(seeded, "base1-4", "cardmarket", "aggregate", 18.0, days_ago(40))
-    f = store.price_freshness(now=NOW)
-    assert f.priced_holdings == 1
-    assert band(f, "stale").holdings == 1
-    assert band(f, "stale").market_value == 18.0
+    assert store.price_freshness(now=NOW).priced_holdings == 0
 
 
 def test_bands_always_four_in_order_even_when_some_empty(store, seeded):

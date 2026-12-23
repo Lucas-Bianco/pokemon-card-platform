@@ -119,18 +119,37 @@ def test_latest_price_prefers_tcgplayer_when_both_sources_have_the_variant(seede
     assert latest.market == 9.71
 
 
-def test_latest_price_falls_back_to_cardmarket_when_no_tcgplayer_row_exists(seeded):
-    """Regression guard for the dead-priority-code bug: cardmarket-only cards must
-    still price, not silently return None (which would zero them out in valuation)."""
+def test_latest_price_never_returns_a_cardmarket_price(seeded):
+    """Cardmarket is in euros and every caller adds this figure up as dollars."""
     quote = PriceQuote("base1-4", "cardmarket", "aggregate", market=2.67, source_updated_at="2026/07/01")
     service = PriceService(seeded, FakeProvider([quote]))
     service.refresh_card("base1-4")
 
-    latest = service.latest_price("base1-4", variant="normal")
+    assert service.latest_price("base1-4", variant="normal") is None
 
-    assert latest is not None
-    assert latest.source == "cardmarket"
-    assert latest.market == 2.67
+
+@pytest.mark.parametrize(
+    ("listed", "asked", "expected"),
+    [
+        (["holofoil"], "normal", "holofoil"),
+        (["holofoil", "reverseHolofoil"], "normal", "holofoil"),
+        (["normal", "holofoil"], "normal", "normal"),
+        (["1stEditionHolofoil", "unlimitedHolofoil"], "normal", None),  # could be either
+        (["reverseHolofoil"], "normal", None),
+        (["normal"], "holofoil", None),  # a printing someone chose is never swapped
+    ],
+)
+def test_normal_means_the_only_standard_printing(seeded, listed, asked, expected):
+    quotes = [
+        PriceQuote("base1-4", "tcgplayer", v, market=10.0, source_updated_at="2026/07/28")
+        for v in listed
+    ]
+    service = PriceService(seeded, FakeProvider(quotes))
+    service.refresh_card("base1-4")
+
+    latest = service.latest_price("base1-4", variant=asked)
+
+    assert (latest.variant if latest else None) == expected
 
 
 def test_latest_price_returns_newest_of_several_out_of_order_snapshots(seeded):
@@ -211,9 +230,8 @@ def test_price_history_prefers_tcgplayer_when_both_sources_share_a_date(seeded):
     assert history[0].market == 100.0
 
 
-def test_price_history_keeps_cardmarket_only_dates(seeded):
-    """tcgplayer-preference must not erase dates only cardmarket covers — those are still
-    real observations and the chart would lie about coverage by omitting them."""
+def test_price_history_leaves_out_cardmarket(seeded):
+    """A euro figure between dollar figures would draw a price move that never happened."""
     snapshot(seeded, source="cardmarket", variant="aggregate", market=50.0,
              source_updated_at="2026/07/01", fetched_at=NOW - timedelta(days=28))
     snapshot(seeded, source="tcgplayer", variant="holofoil", market=100.0,
@@ -221,21 +239,16 @@ def test_price_history_keeps_cardmarket_only_dates(seeded):
 
     history = PriceService(seeded).price_history("base1-4", "holofoil")
 
-    assert [s.source for s in history] == ["cardmarket", "tcgplayer"]
-    assert [s.market for s in history] == [50.0, 100.0]
+    assert [(s.source, s.market) for s in history] == [("tcgplayer", 100.0)]
 
 
-def test_price_history_resolves_normal_variant_via_cardmarket_aggregate(seeded):
-    """A normal-variant card priced only by cardmarket (no tcgplayer 'normal' row) must
-    still produce history — the aggregate fallback latest_price relies on."""
-    snapshot(seeded, source="cardmarket", variant="aggregate", market=50.0,
+def test_price_history_uses_the_same_printing_as_the_price(seeded):
+    snapshot(seeded, source="tcgplayer", variant="holofoil", market=50.0,
              source_updated_at="2026/07/01", fetched_at=NOW)
 
     history = PriceService(seeded).price_history("base1-4", "normal")
 
-    assert len(history) == 1
-    assert history[0].source == "cardmarket"
-    assert history[0].market == 50.0
+    assert [(s.variant, s.market) for s in history] == [("holofoil", 50.0)]
 
 
 def test_price_history_excludes_other_variants(seeded):

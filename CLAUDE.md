@@ -41,8 +41,8 @@ C:\ClaudeKnowledge\Pokemon Project\v0.1\backend\.venv\Scripts\pip.exe install -e
 
 <!-- Coding style, naming, patterns to follow or avoid. -->
 - **Python 3.12 only.** System Python is 3.14 and lacks wheels the CV/ML phases need. Always use `backend/.venv`.
-- **Never resolve "the latest price" ad hoc.** Call `PriceService.latest_price(card_id, variant)`. tcgplayer prices per variant (`holofoil`, `normal`, …) while cardmarket publishes one `"aggregate"` row per card, so a naive `variant`-filtered query silently values cardmarket-only cards at $0.
-- **Always surface price staleness.** Return `source` and `source_updated_at` with any price. Real example: cardmarket said $1531 while tcgplayer said $800 for the same card on the same day. Never blend sources into one number.
+- **Never resolve "the latest price" ad hoc.** Call `PriceService.latest_price(card_id, variant)`. It returns TCGplayer US dollars only, and reads "normal" as the holo when a card was only printed as a holo. **Cardmarket prices are in euros**: show them beside the dollar price (`GET /cards/{id}/prices`, `currency`), never add them up, convert them, or fall back to them.
+- **Always surface price staleness.** Return `source` and `source_updated_at` with any price. Real example: cardmarket said €1531 (dated July) while tcgplayer said $954.65 (October) for the same card. Never blend sources into one number.
 - **Price snapshots are immutable.** Insert new rows; never update. History is what Phase 2 charts and Phase 5 uses to spot underpriced listings.
 - **Valuation is conservative.** An unpriced item contributes 0 and is counted in `unpriced_items` — never guess a price.
 - **Decode downloaded JSON explicitly as UTF-8.** ~430 card names are accented; a wrong-charset response header would mojibake them.

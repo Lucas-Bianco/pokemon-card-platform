@@ -14,7 +14,7 @@ from typing import Iterator
 from fastapi import Body, Depends, FastAPI, File, HTTPException, Query, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from PIL import Image, UnidentifiedImageError
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, computed_field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -274,6 +274,11 @@ class PriceOut(BaseModel):
     market: float | None
     source_updated_at: str
     fetched_at: datetime
+
+    @computed_field
+    @property
+    def currency(self) -> str:
+        return "EUR" if self.source == "cardmarket" else "USD"
 
 
 class CandidateOut(BaseModel):

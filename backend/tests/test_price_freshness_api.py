@@ -172,15 +172,10 @@ def test_freshness_oldest_and_newest_fetched_at_present(client):
     assert body["newest_fetched_at"].startswith(new.strftime("%Y-%m-%d"))
 
 
-def test_freshness_cardmarket_fallback_prices_a_holding(client):
+def test_freshness_does_not_price_a_holding_from_cardmarket(client):
     _hold("base1-4", quantity=1)
     _snap("base1-4", "cardmarket", "aggregate", 18.0, _days_ago(40))
-    r = client.get("/collection/price-freshness")
-    body = r.json()
-    b = _bands(body)
-    assert body["priced_holdings"] == 1
-    assert b["stale"]["holdings"] == 1
-    assert b["stale"]["market_value"] == 18.0
+    assert client.get("/collection/price-freshness").json()["priced_holdings"] == 0
 
 
 def test_freshness_route_does_not_shadow_portfolio_history(client):

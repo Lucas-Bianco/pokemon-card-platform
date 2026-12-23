@@ -7,7 +7,7 @@ import {
   removeFromCollection,
 } from "../api/client";
 import type { Portfolio, PortfolioItem, PricePoint } from "../api/types";
-import { formatMoney, formatStaleness, sourceLabel } from "../lib/format";
+import { finishLabel, formatMoney, formatStaleness, sourceLabel } from "../lib/format";
 import CardArt from "./CardArt";
 import InsuranceValue from "./InsuranceValue";
 import Diversification from "./Diversification";
@@ -577,16 +577,6 @@ function isOld(date: string | null): boolean {
   if (!date) return false;
   const then = new Date(date.replace(/\//g, "-")).getTime();
   return Number.isFinite(then) && Date.now() - then > MONTH_MS;
-}
-
-const FINISHES: Record<string, string> = {
-  normal: "Regular",
-  holofoil: "Holo",
-  reverseHolofoil: "Reverse holo",
-};
-
-function finishLabel(variant: string): string {
-  return FINISHES[variant] ?? variant;
 }
 
 /** The card taken out of its pocket. Not modal: tapping another pocket swaps it. */

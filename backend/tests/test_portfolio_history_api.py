@@ -109,13 +109,13 @@ def test_history_step_timeline_two_points(client):
     assert [p["market_value"] for p in body["points"]] == [10.0, 25.0]
 
 
-def test_history_tcg_preferred_over_cardmarket(client):
+def test_history_ignores_cardmarket(client):
     _hold("base1-4", quantity=1)
     _snap("base1-4", "tcgplayer", "normal", 10.0, _t(1))
     _snap("base1-4", "cardmarket", "aggregate", 20.0, _t(2))
     r = client.get("/collection/portfolio/history")
     body = r.json()
-    assert [p["market_value"] for p in body["points"]] == [10.0, 10.0]
+    assert [p["market_value"] for p in body["points"]] == [10.0]
 
 
 def test_history_multiple_holdings_summed(client):

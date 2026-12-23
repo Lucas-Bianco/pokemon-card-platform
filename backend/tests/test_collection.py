@@ -104,16 +104,24 @@ def test_item_without_any_snapshot_is_unpriced_but_keeps_cost_basis(store):
     assert valuation.unpriced_items == 1
 
 
-def test_cardmarket_aggregate_prices_a_normal_variant_item(seeded, store):
-    """Regression guard: cardmarket only ever publishes variant='aggregate', so a
-    variant-filtered lookup can never see it and would silently value this card at $0.
-    Valuation must delegate to PriceService, which does the explicit fallback."""
+def test_a_euro_only_price_is_left_out_of_the_dollar_total(seeded, store):
     snapshot(seeded, "base1-4", "cardmarket", "aggregate", market=42.0)
     store.add("base1-4", variant="normal", quantity=1)
 
     valuation = store.total_value()
 
-    assert valuation.market_value == 42.0
+    assert valuation.market_value == 0.0
+    assert valuation.unpriced_items == 1
+
+
+def test_a_holo_only_card_saved_as_normal_gets_the_holo_price(seeded, store):
+    snapshot(seeded, "base1-4", "cardmarket", "aggregate", market=1531.0)
+    snapshot(seeded, "base1-4", "tcgplayer", "holofoil", market=954.65)
+    store.add("base1-4", variant="normal", quantity=1)
+
+    valuation = store.total_value()
+
+    assert valuation.market_value == 954.65
     assert valuation.unpriced_items == 0
 
 

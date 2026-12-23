@@ -127,6 +127,11 @@ export async function getResolvedPrice(cardId: string, variant: string): Promise
   return jsonOrNull<Price>(await fetch(`${BASE}/cards/${cardId}/price?${params}`));
 }
 
+/** The newest price from every source and printing, side by side. */
+export async function getCardPrices(cardId: string): Promise<Price[]> {
+  return expectJson<Price[]>(await fetch(`${BASE}/cards/${cardId}/prices`));
+}
+
 export async function refreshPrice(cardId: string, variant: string): Promise<Price | null> {
   const params = new URLSearchParams({ variant });
   return jsonOrNull<Price>(

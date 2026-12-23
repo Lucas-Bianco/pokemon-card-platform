@@ -206,13 +206,13 @@ def test_variant_specific_market_price_used(seeded):
     assert e.within_target is False
 
 
-def test_cardmarket_fallback_used_when_no_tcgplayer_snapshot(seeded):
+def test_euro_only_price_is_never_compared_with_a_dollar_target(seeded):
     snap(seeded, "base1-4", "cardmarket", "aggregate", market=80.0)
     s = svc(seeded)
     s.add("base1-4", target_price=100.0)
     e = s.list_items()[0]
-    assert e.market_price == 80.0
-    assert e.market_source == "cardmarket"
+    assert e.market_price is None
+    assert e.within_target is None
 
 
 def test_set_name_from_card_set(seeded):

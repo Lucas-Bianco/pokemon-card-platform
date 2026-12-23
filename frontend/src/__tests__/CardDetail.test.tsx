@@ -44,7 +44,7 @@ function stubFetch(options: {
   card?: typeof card | null;
   upside?: typeof upside | null;
   history?: typeof priceHistory | null;
-  price?: { market: number | null; low: number | null; mid: number | null; high: number | null; source: string; source_updated_at: string } | null;
+  price?: { market: number | null; low: number | null; mid: number | null; high: number | null; source: string; variant?: string; source_updated_at: string } | null;
   priceStatus?: number;
   listings?: Array<Record<string, unknown>>;
   listingsUnavailable?: boolean;
@@ -55,7 +55,7 @@ function stubFetch(options: {
     card,
     upside,
     history: priceHistory,
-    price: { market: 800.0, low: 760.0, mid: 800.0, high: 900.0, source: "tcgplayer", source_updated_at: "2026/07/29" },
+    price: { market: 800.0, low: 760.0, mid: 800.0, high: 900.0, source: "tcgplayer", variant: "normal", source_updated_at: "2026/07/29" },
     listings: [],
     listingsUnavailable: false,
     deals: [] as Array<Record<string, unknown>>,

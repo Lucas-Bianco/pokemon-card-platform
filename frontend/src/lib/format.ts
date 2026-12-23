@@ -8,6 +8,25 @@ export function formatMoney(value: number | null | undefined): string {
   return value.toLocaleString("en-US", { style: "currency", currency: "USD" });
 }
 
+/** Cardmarket prices are in euros; they are shown as euros and never converted. */
+export function formatPrice(value: number | null, currency: string | undefined): string {
+  if (value === null) return "—";
+  return value.toLocaleString("en-US", { style: "currency", currency: currency ?? "USD" });
+}
+
+const FINISHES: Record<string, string> = {
+  normal: "Regular",
+  holofoil: "Holo",
+  reverseHolofoil: "Reverse holo",
+  "1stEditionHolofoil": "First edition holo",
+  "1stEditionNormal": "First edition",
+  unlimitedHolofoil: "Unlimited holo",
+};
+
+export function finishLabel(variant: string): string {
+  return FINISHES[variant] ?? variant;
+}
+
 export function formatStaleness(sourceUpdatedAt: string | null | undefined): string {
   if (!sourceUpdatedAt) return "date unknown";
   return `as of ${sourceUpdatedAt}`;

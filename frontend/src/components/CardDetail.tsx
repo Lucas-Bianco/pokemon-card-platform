@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { getCard, getDeals, getPriceHistory, refreshListings } from "../api/client";
-import type { CardSearchResult, DealAssessment, Listing, PricePoint } from "../api/types";
+import type { CardSearchResult, DealAssessment, Listing, Price, PricePoint } from "../api/types";
 import { formatMoney } from "../lib/format";
 import AddToBinderButton from "./AddToBinderButton";
 import AddToWantsButton from "./AddToWantsButton";
@@ -10,6 +10,7 @@ import GradingUpside from "./GradingUpside";
 import TradeUp from "./TradeUp";
 import PriceChart from "./PriceChart";
 import PriceLine from "./PriceLine";
+import PriceSources from "./PriceSources";
 import SoldComps from "./SoldComps";
 
 interface Props {
@@ -26,6 +27,10 @@ export default function CardDetail({ cardId, variant = "normal", onBack, onWatch
   const [card, setCard] = useState<CardSearchResult | null>(null);
   const [cardError, setCardError] = useState(false);
   const [loading, setLoading] = useState(true);
+
+  // undefined until the headline price settles; the comparison waits for it because a
+  // card that was never priced only has sources to compare after that fetch.
+  const [price, setPrice] = useState<Price | null | undefined>(undefined);
 
   const [history, setHistory] = useState<PricePoint[] | null>(null);
   const [historyError, setHistoryError] = useState<string | null>(null);
@@ -151,7 +156,7 @@ export default function CardDetail({ cardId, variant = "normal", onBack, onWatch
       </div>
 
       <div className="card-detail-price">
-        <PriceLine cardId={cardId} variant={variant} initial={null} showBand />
+        <PriceLine cardId={cardId} variant={variant} initial={null} showBand onSettled={setPrice} />
       </div>
 
       <div className="card-hero-actions">
@@ -167,6 +172,8 @@ export default function CardDetail({ cardId, variant = "normal", onBack, onWatch
       </div>
       </div>
       </div>
+
+      {price !== undefined && <PriceSources cardId={cardId} used={price} />}
 
       {/* Two figures that can differ: the price is what sellers ask, the sales are what
           buyers paid. The gap is information, so say which is which. */}

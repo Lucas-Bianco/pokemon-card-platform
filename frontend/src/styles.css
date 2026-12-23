@@ -3061,3 +3061,10 @@ p.sold-comps { margin: 0; padding: var(--sp-3) var(--sp-4); }
 .review-choices .pocket { height: 100%; }
 .review-stats { grid-template-columns: 1fr 1fr; }
 .review-skip { align-self: flex-start; }
+/* ----- Comparing prices -------------------------------------------------- */
+.price-sources { max-width: 620px; }
+.price-sources ul { margin: 0; padding: 0; list-style: none; }
+.price-sources li { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: 10px 0; border-bottom: 1px solid var(--line); }
+.price-sources small { display: block; color: var(--fg-dim); }
+.price-sources strong { font-variant-numeric: tabular-nums; }
+.price-gap { margin: var(--sp-3) 0 0; font-weight: 650; }

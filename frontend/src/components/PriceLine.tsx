@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 import { getResolvedPrice, refreshPrice } from "../api/client";
 import type { Price } from "../api/types";
-import { formatMoney, formatStaleness, sourceLabel } from "../lib/format";
+import { finishLabel, formatMoney, formatStaleness, sourceLabel } from "../lib/format";
 
 interface Props {
   cardId: string;
@@ -11,11 +11,13 @@ interface Props {
   /** Show the low/mid/high provenance band + a clearer source label. Compact line
    *  by default (scan result); the band is the card-detail view's richer read. */
   showBand?: boolean;
+  /** Called once the price is known, or known to be missing. */
+  onSettled?: (price: Price | null) => void;
 }
 
 type State = "idle" | "loading" | "fetching" | "none";
 
-export default function PriceLine({ cardId, variant, initial, showBand = false }: Props) {
+export default function PriceLine({ cardId, variant, initial, showBand = false, onSettled }: Props) {
   const [price, setPrice] = useState<Price | null>(initial);
   const [state, setState] = useState<State>(initial ? "idle" : "loading");
 
@@ -46,6 +48,11 @@ export default function PriceLine({ cardId, variant, initial, showBand = false }
     };
   }, [cardId, variant, initial]);
 
+  const settled = state === "idle" || state === "none";
+  useEffect(() => {
+    if (settled) onSettled?.(price);
+  }, [settled, price, onSettled]);
+
   if (state === "loading") return <p className="price muted">Checking price…</p>;
   if (state === "fetching") return <p className="price muted">Fetching live price…</p>;
   if (!price) return <p className="price muted">No price available</p>;
@@ -58,7 +65,8 @@ export default function PriceLine({ cardId, variant, initial, showBand = false }
       <p className="price price-band">
         <strong>{formatMoney(price.market)}</strong>
         <span className="price-meta">
-          {sourceLabel(price.source)} · {formatStaleness(price.source_updated_at)}
+          {sourceLabel(price.source)}, {finishLabel(price.variant).toLowerCase()},{" "}
+          {formatStaleness(price.source_updated_at)}
         </span>
         <span className="price-band-range muted small">
           low {formatMoney(price.low)} · mid {formatMoney(price.mid)} · high {formatMoney(price.high)}

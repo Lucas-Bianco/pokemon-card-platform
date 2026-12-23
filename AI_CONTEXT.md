@@ -66,13 +66,13 @@ Site: https://lucas-bianco.github.io/pokemon-card-platform/
 | 22 | Sell signal — is now a good time to sell, with an evidence-confidence percent | Planned. **The percent describes EVIDENCE STRENGTH, never a forecast probability** — it is computed from how many distinct price readings exist, over what span, whether tcgplayer and cardmarket agree, and how stale the newest is. It is the same kind of number as recognition confidence ("how sure am I of this reading"), NOT "72% chance it goes down". One reading → 0%, no signal shown at all. The signal itself is descriptive ("down 12% over 60 days across 8 readings from 2 agreeing sources"), never an instruction and never a predicted future price — this app does not forecast. Data-blocked today: `refresh-collection-prices` is CLI-only (row 19 surfaces it) and as of 2026-08-01 zero card+variant series had more than one distinct source date |
 | 23 | Ambiguity explainer + near-duplicate atlas — say WHY it declined | Planned. Measured 2026-08-22: declines are not weak matches — top-1 similarity has a median of 0.748, about the same as a success, and the runner-up sits ~0.007 behind. 74% of the time that runner-up is a completely unrelated card; the rest are genuine twins (`bwp-BW99` ↔ `BW101` at 0.965, `smp-SM30` ↔ `SM30a` at 0.960). Show the pair side by side with the real number and the distinguishing feature instead of a generic "not sure". Precompute the tightest pairs across the whole index so a known twin pair goes straight to "which one?" — for identical artwork that IS the correct answer, not a failure |
 | 24 | Capture coaching + multi-frame capture — attack the recognition ceiling | Planned — the remaining recognition lever is the photo, not the parser. Measured: 4 of 5 failing promo scans had **nothing legible** in the collector-number band (both the tight 0.88-1.0 and a 0.93-1.0 floor return empty), so no threshold or parser change can reach them. Detect blur/glare on the number strip before the shutter and coach ("move closer", "tilt to kill glare"); when a scan lands ambiguous with silent OCR, ask for one close-up of the corner rather than a full rescan. Cheap variant to test first: capture 3 frames, embed all (2.2 ms each), keep the best |
-| 25 | Show when price sources disagree | Planned — `GET /cards/{card_id}/prices` returns every source and variant and **no UI calls it**. Real measured case: cardmarket $1531 vs tcgplayer $800 for the same card on the same day. For an app whose identity is calibrated honesty, surfacing "these sources disagree by 90% — treat this number with caution" is the differentiator, not a footnote. Today the app quietly resolves to one source and shows a single confident number |
+| 25 | Show when price sources disagree | ✅ Done 2026-12-22 (Compare prices on the card page; see the last section). Original note, which wrongly called the Cardmarket figure dollars: `GET /cards/{card_id}/prices` returns every source and variant and **no UI calls it**. Real measured case: cardmarket $1531 vs tcgplayer $800 for the same card on the same day. For an app whose identity is calibrated honesty, surfacing "these sources disagree by 90% — treat this number with caution" is the differentiator, not a footnote. Today the app quietly resolves to one source and shows a single confident number |
 | 26 | Binder memory — find the physical card | Planned. Bulk-scan a binder page and remember page + slot, so searching a card tells you where it physically is ("page 4, slot 3"). The natural payoff of bulk mode, and the `batch_id` / `batch_index` grouping it needs was only just repaired — the client had been sending both to `POST /scans` where the endpoint declared neither, so FastAPI discarded them and every bulk scan logged as N unlinked singletons |
 | 27 | Export & backup — let the data leave | Planned. The data store holds 20,391 card images, a 40 MB index, the database and 109 irreplaceable scan photos, all gitignored, with **no backup story and no way to export a collection**. A local-first app earns trust by letting you leave: CSV/JSON collection export, and a documented backup/restore of the store |
 | 28 | On-device scanning — recognise with no backend | Planned, branch decision pending. The PWA is already offline-capable and OCR is already ONNX (rapidocr-onnxruntime), so the remaining pieces are a quantised encoder and shipping the ~40 MB index. Would make the scanner work with no server at all and removes the largest barrier to publishing (row 14). Potentially major; costs a real evaluation of accuracy loss from quantisation, scored against the zero-regression bar like any recognition change |
 | 29 | Physical card sorter — a machine that feeds cards past a camera, recognises each one and drops it in the right bin | ⬜ Idea (Lucas, 2026-12-01), needs a design. **Why (his words):** it's "another thing that allows me to get physical tech create": a hands-on hardware build (mechanics, motors, sensors, electronics), not only software. Builds on Phase 1a recognition + Phase 4 bulk mode: one card at a time under fixed lighting is the easiest possible recognition case. Sketch, not decided: a 3D-printed feeder (Lucas has an X2D and an A1) with a friction roller or a suction arm, a fixed overhead camera, and a servo-driven gate or carousel into bins. Sort rules chosen in the app: by set, by value band (via `PriceService.latest_price`, never ad hoc), by type, or "keep / bulk". The honesty rule still applies: an `ambiguous` card goes to a separate "check me" bin, never guessed. Each sorted card is logged to the collection, which also feeds Binder memory (row 26). Open questions: hardware budget, controller (an Oryx Pi or a microcontroller), sleeves/toploaders, damage risk to cards |
 
-**Tests:** 993 backend (pytest) + 453 frontend (vitest), 2026-12-22.
+**Tests:** 1000 backend (pytest) + 457 frontend (vitest), 2026-12-22.
 
 ### UI — "Grading Lab" (2026-08-01)
 
@@ -1737,3 +1737,25 @@ When it is done it shows the two accuracy numbers, never blended.
 - Labels must come from a person looking at the photo. Do not fill them in from the suggestions: that would
   score the recogniser against itself. "Can't tell" saves nothing on the server, only a skip list in the browser.
 - The Collection page now says how many prices are more than a month old.
+
+## Prices are dollars only, and Cardmarket is euros (2026-12-22)
+
+Two faults, found while building the source comparison:
+
+1. **Cardmarket prices are in euros** (the pokemontcg.io docs say so) but `latest_price` fell back to them and
+   every caller added them up as dollars.
+2. The fallback fired far more than it should. Cards are saved as `normal` unless someone picks a printing, and
+   holo-only cards have no `normal` price, so 16 of his 43 cards were valued from an old euro figure. For 15 a
+   TCGplayer holo price was already in the table.
+
+Now `PriceService.latest_price` and `price_history`, and the collection's value over time, use TCGplayer only.
+`PriceService.printing` reads `normal` as the card's one standard printing when TCGplayer lists no `normal`.
+Two or more candidates (first edition and unlimited) stay unpriced. A printing someone chose is never swapped.
+
+Effect on his collection: total 1,787.97 → 1,779.35 (small only because errors cancelled: base1-4 went from
+1531 to 954.65, xy2-69 from 77.85 to 289.80 each, xyp-XY64 from 9.05 to 59.43). Gain 1,511 → 934.65. Priced
+36, unpriced 7. `sm4-63a` has only a euro price, so it counts as unpriced.
+
+The card page's "Compare prices" (`PriceSources.tsx`) lists every source with its own currency and date. It warns
+when the numbers differ by 1.5 times or more, which no recent euro/dollar rate explains. Nothing is converted.
+These are ungraded prices, also for cards noted as graded.

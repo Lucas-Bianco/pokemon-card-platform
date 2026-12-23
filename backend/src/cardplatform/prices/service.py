@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from cardplatform.db.models import PriceSnapshot
@@ -50,15 +50,33 @@ class PriceService:
         return written
 
     def latest_price(self, card_id: str, variant: str) -> PriceSnapshot | None:
-        """Newest tcgplayer snapshot for this exact variant, else the cardmarket aggregate.
+        """Newest TCGplayer snapshot for this printing, in US dollars, or None.
 
-        tcgplayer prices per printing variant; cardmarket only publishes one aggregate
-        figure per card. They never share a variant value, so an explicit fallback is
-        required — a source-priority sort over a single result set can never fire.
+        Cardmarket is deliberately not a fallback: its prices are in euros and cover
+        every printing at once, and every caller adds this figure up as dollars. Those
+        rows stay in the table and `GET /cards/{id}/prices` shows them beside this one.
         """
-        return self._newest(card_id, "tcgplayer", variant) or self._newest(
-            card_id, "cardmarket", "aggregate"
+        return self._newest(card_id, "tcgplayer", self.printing(card_id, variant))
+
+    def printing(self, card_id: str, variant: str) -> str:
+        """The TCGplayer printing that `variant` means for this card.
+
+        "normal" is what a card is saved as when nobody picks a printing, but many cards
+        were only ever printed as a holo. When TCGplayer has no "normal" and exactly one
+        printing that is not a reverse holo, it can only be that one. With two or more
+        (first edition and unlimited, say) nothing is assumed and the card stays unpriced.
+        """
+        if variant != "normal":
+            return variant
+        listed = set(
+            self.session.scalars(
+                select(PriceSnapshot.variant)
+                .where(PriceSnapshot.card_id == card_id, PriceSnapshot.source == "tcgplayer")
+                .distinct()
+            ).all()
         )
+        standard = [v for v in listed if "reverse" not in v.lower()]
+        return standard[0] if "normal" not in listed and len(standard) == 1 else variant
 
     def price_history(
         self,
@@ -67,27 +85,19 @@ class PriceService:
         since: datetime | None = None,
         days: int | None = None,
     ) -> list[PriceSnapshot]:
-        """One point per source_updated_at, tcgplayer-preferred, oldest first.
+        """One point per source_updated_at, oldest first, in US dollars.
 
-        Mirrors latest_price's tcgplayer-then-cardmarket/aggregate resolution per date,
-        so a chart shows the same notion of 'the price' the rest of the app uses, while
-        never blending sources: each returned point carries its own source and
-        source_updated_at. When both sources share a date, tcgplayer wins; cardmarket-only
-        dates remain as their own points.
-
-        Ordered by fetched_at (the indexed observation time). source_updated_at is a
-        free-text stamp whose format differs between providers, so it sorts reliably only
-        within one source — not across the mixed series a chart needs.
+        Uses the same source and printing as latest_price, so the chart and the headline
+        price agree on what 'the price' is. Ordered by fetched_at (the indexed
+        observation time); source_updated_at is a free-text stamp.
         """
         if since is None and days is not None:
             since = datetime.now(timezone.utc) - timedelta(days=days)
 
         stmt = select(PriceSnapshot).where(
             PriceSnapshot.card_id == card_id,
-            or_(
-                (PriceSnapshot.source == "tcgplayer") & (PriceSnapshot.variant == variant),
-                (PriceSnapshot.source == "cardmarket") & (PriceSnapshot.variant == "aggregate"),
-            ),
+            PriceSnapshot.source == "tcgplayer",
+            PriceSnapshot.variant == self.printing(card_id, variant),
         )
         if since is not None:
             stmt = stmt.where(PriceSnapshot.fetched_at >= since)
@@ -95,18 +105,9 @@ class PriceService:
 
         rows = self.session.scalars(stmt).all()
 
-        # Collapse to one point per source_updated_at, tcgplayer preferred. Rows arrive
-        # oldest-fetched first; the first row seen for a date claims its slot, and a
-        # tcgplayer row later displaces a cardmarket row for the same date (never the
-        # reverse). dict insertion order keeps the result ascending by first observation.
         by_date: dict[str, PriceSnapshot] = {}
         for row in rows:
-            date = row.source_updated_at
-            existing = by_date.get(date)
-            if existing is None:
-                by_date[date] = row
-            elif row.source == "tcgplayer" and existing.source != "tcgplayer":
-                by_date[date] = row
+            by_date.setdefault(row.source_updated_at, row)
         return list(by_date.values())
 
     def _newest(self, card_id: str, source: str, variant: str) -> PriceSnapshot | None:

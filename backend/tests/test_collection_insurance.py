@@ -142,25 +142,19 @@ def test_empty_string_source_updated_at_coerced_to_none_on_the_wire(store, seede
     assert line.source == "tcgplayer"
 
 
-def test_cardmarket_fallback_snapshot_is_used_when_tcgplayer_absent(store, seeded):
-    # latest_price prefers tcgplayer then cardmarket/aggregate. A cardmarket-only
-    # snapshot still prices the holding; its source surfaces on the schedule.
+def test_euro_only_price_is_not_scheduled_as_dollars(store, seeded):
     snap(seeded, "base1-4", "cardmarket", "aggregate", market=80.0, low=70.0, high=95.0)
     store.add("base1-4", variant="normal", quantity=2)
 
     v = store.insurance_value()
-    assert v.median == 160.0  # 80 * 2
-    assert v.conservative == 140.0  # 70 * 2
-    assert v.aggressive == 190.0  # 95 * 2
-    line = v.schedule[0]
-    assert line.source == "cardmarket"
-    assert line.priced is True
+    assert v.median == 0.0
+    assert v.schedule[0].priced is False
 
 
 def test_variant_specific_snapshot_used(store, seeded):
     snap(seeded, "base1-4", "tcgplayer", "holofoil", market=200.0, low=180.0, high=240.0)
     store.add("base1-4", variant="holofoil", quantity=1)
-    store.add("base1-4", variant="normal", quantity=1)  # no normal snapshot -> unpriced
+    store.add("base1-4", variant="reverseHolofoil", quantity=1)  # no snapshot -> unpriced
 
     v = store.insurance_value()
     assert v.median == 200.0  # only the holofoil holding priced

@@ -224,20 +224,16 @@ def test_unknown_label_when_rarity_or_supertype_missing(store, seeded):
     assert d.by_supertype[0].label == "Unknown"
 
 
-def test_cardmarket_fallback_snapshot_used_for_pricing(store, seeded):
-    # latest_price prefers tcgplayer then cardmarket/aggregate; a cardmarket-only
-    # snapshot still prices the holding and flows into priced_total.
+def test_euro_only_price_is_not_counted_as_dollars(store, seeded):
     snap(seeded, "base1-4", "cardmarket", "aggregate", market=80.0)
     store.add("base1-4", quantity=2)
-    d = store.diversification()
-    assert d.priced_total == 160.0
-    assert d.top_holdings[0].market_value == 160.0
+    assert store.diversification().priced_total == 0.0
 
 
 def test_variant_specific_snapshot_used(store, seeded):
     snap(seeded, "base1-4", "tcgplayer", "holofoil", market=200.0)
     store.add("base1-4", variant="holofoil", quantity=1)
-    store.add("base1-4", variant="normal", quantity=1)  # no normal snapshot -> unpriced
+    store.add("base1-4", variant="reverseHolofoil", quantity=1)  # no snapshot -> unpriced
     d = store.diversification()
     assert d.priced_total == 200.0
     assert d.priced_items == 1

@@ -6,7 +6,7 @@ from bisect import bisect_right
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from cardplatform.db.models import Card, CollectionItem, PriceSnapshot
@@ -780,43 +780,22 @@ class CollectionStore:
     def _effective_price_timeline(
         self, card_id: str, variant: str
     ) -> tuple[list[datetime], list[float | None]]:
-        """Step-function timeline of this holding's effective market price.
+        """Every price this holding has had, oldest first, as (times, prices).
 
-        Mirrors ``PriceService.latest_price``: TCGplayer (this variant) preferred,
-        Cardmarket (aggregate) as fallback — but evaluated point-in-time. Walks the
-        merged snapshot stream oldest-first, maintaining the last TCGplayer and
-        Cardmarket market figures seen; at each snapshot the effective price is the
-        last TCGplayer figure if any, else the last Cardmarket figure, else None.
-        Emits one (time, effective) pair per snapshot, so sampling at an observation
-        time with ``bisect_right`` returns the holding's price as of that moment.
+        Uses the same source and printing as ``PriceService.latest_price``, so sampling
+        at an observation time with ``bisect_right`` gives its price as of that moment.
         """
-        stmt = (
+        rows = self.session.scalars(
             select(PriceSnapshot)
             .where(
                 PriceSnapshot.card_id == card_id,
-                or_(
-                    (PriceSnapshot.source == "tcgplayer")
-                    & (PriceSnapshot.variant == variant),
-                    (PriceSnapshot.source == "cardmarket")
-                    & (PriceSnapshot.variant == "aggregate"),
-                ),
+                PriceSnapshot.source == "tcgplayer",
+                PriceSnapshot.variant == self.prices.printing(card_id, variant),
             )
             .order_by(PriceSnapshot.fetched_at.asc(), PriceSnapshot.id.asc())
-        )
-        rows = self.session.scalars(stmt).all()
-
-        times: list[datetime] = []
-        effs: list[float | None] = []
-        last_tcg: float | None = None
-        last_cm: float | None = None
-        for row in rows:
-            if row.source == "tcgplayer":
-                last_tcg = row.market
-            else:  # cardmarket aggregate
-                last_cm = row.market
-            eff = last_tcg if last_tcg is not None else last_cm
-            times.append(row.fetched_at)
-            effs.append(eff)
+        ).all()
+        times = [row.fetched_at for row in rows]
+        effs = [row.market for row in rows]
         return times, effs
 
     def price_freshness(self, now: datetime | None = None) -> PriceFreshness:
