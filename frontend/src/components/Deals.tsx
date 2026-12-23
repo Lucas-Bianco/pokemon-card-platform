@@ -241,7 +241,7 @@ function DealsBody({
   if (data.listings_unavailable) {
     return (
       <p className="muted">
-        Set a listings source key (eBay API credentials) to find deals.
+        This needs an eBay App ID, which is not set up yet.
       </p>
     );
   }

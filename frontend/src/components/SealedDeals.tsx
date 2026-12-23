@@ -51,14 +51,13 @@ export default function SealedDeals() {
   return (
     <section className="deals">
       <p className="muted small">
-        Search a sealed product (booster box, ETB, collection box, pack) to find
-        active eBay listings priced below the recent sold-comp median.
+        Find boxes and packs on eBay for less than they usually sell for.
       </p>
       <form className="deals-toolbar" onSubmit={run}>
         <input
           type="search"
           className="deals-search"
-          placeholder="Sealed product, e.g. 'scarlet violet booster box'"
+          placeholder="Sealed product name"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           aria-label="Search a sealed product"
@@ -96,7 +95,7 @@ function SealedDealsBody({ data }: { data: SealedDealsResponse }) {
   if (data.listings_unavailable) {
     return (
       <p className="muted">
-        Set CARDPLATFORM_LISTINGS_API_KEY (your eBay App ID) to search sealed listings.
+        This needs an eBay App ID, which is not set up yet.
       </p>
     );
   }

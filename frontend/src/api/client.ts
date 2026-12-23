@@ -28,6 +28,8 @@ import type {
   PushSubscription,
   RecognizeResponse,
   Scan,
+  ScanAccuracy,
+  ScanSuggestion,
   SealedDealsResponse,
   SealedLedgerResponse,
   SealedPrintStatus,
@@ -166,6 +168,22 @@ export async function recordScan(
 
 export async function confirmScan(scanId: number): Promise<Scan> {
   return expectJson<Scan>(await fetch(`${BASE}/scans/${scanId}/confirm`, { method: "POST" }));
+}
+
+export async function getUnreviewedScans(): Promise<Scan[]> {
+  return expectJson<Scan[]>(await fetch(`${BASE}/scans/unreviewed`));
+}
+
+export async function getScanSuggestion(scanId: number): Promise<ScanSuggestion> {
+  return expectJson<ScanSuggestion>(await fetch(`${BASE}/scans/${scanId}/suggestion`));
+}
+
+export async function getScanAccuracy(): Promise<ScanAccuracy> {
+  return expectJson<ScanAccuracy>(await fetch(`${BASE}/scans/accuracy`));
+}
+
+export function scanPhotoUrl(scanId: number): string {
+  return `${BASE}/scans/${scanId}/photo`;
 }
 
 export async function correctScan(scanId: number, cardId: string): Promise<Scan> {

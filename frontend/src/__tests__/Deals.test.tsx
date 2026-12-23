@@ -103,7 +103,7 @@ describe("Deals", () => {
     const { container } = render(<Deals />);
 
     await waitFor(() => {
-      expect(container.textContent ?? "").toMatch(/Set a listings source key/i);
+      expect(container.textContent ?? "").toMatch(/eBay App ID/i);
     });
     expect(container.querySelector(".deal-card")).toBeNull();
   });

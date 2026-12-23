@@ -318,6 +318,21 @@ export interface Scan {
   confidence: number | null;
   visual_margin: number | null;
   collector_number_read: string | null;
+  created_at?: string | null;
+}
+
+export interface ScanSuggestion {
+  card: CardSummary | null;
+  candidates: Candidate[];
+}
+
+export interface ScanAccuracy {
+  total: number;
+  answered: number;
+  predicted: number;
+  correct: number;
+  precision: number;
+  coverage: number;
 }
 
 // The third-party graders a self-annotation can name. The backend stores grader

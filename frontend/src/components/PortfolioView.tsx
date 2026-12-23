@@ -145,6 +145,7 @@ export default function PortfolioView({ onOpenCard, onScan }: Props) {
     for (let i = 0; i < items.length; i += POCKETS) out.push(items.slice(i, i + POCKETS));
     return out;
   }, [items]);
+  const oldPrices = items.filter((i) => isOld(i.market_source_updated_at)).length;
   const gainCards = items.filter((i) => i.unrealized !== null).length;
   const copies = items.reduce((n, i) => n + i.quantity, 0);
   const openItem = items.find((i) => i.id === openId) ?? null;
@@ -336,6 +337,8 @@ export default function PortfolioView({ onOpenCard, onScan }: Props) {
             {plural(copies, "card")}.
             {summary.unpriced_items > 0 &&
               ` ${summary.unpriced_items} ${summary.unpriced_items === 1 ? "has" : "have"} no price yet and ${summary.unpriced_items === 1 ? "is" : "are"} left out of the total.`}
+            {oldPrices > 0 &&
+              ` ${oldPrices === 1 ? "One price is" : `${oldPrices} prices are`} more than a month old.`}
             {gainCards === 0
               ? " Add what you paid for a card to see your gain."
               : gainCards < items.length &&
@@ -566,6 +569,14 @@ export default function PortfolioView({ onOpenCard, onScan }: Props) {
       )}
     </section>
   );
+}
+
+const MONTH_MS = 31 * 86_400_000;
+
+function isOld(date: string | null): boolean {
+  if (!date) return false;
+  const then = new Date(date.replace(/\//g, "-")).getTime();
+  return Number.isFinite(then) && Date.now() - then > MONTH_MS;
 }
 
 const FINISHES: Record<string, string> = {

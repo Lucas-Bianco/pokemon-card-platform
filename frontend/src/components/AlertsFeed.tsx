@@ -185,8 +185,8 @@ export default function AlertsFeed({ onOpenCard, onWatchCard }: Props) {
     return (
       <section className="alerts-feed alerts-empty">
         <p className="alerts-radar">
-          Your personal card-market radar — watch a card to get pinged the moment it restocks, hits
-          your price, or a vending machine drops.
+          No alerts yet. Watch a card, and it shows up here when the price drops, it comes back in
+          stock, or a drop is about to start.
         </p>
         <div className="alerts-empty-actions">
           <button className="primary" onClick={() => onWatchCard()}>
@@ -203,8 +203,8 @@ export default function AlertsFeed({ onOpenCard, onWatchCard }: Props) {
         </div>
         {checkNote && <p className="alerts-check-note muted small">{checkNote}</p>}
         <p className="muted small alerts-pull-note">
-          Pull, not push — tap Check now to run your watches against current listings on demand. The
-          in-app alert is the always-available floor; push/email only if you’ve turned those on.
+          Check now looks at your watched cards right away. For alerts on your phone, turn on
+          notifications in More.
         </p>
       </section>
     );

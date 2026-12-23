@@ -40,6 +40,8 @@ class RecognitionService:
         self.reader = reader
         self.settings = settings or default_settings
         self.fusion_config = fusion_config
+        # Off when an old photo is only being looked at again: nothing new to keep.
+        self.persist_crops = True
 
     def recognize(
         self,
@@ -202,7 +204,9 @@ class RecognitionService:
         # winning crop — the not_found path with no proposals returns before this and
         # keeps rectified_path=None. Fail-soft: a save error never breaks recognition.
         rectified_path = (
-            self._persist_rectified_crop(crop) if result.status != "not_found" else None
+            self._persist_rectified_crop(crop)
+            if self.persist_crops and result.status != "not_found"
+            else None
         )
         result = dataclasses.replace(result, rectified_path=rectified_path)
         # Measured once, on the winning crop only — the losing proposals were never

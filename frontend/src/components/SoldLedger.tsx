@@ -163,11 +163,10 @@ export default function SoldLedger({ prefill, onPrefillConsumed }: Props) {
 
   return (
     <section className="sold-ledger" aria-label="Sold-lot ledger">
-      <h3>Sold lots — realized gains</h3>
+      <h3>Sales</h3>
       <p className="muted small">
-        A permanent record of cards you've sold. Realized P/L is (sale price − fee) × quantity minus
-        what you paid (snapshotted at sale time) — computed only over lots with a recorded purchase
-        price; lots without one are counted but excluded from realized, never $0.
+        What you sold and what you made on it. A sale with no price paid counts as sold, but not as
+        profit.
       </p>
 
       {error && <p className="error">{error}</p>}

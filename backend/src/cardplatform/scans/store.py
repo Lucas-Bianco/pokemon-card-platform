@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
+from pathlib import Path
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -146,10 +147,32 @@ class ScanStore:
             return None
         if self.session.get(Card, card_id) is None:
             raise ValueError(f"unknown card: {card_id}")
-        scan.corrected_card_id = card_id
+        # Naming the card the app had already predicted is a confirmation. Storing it as
+        # a correction would count a right answer as a wrong one in `accuracy()`.
+        scan.corrected_card_id = card_id if card_id != scan.predicted_card_id else None
         scan.confirmed = True
         self.session.commit()
         return scan
+
+    def unreviewed(self) -> list[ScanLog]:
+        """Single-card scans nobody has checked and whose photo still exists, oldest first.
+
+        Bulk scans are left out: their stored photo is the whole binder page, so it
+        cannot show which of the nine cards a row is about.
+        """
+        rows = self.session.scalars(
+            select(ScanLog)
+            .where(ScanLog.confirmed.is_(False), ScanLog.batch_id.is_(None))
+            .order_by(ScanLog.id)
+        ).all()
+        return [r for r in rows if self.photo_path(r) is not None]
+
+    def photo_path(self, scan: ScanLog) -> Path | None:
+        """The stored photo, or None when it is gone or the row points outside the scan folder."""
+        path = (self.settings.data_dir / scan.image_path).resolve()
+        if not path.is_relative_to(self.directory.resolve()) or not path.is_file():
+            return None
+        return path
 
     def recent(self, limit: int = 50) -> list[ScanLog]:
         return list(

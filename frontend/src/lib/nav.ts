@@ -52,7 +52,10 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   {
     id: "more",
     label: "More",
-    views: [{ view: "more", label: "More", desc: "Appearance, notifications and watched cards" }],
+    views: [
+      { view: "more", label: "Settings", desc: "Appearance, notifications and watched cards" },
+      { view: "review", label: "Check old scans", desc: "Tell the app which card was in each old photo" },
+    ],
   },
 ];
 

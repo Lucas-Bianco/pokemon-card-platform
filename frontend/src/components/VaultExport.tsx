@@ -51,8 +51,7 @@ export default function VaultExport() {
     <section className="vault-export" aria-label="Vault export">
       <h3>Export your cards</h3>
       <p className="muted small">
-        Download every holding — card, set, variant, quantity, paid, market price + source, and unrealized P/L — as a
-        spreadsheet or JSON file. Unpriced cards export with a blank market price, never $0.
+        Save your whole collection as a spreadsheet or a JSON file. Cards with no price stay blank.
       </p>
       <div className="vault-export-actions">
         <button

@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from typing import Iterator
 
 from fastapi import Body, Depends, FastAPI, File, HTTPException, Query, Response, UploadFile
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
@@ -358,6 +358,14 @@ class ScanOut(BaseModel):
     # bulk-cataloger photo, so a client can see the grouping actually landed.
     batch_id: str | None = None
     batch_index: int | None = None
+    created_at: datetime | None = None
+
+
+class ScanSuggestionOut(BaseModel):
+    """`card` only when the recogniser is confident; otherwise pick from `candidates`."""
+
+    card: CardOut | None
+    candidates: list[CandidateOut]
 
 
 class ScanAccuracyOut(BaseModel):
@@ -1309,6 +1317,42 @@ def create_app() -> FastAPI:
             precision=stats.precision,
             coverage=stats.coverage,
             by_status=stats.by_status,
+        )
+
+    @app.get("/scans/unreviewed", response_model=list[ScanOut])
+    def unreviewed_scans(store: ScanStore = Depends(get_scan_store)) -> list[ScanOut]:
+        """Scans waiting for a human to say which card it was."""
+        return [_scan_out(s) for s in store.unreviewed()]
+
+    @app.get("/scans/{scan_id}/photo")
+    def scan_photo(scan_id: int, store: ScanStore = Depends(get_scan_store)) -> FileResponse:
+        scan = store.get(scan_id)
+        path = store.photo_path(scan) if scan is not None else None
+        if path is None:
+            raise HTTPException(status_code=404, detail="no photo for this scan")
+        return FileResponse(path, media_type="image/png")
+
+    # async like /recognize, so the two never run the shared OCR reader at once.
+    @app.get("/scans/{scan_id}/suggestion", response_model=ScanSuggestionOut)
+    async def scan_suggestion(
+        scan_id: int,
+        store: ScanStore = Depends(get_scan_store),
+        session: Session = Depends(get_session),
+        service=Depends(get_recognition_service),
+    ) -> ScanSuggestionOut:
+        """What today's recogniser makes of an old photo. A hint for the reviewer only:
+        the scan keeps the answer it originally gave, or accuracy would measure the
+        present pipeline against its own suggestions."""
+        scan = store.get(scan_id)
+        path = store.photo_path(scan) if scan is not None else None
+        if path is None:
+            raise HTTPException(status_code=404, detail="no photo for this scan")
+        service.persist_crops = False
+        result, _centering = service.recognize(_decode_upload(path.read_bytes()))
+        card = session.get(Card, result.card_id) if result.card_id else None
+        return ScanSuggestionOut(
+            card=CardOut.from_card(card) if card is not None else None,
+            candidates=_candidates_out(session, result.candidates),
         )
 
     @app.get("/scans", response_model=list[ScanOut])
@@ -2725,6 +2769,7 @@ def _scan_out(scan: ScanLog) -> ScanOut:
         variant=scan.variant,
         batch_id=scan.batch_id,
         batch_index=scan.batch_index,
+        created_at=scan.created_at,
     )
 
 

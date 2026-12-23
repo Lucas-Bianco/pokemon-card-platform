@@ -77,9 +77,8 @@ export default function VaultImport() {
     <section className="vault-import" aria-label="Vault import">
       <h3>Import cards</h3>
       <p className="muted small">
-        Bulk-add holdings from a CSV or JSON file (e.g. one exported above). Rows are added directly so the imported
-        purchase date is preserved; rows whose card isn't in the catalog, or are missing their card id, or have a
-        quantity below 1, are skipped with a reason — never silently dropped. Optional empty fields are null, never $0.
+        Add many cards at once from a CSV or JSON file, such as one you exported here. Your purchase
+        dates are kept. Rows the app cannot match are listed so you can fix them.
       </p>
 
       <div className="vault-import-actions">
@@ -96,7 +95,7 @@ export default function VaultImport() {
       </div>
 
       <details className="vault-import-paste">
-        <summary className="link">Or paste a body</summary>
+        <summary className="link">Or paste the text</summary>
         <form onSubmit={handlePaste}>
           <select name="format" aria-label="Format" defaultValue="csv">
             <option value="csv">CSV</option>
@@ -109,7 +108,7 @@ export default function VaultImport() {
             placeholder="card_id,variant,quantity,condition,acquired_price,acquired_at,notes&#10;base1-4,normal,2,NM,20,2020-01-15,graded"
           />
           <button type="submit" className="btn btn-secondary" disabled={busy}>
-            Import pasted body
+            Import pasted text
           </button>
         </form>
       </details>

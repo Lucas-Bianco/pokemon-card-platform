@@ -29,8 +29,7 @@ describe("VaultImport", () => {
     render(<VaultImport />);
     const text = document.body.textContent ?? "";
     expect(text).toMatch(/import cards/i);
-    expect(text).toMatch(/never \$0/i);
-    expect(text).toMatch(/purchase date is preserved/i);
+    expect(text).toMatch(/purchase\s+dates are kept/i);
   });
 
   it("imports a chosen CSV file and renders an all-added report", async () => {
@@ -102,7 +101,7 @@ describe("VaultImport", () => {
     const select = document.querySelector('select[aria-label="Format"]') as HTMLSelectElement;
     fireEvent.change(select, { target: { value: "json" } });
     const submit = [...document.querySelectorAll("button")].find((b) =>
-      /import pasted body/i.test(b.textContent ?? ""),
+      /import pasted text/i.test(b.textContent ?? ""),
     )!;
     fireEvent.click(submit);
     await waitFor(() => {
@@ -118,7 +117,7 @@ describe("VaultImport", () => {
     render(<VaultImport />);
     fireEvent.click(document.querySelector(".vault-import-paste summary")!);
     const submit = [...document.querySelectorAll("button")].find((b) =>
-      /import pasted body/i.test(b.textContent ?? ""),
+      /import pasted text/i.test(b.textContent ?? ""),
     )!;
     fireEvent.click(submit);
     await waitFor(() => {

@@ -80,8 +80,8 @@ describe("SoldLedger", () => {
     makeFetcher();
     render(<SoldLedger />);
     const text = document.body.textContent ?? "";
-    expect(text).toMatch(/sold lots/i);
-    expect(text).toMatch(/never \$0/i);
+    expect(text).toMatch(/what you sold/i);
+    expect(text).toMatch(/not as\s+profit/i);
   });
 
   it("empty ledger shows an honest empty state and no zeroed summary block (never a fabricated $0.00)", async () => {

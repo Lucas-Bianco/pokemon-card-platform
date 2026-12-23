@@ -153,13 +153,13 @@ export default function SealedLedger() {
 
   return (
     <section className="deals">
-      <p className="muted small">Log sealed boxes/packs you bought; track live profit vs the eBay sold-comps median.</p>
+      <p className="muted small">Boxes and packs you bought, and what they sell for on eBay now.</p>
 
       <form className="ledger-form" onSubmit={logPurchase}>
         <input
           name="ledger-query"
           className="deals-search"
-          placeholder="Product, e.g. 'scarlet violet booster box'"
+          placeholder="Product name"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           aria-label="Product"
@@ -171,7 +171,7 @@ export default function SealedLedger() {
           type="number"
           step="0.01"
           min="0"
-          placeholder="Cost/unit $"
+          placeholder="Price each, $"
           value={cost}
           onChange={(e) => setCost(e.target.value)}
           aria-label="Cost per unit"
@@ -216,10 +216,10 @@ export default function SealedLedger() {
       </form>
 
       <div className="deals-toolbar">
-        <button type="button" className="sealed-deals-btn" onClick={refresh} disabled={refreshing}>
-          {refreshing ? "Refreshing…" : "Refresh valuations"}
+        <button type="button" className="link" onClick={refresh} disabled={refreshing}>
+          {refreshing ? "Refreshing…" : "Refresh prices"}
         </button>
-        <button type="button" className="sealed-deals-btn" onClick={sync} disabled={syncing}>
+        <button type="button" className="link" onClick={sync} disabled={syncing}>
           {syncing ? "Syncing…" : "Sync to Google Sheets"}
         </button>
       </div>
@@ -241,7 +241,7 @@ function LedgerBody({
 }) {
   const reduced = useReducedMotion();
   if (entries.length === 0) {
-    return <p className="muted">No purchases logged yet — log one above.</p>;
+    return <p className="muted">No purchases logged yet.</p>;
   }
   return (
     <motion.ul

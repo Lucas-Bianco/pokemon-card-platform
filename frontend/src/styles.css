@@ -3045,3 +3045,19 @@ p.sold-comps { margin: 0; padding: var(--sp-3) var(--sp-4); }
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
 .card-art-blank::after { content: attr(data-name); }
+
+.btn { min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: var(--r-2); background: var(--surface); color: var(--fg); }
+.btn[type="submit"] { border-color: transparent; background: var(--action); color: var(--on-action); font-weight: 650; }
+.allocation li strong .unpriced { font-weight: 400; white-space: nowrap; }
+
+/* ----- Checking old scans ------------------------------------------------ */
+.review { display: flex; flex-direction: column; gap: var(--sp-3); width: 100%; max-width: 620px; margin: 0 auto; }
+.review p { margin: 0; }
+.review-bar { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
+.review-pair { display: grid; gap: var(--sp-3); justify-items: center; align-items: center; }
+.review-pair.has-guess { grid-template-columns: 1fr 1fr; }
+.review-photo { max-width: 100%; max-height: 48dvh; border-radius: var(--r-2); object-fit: contain; }
+.review-pair .card-art { max-width: 300px; box-shadow: var(--shadow-2); }
+.review-choices .pocket { height: 100%; }
+.review-stats { grid-template-columns: 1fr 1fr; }
+.review-skip { align-self: flex-start; }

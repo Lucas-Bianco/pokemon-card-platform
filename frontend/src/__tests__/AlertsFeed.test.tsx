@@ -207,10 +207,10 @@ describe("AlertsFeed", () => {
     );
 
     await waitFor(() => {
-      expect(container.textContent ?? "").toMatch(/radar/i);
+      expect(container.textContent ?? "").toMatch(/no alerts yet/i);
     });
     const text = container.textContent ?? "";
-    expect(text).toMatch(/watch a card to get pinged/i);
+    expect(text).toMatch(/watch a card, and it shows up here/i);
 
     // No fabricated event row.
     expect(container.querySelector(".alert-row")).toBeNull();
@@ -301,7 +301,7 @@ describe("AlertsFeed", () => {
       <AlertsFeed onOpenCard={noop} onWatchCard={noop} />,
     );
     await waitFor(() => {
-      expect(container.textContent ?? "").toMatch(/radar/i);
+      expect(container.textContent ?? "").toMatch(/no alerts yet/i);
     });
 
     // Empty state still surfaces the Check now pull.
@@ -315,7 +315,7 @@ describe("AlertsFeed", () => {
       expect(container.textContent ?? "").toContain("nothing new yet");
     });
     // The pull-model contract copy is present.
-    expect(container.textContent ?? "").toMatch(/pull, not push/i);
+    expect(container.textContent ?? "").toMatch(/check now looks at your watched cards/i);
     // No fabricated event row.
     expect(container.querySelector(".alert-row")).toBeNull();
   });
@@ -341,7 +341,7 @@ describe("AlertsFeed", () => {
       <AlertsFeed onOpenCard={noop} onWatchCard={noop} />,
     );
     await waitFor(() => {
-      expect(container.textContent ?? "").toMatch(/radar/i);
+      expect(container.textContent ?? "").toMatch(/no alerts yet/i);
     });
 
     const checkBtn = [...container.querySelectorAll("button")].find((b) =>

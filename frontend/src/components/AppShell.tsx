@@ -17,6 +17,7 @@ import Browse from "./Browse";
 import Dashboard from "./Dashboard";
 import Deals from "./Deals";
 import More from "./More";
+import ReviewScans from "./ReviewScans";
 import PortfolioView from "./PortfolioView";
 import PriceLookup from "./PriceLookup";
 import ScanResult from "./ScanResult";
@@ -278,6 +279,8 @@ export default function AppShell({ scan }: Props) {
         return <ShopAssistant />;
       case "more":
         return <More />;
+      case "review":
+        return <ReviewScans />;
     }
   }
 

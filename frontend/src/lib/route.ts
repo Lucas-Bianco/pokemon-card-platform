@@ -29,7 +29,8 @@ export type TabView =
   | "browse"
   | "sets"
   | "shop"
-  | "more";
+  | "more"
+  | "review";
 
 const TAB_VIEWS: readonly TabView[] = [
   "home",
@@ -47,6 +48,7 @@ const TAB_VIEWS: readonly TabView[] = [
   "sets",
   "shop",
   "more",
+  "review",
 ];
 
 // `?view=` spellings that are not the canonical tab id. The manifest's

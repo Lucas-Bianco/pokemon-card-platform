@@ -4,9 +4,11 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from cardplatform.api import create_app, get_scan_store, get_session
+from types import SimpleNamespace
+
+from cardplatform.api import create_app, get_recognition_service, get_scan_store, get_session
 from cardplatform.config import Settings
-from cardplatform.db.models import Card, CardSet
+from cardplatform.db.models import Card, CardSet, ScanLog
 from cardplatform.scans.store import ScanStore
 
 
@@ -178,3 +180,57 @@ def test_recent_scans_are_listed_newest_first(client):
 
     assert len(body) == 2
     assert body[0]["predicted_card_id"] == "base4-4"
+
+
+def test_unreviewed_lists_only_single_scans_nobody_checked(client):
+    checked = _record(client).json()["id"]
+    client.post(f"/scans/{checked}/confirm")
+    waiting = _record(client, status="not_found", predicted=None).json()["id"]
+    _record(client, batch_id="b1", batch_index=0)  # a binder page cannot show which card
+
+    assert [s["id"] for s in client.get("/scans/unreviewed").json()] == [waiting]
+
+
+def test_scan_photo_returns_the_stored_photo(client):
+    scan_id = _record(client).json()["id"]
+    response = client.get(f"/scans/{scan_id}/photo")
+    assert response.status_code == 200
+    assert response.content == _png()
+    assert client.get("/scans/9999/photo").status_code == 404
+
+
+def test_scan_photo_never_serves_a_file_outside_the_scan_folder(client, seeded, tmp_path):
+    (tmp_path / "secret.txt").write_text("secret")
+    seeded.add(ScanLog(image_path="scans/../secret.txt", status="not_found"))
+    seeded.commit()
+    scan_id = seeded.query(ScanLog).one().id
+    assert client.get(f"/scans/{scan_id}/photo").status_code == 404
+    assert client.get("/scans/unreviewed").json() == []
+
+
+def test_naming_the_predicted_card_counts_as_right_not_as_a_correction(client):
+    scan_id = _record(client, predicted="base1-4").json()["id"]
+    client.post(f"/scans/{scan_id}/correct", params={"card_id": "base4-4"})
+    body = client.post(f"/scans/{scan_id}/correct", params={"card_id": "base1-4"}).json()
+
+    assert body["confirmed"] is True
+    assert body["corrected_card_id"] is None
+    assert client.get("/scans/accuracy").json()["correct"] == 1
+
+
+def test_suggestion_reads_the_photo_again_without_changing_the_scan(client):
+    result = SimpleNamespace(
+        card_id="base1-4",
+        candidates=(SimpleNamespace(card_id="base4-4", visual_score=0.7),),
+    )
+    service = SimpleNamespace(persist_crops=True, recognize=lambda image: (result, None))
+    client.app.dependency_overrides[get_recognition_service] = lambda: service
+    scan_id = _record(client, status="not_found", predicted=None).json()["id"]
+
+    body = client.get(f"/scans/{scan_id}/suggestion").json()
+
+    assert body["card"]["id"] == "base1-4"
+    assert [c["card_id"] for c in body["candidates"]] == ["base4-4"]
+    assert service.persist_crops is False
+    after = client.get("/scans").json()[0]
+    assert (after["status"], after["predicted_card_id"], after["confirmed"]) == ("not_found", None, False)

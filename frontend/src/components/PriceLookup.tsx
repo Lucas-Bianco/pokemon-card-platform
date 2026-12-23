@@ -66,18 +66,12 @@ export default function PriceLookup() {
 
   return (
     <section className="deals price-lookup">
-      <p className="muted small">
-        Type a card name to see matches with their latest market price. A missing
-        price is shown as “—” (no market price), never $0. Source + date travel
-        with every priced row so you can see where a figure came from and how
-        stale it is.
-      </p>
 
       <div className="sealed-catalog-toolbar">
         <input
           type="search"
           className="deals-search"
-          placeholder="Type a card name, e.g. 'Charizard' or 'Pikachu'"
+          placeholder="Card name, like Charizard"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           aria-label="Search cards by name"
