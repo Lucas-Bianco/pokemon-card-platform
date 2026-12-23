@@ -65,8 +65,11 @@ def create_backup(settings: Settings, now: datetime | None = None) -> Backup:
             raise OSError("There is not enough free space for a backup.")
 
         final = folder / f"cards-{(now or datetime.now()):%Y%m%d-%H%M%S}.zip"
-        if final.exists():
-            return _describe(final)
+        # Tapping twice, or anything calling this in a loop, must not fill the disk.
+        latest = next(iter(list_backups(settings)), None)
+        made = (now or datetime.now()).astimezone()
+        if latest is not None and abs((made - latest.created_at).total_seconds()) < 60:
+            return latest
         with tempfile.TemporaryDirectory(dir=folder, prefix="making-") as tmp:
             database = Path(tmp) / "cardplatform.sqlite3"
             _copy_database(settings.db_path, database)
@@ -89,6 +92,11 @@ def _copy_database(source: Path, target: Path) -> None:
     dst = sqlite3.connect(target)
     try:
         src.backup(dst)
+        # Keys for sending notifications to your devices do not belong in a file that gets
+        # copied around; VACUUM removes them from the file, not just from the table.
+        dst.execute("DELETE FROM push_subscriptions")
+        dst.commit()
+        dst.execute("VACUUM")
         if dst.execute("PRAGMA quick_check").fetchone()[0] != "ok":
             raise OSError("The copied database did not pass its check.")
     finally:

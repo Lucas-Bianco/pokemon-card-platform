@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from cardplatform import backup
 from cardplatform.api import create_app, get_backup_settings
 from cardplatform.config import Settings
-from cardplatform.db.models import CardSet
+from cardplatform.db.models import CardSet, PushSubscription
 from cardplatform.db.session import Database
 
 
@@ -19,11 +19,17 @@ def settings(tmp_path):
     db.create_all()
     with db.session() as session:
         session.add(CardSet(id="base1", name="Base", series="Base"))
+        session.add(PushSubscription(endpoint="https://push", p256dh="k", auth="SECRETKEY"))
         session.commit()
     s.scan_image_dir.mkdir(parents=True, exist_ok=True)
     (s.scan_image_dir / "one.png").write_bytes(b"photo")
     (s.data_dir / "credentials.json").write_text("secret")
     return s
+
+
+def _wal(settings):
+    wal = settings.db_path.with_name(settings.db_path.name + "-wal")
+    return wal.read_bytes() if wal.exists() else b""
 
 
 @pytest.fixture
@@ -48,7 +54,10 @@ def test_a_backup_holds_the_database_and_photos_and_nothing_secret(client, setti
         z.extractall(tmp_path / "restored")
     db = sqlite3.connect(tmp_path / "restored" / "cardplatform.sqlite3")
     assert db.execute("select name from card_sets").fetchall() == [("Base",)]
+    assert db.execute("select count(*) from push_subscriptions").fetchone() == (0,)
     db.close()
+    assert b"SECRETKEY" not in (tmp_path / "restored" / "cardplatform.sqlite3").read_bytes()
+    assert b"SECRETKEY" in settings.db_path.read_bytes() + _wal(settings)
     assert [p.name for p in backup.backup_dir(settings).iterdir()] == [name]
 
 
@@ -69,3 +78,24 @@ def test_a_full_disk_is_reported_and_leaves_nothing_behind(client, settings, mon
     assert response.status_code == 507
     assert "free space" in response.json()["detail"]
     assert client.get("/backups").json() == []
+
+
+def test_tapping_again_right_away_does_not_make_another(client):
+    assert client.post("/backups").json() == client.post("/backups").json()
+    assert len(client.get("/backups").json()) == 1
+
+
+def test_other_websites_cannot_use_the_api(client):
+    assert client.post("/backups", headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
+    assert client.get("/backups", headers={"Host": "evil.example"}).status_code == 400
+    assert client.get("/backups", headers={"Host": "127.0.0.1:8000"}).status_code == 200
+    assert client.post("/backups", headers={"Sec-Fetch-Site": "same-origin"}).status_code == 201
+
+
+def test_imported_values_that_are_not_prices_are_left_empty():
+    from cardplatform.api import _import_row_from_dict
+
+    for bad in ("nan", "inf", "-5", "0"):
+        assert _import_row_from_dict(1, {"card_id": "x", "own_value": bad}).own_value is None
+    row = _import_row_from_dict(1, {"card_id": "x", "own_value": "5", "acquired_price": "nan"})
+    assert (row.own_value, row.acquired_price) == (5.0, None)

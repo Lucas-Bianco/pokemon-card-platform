@@ -7,12 +7,14 @@ import csv
 import io
 import json
 import logging
+import math
 import uuid
 from datetime import datetime, timezone
 from typing import Iterator, Literal
 
-from fastapi import Body, Depends, FastAPI, File, HTTPException, Query, Response, UploadFile
+from fastapi import Body, Depends, FastAPI, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel, ConfigDict, Field, computed_field
 from sqlalchemy import func, select
@@ -478,12 +480,12 @@ class CollectionItemIn(BaseModel):
     card_id: str
     variant: str = "normal"
     quantity: int = Field(default=1, ge=1)
-    acquired_price: float | None = Field(default=None, ge=0)
+    acquired_price: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     condition: str | None = None
     notes: str | None = None
     # So that undoing a removal puts back exactly what was there.
     acquired_at: datetime | None = None
-    own_value: float | None = Field(default=None, gt=0)
+    own_value: float | None = Field(default=None, gt=0, allow_inf_nan=False)
 
 
 class CollectionItemOut(BaseModel):
@@ -501,11 +503,11 @@ class CollectionItemUpdate(BaseModel):
     """Partial update to a holding. A field left out is untouched; null clears it.
     `copies` applies the change to that many copies, which then get their own row."""
 
-    acquired_price: float | None = Field(default=None, ge=0)
+    acquired_price: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     acquired_at: datetime | None = None
     condition: str | None = Field(default=None, max_length=40)
     notes: str | None = Field(default=None, max_length=2000)
-    own_value: float | None = Field(default=None, gt=0)
+    own_value: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     copies: int | None = Field(default=None, ge=1)
 
 
@@ -838,6 +840,22 @@ class GradingUpsideOut(BaseModel):
 
 def create_app() -> FastAPI:
     app = FastAPI(title="ClaudeKnowledge", version="0.1.0")
+
+    # There is no login: only this computer and the owner's own devices, through the web
+    # server on it, can connect. These two stop a website open in a browser there from
+    # using that. The web server always calls this as 127.0.0.1, so no other name is real.
+    app.add_middleware(
+        TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"]
+    )
+
+    @app.middleware("http")
+    async def refuse_other_sites(request: Request, call_next):
+        if (
+            request.method not in ("GET", "HEAD", "OPTIONS")
+            and request.headers.get("sec-fetch-site") == "cross-site"
+        ):
+            return JSONResponse({"detail": "Not allowed from another site."}, status_code=403)
+        return await call_next(request)
 
     @app.get("/health")
     def health() -> dict[str, str]:
@@ -3092,10 +3110,13 @@ def _import_cell(raw: dict, field: str) -> str | None:
 def _import_parse_number(text: str | None) -> float | None:
     if text is None:
         return None
+    """A price from a file, or None. "nan", "inf" and negatives are not prices, and one
+    of them would spoil every total."""
     try:
-        return float(text)
+        value = float(text)
     except (TypeError, ValueError):
         return None
+    return value if math.isfinite(value) and value >= 0 else None
 
 
 def _import_parse_int(text: str | None) -> int | None:
@@ -3147,7 +3168,7 @@ def _import_row_from_dict(row_number: int, raw: dict) -> ImportRow:
         acquired_at=_import_parse_datetime(_import_cell(raw, "acquired_at")),
         condition=_import_cell(raw, "condition"),
         notes=_import_cell(raw, "notes"),
-        own_value=_import_parse_number(_import_cell(raw, "own_value")),
+        own_value=_import_parse_number(_import_cell(raw, "own_value")) or None,
     )
 
 
