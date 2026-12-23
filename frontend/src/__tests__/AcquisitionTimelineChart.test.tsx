@@ -49,7 +49,7 @@ describe("AcquisitionTimelineChart", () => {
       expect(container.querySelector(".acquisition-timeline")).not.toBeNull();
     });
     const text = container.textContent ?? "";
-    expect(text).toContain("No holdings yet");
+    expect(text).toContain("No cards yet");
     expect(container.querySelector("svg")).toBeNull();
     expect(text).toContain("never a point at time zero");
   });

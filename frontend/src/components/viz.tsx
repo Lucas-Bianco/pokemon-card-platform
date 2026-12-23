@@ -1,7 +1,4 @@
-// Inline-SVG data viz for the Dashboard. No chart lib — pure SVG so it scales
-// to any viewport and stays crisp. Honest-empty: a Donut with no allocation
-// renders a single muted ring + a "—" center; MoverBars with no movers renders
-// an honest empty note, never fabricated bars.
+// Bar lists for Money → Overview. Plain HTML; empty lists say so.
 import type { Allocation, PortfolioItem } from "../api/types";
 
 function formatMoney(n: number | null | undefined): string {
@@ -9,57 +6,43 @@ function formatMoney(n: number | null | undefined): string {
   return n.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 }
 
-// A donut of portfolio allocation by set. `allocation` is summary.allocation:
-// each entry has set_name + market_value. Slices are proportional to market_value;
-// the center shows the total. Honest-empty when total <= 0 or no allocation.
-export function Donut({ allocation, total, size = 180 }: { allocation: Allocation[]; total: number; size?: number }) {
-  const slices = (allocation ?? []).filter((a) => a.market_value > 0);
-  const ring = size / 2 - 8;
-  const cx = size / 2;
-  const cy = size / 2;
-  const circ = 2 * Math.PI * ring;
-  const valid = total > 0 && slices.length > 0;
-
-  const COLORS = ["#ffcb05", "#3b6df0", "#ee6b2e", "#7ac74c", "#c063e0", "#5bc7d0", "#e0587c", "#9aa4b2"];
-
-  if (!valid) {
-    return (
-      <svg className="donut" viewBox={`0 0 ${size} ${size}`} role="img" aria-label="Allocation by set: no holdings">
-        <circle cx={cx} cy={cy} r={ring} fill="none" stroke="var(--line)" strokeWidth={12} opacity={0.6} />
-        <text x={cx} y={cy} textAnchor="middle" dominantBaseline="central" className="donut-center">—</text>
-      </svg>
-    );
+// Worth by set, largest first. One hue: the bars compare amounts, and the names
+// already say which set is which. Unpriced sets are counted, never drawn as zero.
+export function SetBars({ allocation, limit = 8 }: { allocation: Allocation[]; limit?: number }) {
+  const priced = [...(allocation ?? [])]
+    .filter((a) => a.market_value > 0)
+    .sort((a, b) => b.market_value - a.market_value);
+  const unpriced = (allocation ?? []).length - priced.length;
+  if (priced.length === 0) {
+    return <p className="muted small">No set has a price yet.</p>;
   }
-
-  let offset = 0;
+  const max = priced[0].market_value;
+  const more = priced.length - limit;
   return (
-    <svg className="donut" viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`Allocation by set, total ${formatMoney(total)}`}>
-      <circle cx={cx} cy={cy} r={ring} fill="none" stroke="var(--line)" strokeWidth={12} opacity={0.35} />
-      {slices.map((a, i) => {
-        const frac = a.market_value / total;
-        const len = frac * circ;
-        const dash = `${len} ${circ - len}`;
-        const el = (
-          <circle
-            key={a.set_id ?? i}
-            cx={cx}
-            cy={cy}
-            r={ring}
-            fill="none"
-            stroke={COLORS[i % COLORS.length]}
-            strokeWidth={12}
-            strokeDasharray={dash}
-            strokeDashoffset={-offset}
-            transform={`rotate(-90 ${cx} ${cy})`}
-            strokeLinecap="butt"
-          />
-        );
-        offset += len;
-        return el;
-      })}
-      <text x={cx} y={cy - 6} textAnchor="middle" dominantBaseline="central" className="donut-center donut-total">{formatMoney(total)}</text>
-      <text x={cx} y={cy + 14} textAnchor="middle" dominantBaseline="central" className="donut-center donut-sub">total value</text>
-    </svg>
+    <>
+      <ul className="movers set-bars">
+        {priced.slice(0, limit).map((a) => (
+          <li key={a.set_id} className="mover-row">
+            <span className="mover-name" title={a.set_name}>{a.set_name}</span>
+            <span className="mover-track" aria-hidden="true">
+              <span className="mover-bar" style={{ width: `${Math.max(1, (a.market_value / max) * 100)}%` }} />
+            </span>
+            <span className="mover-amt">{formatMoney(a.market_value)}</span>
+          </li>
+        ))}
+      </ul>
+      {(more > 0 || unpriced > 0) && (
+        <p className="muted small">
+          {[
+            more > 0 ? `${more} smaller set${more === 1 ? "" : "s"} not shown` : null,
+            unpriced > 0 ? `${unpriced} set${unpriced === 1 ? " has" : "s have"} no price yet` : null,
+          ]
+            .filter(Boolean)
+            .join(". ")}
+          .
+        </p>
+      )}
+    </>
   );
 }
 

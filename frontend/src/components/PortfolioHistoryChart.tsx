@@ -75,7 +75,7 @@ export default function PortfolioHistoryChart() {
         <h3>Portfolio value over time</h3>
         <p className="muted small">
           {data.total_items === 0
-            ? "No holdings yet — scan a card to start building your portfolio."
+            ? "No cards yet. Scan one to start."
             : "No price history yet. Your holdings have not been observed by a price refresh, so there is no timeline to draw."}
         </p>
         <p className="portfolio-history-caveat muted small">{data.caveat}</p>

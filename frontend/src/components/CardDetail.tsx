@@ -129,6 +129,7 @@ export default function CardDetail({ cardId, variant = "normal", onBack, onWatch
         ← Back
       </button>
 
+      <div className="card-hero">
       <div className="card-detail-art">
         {c.image_large || c.image_small ? (
           <img
@@ -141,10 +142,11 @@ export default function CardDetail({ cardId, variant = "normal", onBack, onWatch
         )}
       </div>
 
+      <div className="card-hero-text">
       <div className="card-detail-head">
         <h2>{c.name}</h2>
         <p className="card-meta">
-          {c.set_name} · #{c.number}
+          {c.set_name}, number {c.number}
         </p>
       </div>
 
@@ -152,34 +154,30 @@ export default function CardDetail({ cardId, variant = "normal", onBack, onWatch
         <PriceLine cardId={cardId} variant={variant} initial={null} showBand />
       </div>
 
-      {/* Two honest figures that can differ. The number above is a market
-          reference (an asking price, TCGplayer-derived via pokemontcg.io).
-          The eBay sales below are proven transactions. The two often
-          disagree, and that gap is the honest signal — not a bug to paper
-          over. If the reference is unavailable, the sales may still have
-          evidence. */}
+      <div className="card-hero-actions">
+        <button
+          className="primary watch-card-btn"
+          onClick={() => onWatchCard?.({ cardId, variant })}
+          disabled={!onWatchCard}
+        >
+          Watch this card
+        </button>
+        <AddToBinderButton cardId={cardId} variant={variant} />
+        <AddToWantsButton cardId={cardId} variant={variant} />
+      </div>
+      </div>
+      </div>
+
+      {/* Two figures that can differ: the price is what sellers ask, the sales are what
+          buyers paid. The gap is information, so say which is which. */}
       <p className="price-provenance muted small">
-        The figure above is a market reference (an ask). The eBay sales below are proven
-        transactions — two honest figures that can differ. If the reference is unavailable, the
-        sales may still have evidence.
+        The price above is a market reference, an asking price. The eBay sales below are proven
+        transactions, so the two can differ.
       </p>
 
       {/* Evidence backing the raw market price above. Sold comps fetch their
           own data (reused, not duplicated) — they're evidence, not a price. */}
       <SoldComps cardId={cardId} variant={variant} />
-
-      {/* Reused — not duplicated. The spread panel fetches its own data. */}
-      <GradingUpside cardId={cardId} variant={variant} />
-
-      {/* Row 19 — trade-up / sell-now simulator. Reused, not duplicated: fetches
-          its own assessment. A per-card exit-strategy tool, card-gated like the
-          spread panel above. */}
-      <TradeUp cardId={cardId} variant={variant} />
-
-      {/* Sub-score-only self-assessment for a card you own. No scan -> centering
-          unmeasured; the user rates corners/edges/surface for an estimated band.
-          A calculator of their inputs, not a prediction from the image. */}
-      <GradingStudio centering={null} grader="PSA" />
 
       {historyError ? (
         <p className="error small">{historyError}</p>
@@ -229,28 +227,21 @@ export default function CardDetail({ cardId, variant = "normal", onBack, onWatch
         )}
       </div>
 
-      {/* T7 wires the WatchCardSheet. Opens the sheet preselected to this card
-          and variant. The affordance is always enabled now — the sheet is the
-          honest surface for choosing an alert type. */}
-      <button
-        className="primary watch-card-btn"
-        onClick={() => onWatchCard?.({ cardId, variant })}
-        disabled={!onWatchCard}
-        title={onWatchCard ? "Set up a watch" : "Watchlist setup coming soon"}
-      >
-        Watch this card
-      </button>
+      <details className="result-analysis">
+        <summary>Grading and selling</summary>
+      {/* Reused — not duplicated. The spread panel fetches its own data. */}
+      <GradingUpside cardId={cardId} variant={variant} />
 
-      {/* Row 21 — add this card to the shareable binder. Self-contained: POSTs
-          /binder/items and surfaces honest inline status (added / already in /
-          not found / verbatim error). Distinct verb-phrase from every nav tab. */}
-      <AddToBinderButton cardId={cardId} variant={variant} />
+      {/* Row 19 — trade-up / sell-now simulator. Reused, not duplicated: fetches
+          its own assessment. A per-card exit-strategy tool, card-gated like the
+          spread panel above. */}
+      <TradeUp cardId={cardId} variant={variant} />
 
-      {/* Row 24 — add this card to the want list / hunt list. Self-contained:
-          POSTs /wants/items and surfaces honest inline status (added / already
-          on / not found / verbatim error). Distinct verb-phrase ("Hunt this
-          card") from every nav tab and from "Add to binder". */}
-      <AddToWantsButton cardId={cardId} variant={variant} />
+      {/* Sub-score-only self-assessment for a card you own. No scan -> centering
+          unmeasured; the user rates corners/edges/surface for an estimated band.
+          A calculator of their inputs, not a prediction from the image. */}
+      <GradingStudio centering={null} grader="PSA" />
+      </details>
     </section>
   );
 }

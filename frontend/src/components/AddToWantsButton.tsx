@@ -2,13 +2,13 @@ import { useState } from "react";
 
 import { addWantItem } from "../api/client";
 
-// A self-contained "Hunt this card" affordance for CardDetail (and anywhere a
+// A self-contained "Add to wish list" affordance for CardDetail (and anywhere a
 // card is in view). Calls POST /wants/items and surfaces honest inline status:
-// "On your want list" on 201, "Already on your want list" on 409 (the backend's
+// "On your wish list" on 201, "Already on your wish list" on 409 (the backend's
 // Conflict for a duplicate slot), "Card not found" on 404, or the verbatim
 // thrown error otherwise — never a fabricated friendly fallback. Distinct
 // verb-phrase from every nav tab AND from "Add to binder" (the do-not-break
-// contract: tab labels and dashboard CTAs stay distinct; "Hunt this card"
+// contract: tab labels and dashboard CTAs stay distinct; "Add to wish list"
 // collides with nothing).
 type Status = "idle" | "adding" | "added" | "error";
 
@@ -27,7 +27,7 @@ export default function AddToWantsButton({ cardId, variant = "normal" }: Props) 
     try {
       await addWantItem({ card_id: cardId, variant });
       setStatus("added");
-      setMessage("On your want list");
+      setMessage("On your wish list");
     } catch (err) {
       // expectJson throws `request failed: <status>`. 409 is the one status with
       // a clear semantic meaning here (the slot already exists) — surface that
@@ -35,10 +35,10 @@ export default function AddToWantsButton({ cardId, variant = "normal" }: Props) 
       // catalog. Anything else surfaces verbatim — the real failure, not a
       // fabricated fallback (the same honest-error contract AddToBinderButton
       // follows).
-      const text = err instanceof Error ? err.message : "Couldn't add to your want list.";
+      const text = err instanceof Error ? err.message : "Couldn't add to your wish list.";
       if (text.includes("409")) {
         setStatus("error");
-        setMessage("Already on your want list");
+        setMessage("Already on your wish list");
       } else if (text.includes("404")) {
         setStatus("error");
         setMessage("Card not found");
@@ -61,8 +61,8 @@ export default function AddToWantsButton({ cardId, variant = "normal" }: Props) 
         {status === "adding"
           ? "Adding…"
           : status === "added"
-            ? "On want list ✓"
-            : "Hunt this card"}
+            ? "On wish list ✓"
+            : "Add to wish list"}
       </button>
       {message && (
         <span className={`add-to-wants-note ${status === "error" ? "err" : "ok"}`}>

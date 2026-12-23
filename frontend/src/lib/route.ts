@@ -49,26 +49,10 @@ const TAB_VIEWS: readonly TabView[] = [
   "more",
 ];
 
-// The curated "key" mode nav: the six core collector-loop features plus More
-// (which holds every other surface). Order is the collector's loop — capture
-// (Scan), own (Vault), show off (Binder), complete (Sets), sealed (Sealed),
-// deal-hunt (Deals), then settings + everything-else (More). Key mode still
-// renders every view; a non-key view reached via the command palette or a
-// deep link is shown with the More tab highlighted, never hidden.
-export const KEY_TAB_VIEWS: readonly TabView[] = [
-  "scan",
-  "vault",
-  "binder",
-  "sets",
-  "sealed",
-  "deals",
-  "more",
-];
-
 // `?view=` spellings that are not the canonical tab id. The manifest's
 // Portfolio shortcut points at `?view=portfolio` while the tab is called
 // "vault" internally — dropping this alias would land every already-installed
-// Portfolio shortcut on Home, which is the exact bug this routing work fixes.
+// Portfolio shortcut on the wrong screen, which is the exact bug this routing work fixes.
 // Aliases are read but never written: parsing normalises them to the tab id.
 const VIEW_ALIASES: Record<string, TabView> = {
   portfolio: "vault",
@@ -83,18 +67,19 @@ export interface Route {
   card: { cardId: string; variant?: string } | null;
 }
 
-export const HOME_ROUTE: Route = { view: "home", set: null, card: null };
+// Where the app opens: the camera, because scanning is what it is for.
+export const START_ROUTE: Route = { view: "scan", set: null, card: null };
 
 function isTabView(value: string): value is TabView {
   return (TAB_VIEWS as readonly string[]).includes(value);
 }
 
-// Unknown or missing `?view=` resolves to Home rather than throwing or showing
+// Unknown or missing `?view=` resolves to Scan rather than throwing or showing
 // an error surface: a mistyped link should land somewhere useful.
 export function parseRoute(search: string): Route {
   const params = new URLSearchParams(search);
   const raw = (params.get("view") ?? "").trim().toLowerCase();
-  const view = isTabView(raw) ? raw : (VIEW_ALIASES[raw] ?? "home");
+  const view = isTabView(raw) ? raw : (VIEW_ALIASES[raw] ?? START_ROUTE.view);
 
   const cardId = params.get("card");
   const variant = params.get("variant");
@@ -106,22 +91,19 @@ export function parseRoute(search: string): Route {
   };
 }
 
-// The canonical query string for a route, including the leading "?" (empty
-// string for Home with nothing open, so the canonical Home URL is a bare "/").
-// Home is encoded by omitting `view` entirely, so `/?card=base1-4` round-trips
-// to a card open over Home.
+// The canonical query string for a route, including the leading "?". The view is
+// always written, so a link says where it goes and a bare "/" becomes `?view=scan`.
 //
 // URLSearchParams handles the percent-encoding, which matters here: real card
 // ids include `ex10-!` and `ex10-?`, and an unencoded `?` would truncate the
 // query.
 export function routeToSearch(route: Route): string {
   const params = new URLSearchParams();
-  if (route.view !== "home") params.set("view", route.view);
+  params.set("view", route.view);
   if (route.set) params.set("set", route.set);
   if (route.card) {
     params.set("card", route.card.cardId);
     if (route.card.variant) params.set("variant", route.card.variant);
   }
-  const search = params.toString();
-  return search ? `?${search}` : "";
+  return `?${params.toString()}`;
 }

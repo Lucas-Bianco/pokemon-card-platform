@@ -8,26 +8,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { searchCards } from "../api/client";
 import type { CardSearchResult } from "../api/types";
-
-type Tab = "home" | "scan" | "vault" | "binder" | "wants" | "alerts" | "deals" | "prices" | "ledger" | "sealed" | "catalog" | "browse" | "sets" | "shop" | "more";
-
-const TAB_COMMANDS: { tab: Tab; label: string; hint: string }[] = [
-  { tab: "home", label: "Go to Home", hint: "Dashboard" },
-  { tab: "scan", label: "Go to Scan", hint: "Scan a card" },
-  { tab: "vault", label: "Go to Vault", hint: "Your collection" },
-  { tab: "binder", label: "Go to Binder", hint: "Shareable binder" },
-  { tab: "wants", label: "Go to Wants", hint: "Want list / hunt list" },
-  { tab: "alerts", label: "Go to Alerts", hint: "Alert feed" },
-  { tab: "deals", label: "Go to Deals", hint: "Deal sniper" },
-  { tab: "prices", label: "Go to Prices", hint: "Card price lookup" },
-  { tab: "sealed", label: "Go to Sealed", hint: "Sealed flip-edge" },
-  { tab: "catalog", label: "Go to Catalog", hint: "Sealed product catalog" },
-  { tab: "ledger", label: "Go to Ledger", hint: "Sealed purchases" },
-  { tab: "browse", label: "Go to Browse", hint: "Catalog search" },
-  { tab: "sets", label: "Go to Sets", hint: "Set completion" },
-  { tab: "shop", label: "Go to Shop", hint: "Assess a listing" },
-  { tab: "more", label: "Go to More", hint: "Settings" },
-];
+import { ALL_VIEWS } from "../lib/nav";
+import CardArt from "./CardArt";
+import type { TabView } from "../lib/route";
 
 export function CommandPalette({
   open,
@@ -37,7 +20,7 @@ export function CommandPalette({
 }: {
   open: boolean;
   onClose: () => void;
-  onNavigate: (tab: Tab) => void;
+  onNavigate: (tab: TabView) => void;
   onSelectCard: (cardId: string) => void;
 }) {
   const [q, setQ] = useState("");
@@ -86,11 +69,11 @@ export function CommandPalette({
 
   const showCards = q.trim().length >= 2;
   const commands = useMemo(
-    () => (showCards ? [] : TAB_COMMANDS.filter((c) => c.label.toLowerCase().includes(q.toLowerCase()))),
+    () => (showCards ? [] : ALL_VIEWS.filter((c) => c.label.toLowerCase().includes(q.toLowerCase()))),
     [q, showCards],
   );
 
-  function chooseTab(tab: Tab) {
+  function chooseTab(tab: TabView) {
     onNavigate(tab);
     onClose();
   }
@@ -110,7 +93,7 @@ export function CommandPalette({
           transition={{ duration: 0.15 }}
           onClick={onClose}
           role="dialog"
-          aria-label="Command palette"
+          aria-label="Search"
         >
           <motion.div
             className="palette"
@@ -123,13 +106,13 @@ export function CommandPalette({
             <input
               ref={inputRef}
               className="palette-input"
-              placeholder="Search cards or jump to a tab…"
+              placeholder="Type a card name, or pick a screen"
               value={q}
               onChange={(e) => setQ(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Escape") onClose();
               }}
-              aria-label="Command palette search"
+              aria-label="Search cards"
             />
             <div className="palette-results">
               {showCards ? (
@@ -142,6 +125,7 @@ export function CommandPalette({
                     {results.slice(0, 8).map((c) => (
                       <li key={c.id}>
                         <button className="palette-card" onClick={() => chooseCard(c.id)}>
+                          <CardArt src={c.image_small} name={c.name} />
                           <span className="palette-card-name">{c.name}</span>
                           <span className="palette-card-set">{c.set_name}</span>
                         </button>
@@ -152,14 +136,14 @@ export function CommandPalette({
               ) : (
                 <ul className="palette-commands">
                   {commands.map((c) => (
-                    <li key={c.tab}>
-                      <button className="palette-command" onClick={() => chooseTab(c.tab)}>
+                    <li key={c.view}>
+                      <button className="palette-command" onClick={() => chooseTab(c.view)}>
                         <span>{c.label}</span>
-                        <span className="muted small">{c.hint}</span>
+                        <span className="muted small">{c.desc}</span>
                       </button>
                     </li>
                   ))}
-                  {commands.length === 0 && <p className="muted small palette-hint">No matching commands.</p>}
+                  {commands.length === 0 && <p className="muted small palette-hint">No screen by that name.</p>}
                 </ul>
               )}
             </div>

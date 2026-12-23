@@ -7,14 +7,14 @@
 > **Keep it current.** Update this file after any change that alters architecture, measured
 > results, or the roadmap. A stale onboarding doc is worse than none, because it is trusted.
 >
-> Last updated: **2026-12-01**
+> Last updated: **2026-12-22**
 
 ---
 
 ## 1. What this is
 
 A **local-first Pokémon trading-card recognition and valuation platform**. Point a phone camera at a
-physical card; it identifies the card out of ~20,400 and tells you what it is worth.
+physical card; it identifies the card out of ~20,700 and tells you what it is worth.
 
 Built as **one platform in phases**, not separate apps. Every module shares a card-recognition core,
 a pricing layer, and a collection store.
@@ -60,7 +60,7 @@ Site: https://lucas-bianco.github.io/pokemon-card-platform/
 | 16 | Proof of sales — every market price backed by viewable sold-comps (date, price, source link) | ✅ Done 2026-08-21 — `GET /sealed/sold-comps` + `ProofOfSales.tsx` (under ScanResult price + per-row toggle on SealedDeals/SealedLedger); listed-vs-proven caveat; honest unavailable/empty, never $0; 615 backend + 195 frontend tests green, 105-scan baseline untouched |
 | 17 | Multi-TCG platform — Magic (Scryfall) + Topps sports cards | ⬜ Planned — future multi-domain arc; separate catalogs + recognition models |
 | 18 | Vending-machine restock tracker — log sightings, describe the pattern, arm the existing drop_time watch | ⬜ Planned — no restock API exists; observation-driven by design (own sightings only, no community feed, no social scraping). Never a point time: a window plus `n`, `insufficient_data` under 3 restocks, `no_pattern` when dispersion is too wide. Interval censoring from `empty` sightings is what keeps it honest. First forward-looking feature in the project — see the spec's "tension worth naming". [spec](docs/superpowers/specs/2026-08-22-vending-restock-design.md) |
-| 19 | Navigation & IA overhaul — 4 tabs, plain English, a real help section | Designed 2026-08-22, not built. Ten top-level tabs collapse to Scan / My cards / Money / More with sub-tabs; Alerts becomes a header bell. Kills the Home-vs-Vault duplication (both render the same three panels from one `getPortfolio()` call and disagree about what empty means). Scan result stops stacking ten panels: card, price, one action, everything else behind "Take a closer look". Adds a **Setup & status** surface so the four CLI-only prerequisites (`sync-catalog`, `build-index`, `refresh-graded-prices`, `refresh-collection-prices`) stop silently gating features, and gives precision/coverage its first screen. Trading jargon replaced throughout. Design canvas: `.superpowers/design/`. Do-not-break: Scan must stay a top-level tab named exactly "Scan" (4 tests click it on mount) and the `isDesktop` JS ternary must stay (CSS-only hiding puts both navs in the jsdom a11y tree) |
+| 19 | Navigation & IA overhaul — 4 tabs, plain English, a real help section | ✅ Done 2026-12-22 (see the last section), except the help section. Original design: Ten top-level tabs collapse to Scan / My cards / Money / More with sub-tabs; Alerts becomes a header bell. Kills the Home-vs-Vault duplication (both render the same three panels from one `getPortfolio()` call and disagree about what empty means). Scan result stops stacking ten panels: card, price, one action, everything else behind "Take a closer look". Adds a **Setup & status** surface so the four CLI-only prerequisites (`sync-catalog`, `build-index`, `refresh-graded-prices`, `refresh-collection-prices`) stop silently gating features, and gives precision/coverage its first screen. Trading jargon replaced throughout. Design canvas: `.superpowers/design/`. Do-not-break: Scan must stay a top-level tab named exactly "Scan" (4 tests click it on mount) and the `isDesktop` JS ternary must stay (CSS-only hiding puts both navs in the jsdom a11y tree) |
 | 20 | URL routing & deep links — the app has no URLs at all | In progress. Every reload returns to the default view; nothing can be linked to; and the PWA manifest's home-screen shortcuts point at `/?view=scan` and `/?view=portfolio`, which nothing reads — both silently land on Home. Needs back/forward to work, including closing a card overlay, and must not break `BulkScan.test.tsx`, the only test that renders the full `<App/>` |
 | 21 | Scan review & labelling — turn unlabelled scans into ground truth | Planned — the highest-leverage small change available. 64 of 109 saved scans carry no label, so every recognition experiment rests on 45 samples and the promo findings on 7. `POST /scans/{id}/correct` and `GET /scans` already exist with no UI. A swipe review (image, guess, ✓ / ✗ / pick the right one) would roughly double the evidence base in minutes, and finally gives `GET /scans/accuracy` — the honesty metric the project is organised around — a screen |
 | 22 | Sell signal — is now a good time to sell, with an evidence-confidence percent | Planned. **The percent describes EVIDENCE STRENGTH, never a forecast probability** — it is computed from how many distinct price readings exist, over what span, whether tcgplayer and cardmarket agree, and how stale the newest is. It is the same kind of number as recognition confidence ("how sure am I of this reading"), NOT "72% chance it goes down". One reading → 0%, no signal shown at all. The signal itself is descriptive ("down 12% over 60 days across 8 readings from 2 agreeing sources"), never an instruction and never a predicted future price — this app does not forecast. Data-blocked today: `refresh-collection-prices` is CLI-only (row 19 surfaces it) and as of 2026-08-01 zero card+variant series had more than one distinct source date |
@@ -72,9 +72,13 @@ Site: https://lucas-bianco.github.io/pokemon-card-platform/
 | 28 | On-device scanning — recognise with no backend | Planned, branch decision pending. The PWA is already offline-capable and OCR is already ONNX (rapidocr-onnxruntime), so the remaining pieces are a quantised encoder and shipping the ~40 MB index. Would make the scanner work with no server at all and removes the largest barrier to publishing (row 14). Potentially major; costs a real evaluation of accuracy loss from quantisation, scored against the zero-regression bar like any recognition change |
 | 29 | Physical card sorter — a machine that feeds cards past a camera, recognises each one and drops it in the right bin | ⬜ Idea (Lucas, 2026-12-01), needs a design. **Why (his words):** it's "another thing that allows me to get physical tech create": a hands-on hardware build (mechanics, motors, sensors, electronics), not only software. Builds on Phase 1a recognition + Phase 4 bulk mode: one card at a time under fixed lighting is the easiest possible recognition case. Sketch, not decided: a 3D-printed feeder (Lucas has an X2D and an A1) with a friction roller or a suction arm, a fixed overhead camera, and a servo-driven gate or carousel into bins. Sort rules chosen in the app: by set, by value band (via `PriceService.latest_price`, never ad hoc), by type, or "keep / bulk". The honesty rule still applies: an `ambiguous` card goes to a separate "check me" bin, never guessed. Each sorted card is logged to the collection, which also feeds Binder memory (row 26). Open questions: hardware budget, controller (an Oryx Pi or a microcontroller), sleeves/toploaders, damage risk to cards |
 
-**Tests:** 609 backend (pytest) + 182 frontend (vitest).
+**Tests:** 988 backend (pytest) + 447 frontend (vitest), 2026-12-22.
 
 ### UI — "Grading Lab" (2026-08-01)
+
+> **The scanner no longer looks like this.** Its layout, colours, fonts and navigation were replaced on
+> 2026-12-22 (see "Binder redesign" at the end). Only the marketing site still uses Grading Lab. The same
+> goes for the look described in §17 and §18 and the two app modes in Row 31.
 
 Both public surfaces share one Grading Lab design language (dark `#0b0d12`, restrained Pokémon-yellow
 `#ffcb05` accents, Inter + JetBrains Mono, premium motion).
@@ -129,7 +133,7 @@ rectify_from_corners()     perspective-warp each proposal to a flat 600×825
    ↓
 CardEncoder.embed()        CLIP ViT-B-32 → normalized 512-d vector   (2.2 ms each)
    ↓
-CardIndex.search()         FAISS exact inner-product over 20,391 cards (0.01 ms)
+CardIndex.search()         FAISS exact inner-product over 20,726 cards (0.01 ms)
    ↓                       ← the best-matching proposal wins here
 CollectorNumberReader()    targeted OCR of the collector number, ONCE on the winner (~1 s)
    ↓
@@ -249,7 +253,7 @@ api.py Phase 04 endpoints: POST /recognize/batch (one binder-page photo → N in
                      does NOT write scan_logs — the client logs per card via POST /scans threading
                      batch_id+batch_index+rectified_path). Additive scan_logs.batch_id (indexed) +
                      batch_index via the migration helper; 105 existing rows stay NULL.
-data/                GITIGNORED — 20,391 card images, 40 MB FAISS index, SQLite db, 105 real scans
+data/                GITIGNORED — 20,726 card images, 40 MB FAISS index, SQLite db, 105 real scans
 ```
 
 ---
@@ -510,7 +514,7 @@ into real charts as cost basis and price history accrue.*
   replays the real scans and fails on a single regression. A confidently wrong card is worse than a
   missed detection.
 - **Ask before destructive commands.** In particular, never delete anything under `data/` — it holds
-  20,391 downloaded images, a 40 MB index, the database, and 101 irreplaceable real scan photos.
+  20,726 downloaded images, a 40 MB index, the database, and 101 irreplaceable real scan photos.
 - Match the style of surrounding code.
 - `CLAUDE.md` holds the same conventions in condensed form for Claude Code specifically.
 
@@ -1671,3 +1675,47 @@ Reuses the existing `.deals-summary` / `.deals-filter` CSS (added in the Sealed 
 ## Phone access away from home over Tailscale (2026-11-22)
 
 The app is reachable from Lucas's own devices anywhere through **Tailscale Serve** on the desktop (tailnet only, not public; no Funnel). Layout: backend `uvicorn cardplatform.api:app --host 127.0.0.1 --port 8000` (localhost only), the built front end via `vite preview --host 127.0.0.1 --port 4173` (basic-ssl HTTPS; `preview.proxy` inherits the `/api` proxy from `server.proxy`), and `tailscale serve --bg https+insecure://127.0.0.1:4173` in front. Tailscale gives a real certificate, so the camera works without trusting the self-signed one. No `allowedHosts` setting is needed: Vite 8 skips its Host-header check whenever HTTPS is on (basic-ssl), and the tailnet name is never in the repo. Rebuild (`npm run build`) after front-end changes, since preview serves `dist/`. The PC must be on and both processes running.
+
+## Binder redesign, four places, and the autumn 2026 sets (2026-12-22)
+
+**Navigation.** `lib/nav.ts` is the only list of screens: Scan / My cards / Money / More, with the screens of
+the open group in a row under the title (phone) or in the sidebar (desktop). Alerts is the bell. The two app
+modes and `lib/appMode.ts` are gone. A bare `/` opens **Scan**; the overview is `?view=home`. Old URLs,
+including `?view=portfolio`, still work. Exactly one control may be named "Scan", and only one of the bottom
+bar and sidebar is mounted at a time.
+
+**Look.** The collection is a binder: sheets of nine sleeves, three across. Card art is the only strong
+colour, everything else is one blue-grey family with ink-navy actions. All colours are `light-dark()` pairs
+at the top of `styles.css`; `lib/theme.ts` sets `data-theme`, and More has the switch. One font, Archivo
+(OFL, bundled in `src/fonts`, precached for offline use). No entrance animations. Tapping a pocket opens a
+non-modal tray; removing a card asks once more, because there is no undo.
+
+**Behaviour that changed on purpose**
+- `unrealized` in the portfolio summary and in `/collection/valuation` now sums only cards with **both** a
+  price and a cost. It was `market_value - cost_basis`, which counted every card without a recorded cost as
+  pure profit (his real collection read +$1,767 when the one card with a cost was up $1,511). The UI says how
+  many cards the figure covers.
+- The Sets screen asks for 200 sets. `GET /sets` defaults to 50, which had hidden about 120 of them.
+  **200 is also the API's maximum and there are 177 sets now**, so this needs paging before the catalog
+  passes 200.
+- New API fields: `image_small` on portfolio items, `image_logo` on set progress and set detail. The frontend
+  treats them as optional.
+
+**Catalog.** 177 sets, 20,776 cards, 20,726 in the index (50 have no image upstream). Added: `me55` 30th
+Celebration (161), `me55c` its Classic Collection (30), `me6` Delta Reign (141). The price source had no
+prices for the sampled cards of these sets on this date, so they show "No price".
+
+**Measured after the re-index**
+- `evaluate_detection.py`, 115 scans: 70 confident, 41 ambiguous, 4 not found, **0 regressions** (was 71/40/4).
+  The one change is scan 92, an `smp-SM16` that now declines because `me55c-89` reprints the same art.
+- 24 synthetic photos (reference image, rotated, blurred, noised, seed 7), 8 per new set: `me55` 8/8 and `me6`
+  8/8 confident and right; `me55c` 2 confident and right, 6 ambiguous, **0 wrong**. Classic Collection cards
+  reprint old art *and* keep the old number, so declining is correct. These come from the reference images,
+  so they are easier than real photos.
+
+**Gotchas**
+- A running backend keeps the index it loaded at start. After `build-index`, restart it or new cards cannot be
+  recognised.
+- `vite.config.http.ts` reads `CARD_API_PORT`, so the dev frontend can point at a second backend for testing
+  without touching the one on 8000.
+- `formatMoney` groups thousands ("$1,531.00") since this change.

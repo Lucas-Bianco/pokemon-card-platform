@@ -28,7 +28,7 @@ describe("VaultImport", () => {
     makeFetcher();
     render(<VaultImport />);
     const text = document.body.textContent ?? "";
-    expect(text).toMatch(/import into your vault/i);
+    expect(text).toMatch(/import cards/i);
     expect(text).toMatch(/never \$0/i);
     expect(text).toMatch(/purchase date is preserved/i);
   });

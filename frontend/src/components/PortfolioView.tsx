@@ -1,6 +1,4 @@
-import { Fragment, useCallback, useEffect, useState } from "react";
-
-import { motion, useReducedMotion } from "framer-motion";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   getPriceHistory,
@@ -9,7 +7,8 @@ import {
   removeFromCollection,
 } from "../api/client";
 import type { Portfolio, PortfolioItem, PricePoint } from "../api/types";
-import { formatMoney } from "../lib/format";
+import { formatMoney, formatStaleness, sourceLabel } from "../lib/format";
+import CardArt from "./CardArt";
 import InsuranceValue from "./InsuranceValue";
 import Diversification from "./Diversification";
 import PortfolioHistoryChart from "./PortfolioHistoryChart";
@@ -20,21 +19,45 @@ import VaultImport from "./VaultImport";
 import SoldLedger from "./SoldLedger";
 import type { SoldPrefill } from "./SoldLedger";
 import PriceChart from "./PriceChart";
-import { staggerContainer, staggerItem } from "./motion";
 
 interface Props {
-  /** Vestigial after the app-chrome refactor: navigation back to the scan view
-   *  is now owned by the persistent header toggle / bottom nav in App. Kept on
-   *  the interface so existing callers and tests that pass it still type-check. */
-  onBack?: () => void;
+  onOpenCard?: (card: { cardId: string; variant?: string }) => void;
+  onScan?: () => void;
 }
 
-// Underscore-prefixed so noUnusedParameters permits the now-unused prop.
-export default function PortfolioView(_props: Props) {
-  const reduced = useReducedMotion();
+type Sort = "newest" | "value" | "name" | "set";
+type Layout = "pages" | "list";
+
+const LAYOUT_KEY = "cardplatform_collection_layout";
+const POCKETS = 9;
+
+function readLayout(): Layout {
+  try {
+    return localStorage.getItem(LAYOUT_KEY) === "list" ? "list" : "pages";
+  } catch {
+    return "pages";
+  }
+}
+
+function sortItems(items: PortfolioItem[], sort: Sort): PortfolioItem[] {
+  const by: Record<Sort, (a: PortfolioItem, b: PortfolioItem) => number> = {
+    newest: (a, b) => (b.acquired_at ?? "").localeCompare(a.acquired_at ?? "") || b.id - a.id,
+    // A card with no price is unknown, not worthless: it goes last, never among the cheap ones.
+    value: (a, b) => (b.market_price ?? -1) - (a.market_price ?? -1),
+    name: (a, b) => a.card_name.localeCompare(b.card_name),
+    set: (a, b) => a.set_name.localeCompare(b.set_name) || a.card_id.localeCompare(b.card_id, undefined, { numeric: true }),
+  };
+  return [...items].sort(by[sort]);
+}
+
+function plural(n: number, one: string): string {
+  return `${n} ${one}${n === 1 ? "" : "s"}`;
+}
+
+export default function PortfolioView({ onOpenCard, onScan }: Props) {
   const [portfolio, setPortfolio] = useState<Portfolio | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // The holding row whose "History" chart is open, plus its fetched points.
+  // The card whose price history is showing is open, plus its fetched points.
   const [historyFor, setHistoryFor] = useState<number | null>(null);
   const [historyPoints, setHistoryPoints] = useState<PricePoint[] | null>(null);
   const [historyError, setHistoryError] = useState<string | null>(null);
@@ -43,6 +66,10 @@ export default function PortfolioView(_props: Props) {
   const [saving, setSaving] = useState(false);
   // Prefill for the sold-lot "Log a sale" form, handed down from a holding
   // row's "Log sale" button. Cleared once the SoldLedger consumes it.
+  const [layout, setLayout] = useState<Layout>(readLayout);
+  const [sort, setSort] = useState<Sort>("newest");
+  // The card taken out of its pocket: its details show in the tray.
+  const [openId, setOpenId] = useState<number | null>(null);
   const [salePrefill, setSalePrefill] = useState<SoldPrefill | null>(null);
 
   const load = useCallback(async () => {
@@ -50,7 +77,7 @@ export default function PortfolioView(_props: Props) {
     try {
       setPortfolio(await getPortfolio());
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load your portfolio.");
+      setError(err instanceof Error ? err.message : "Could not load your cards.");
     }
   }, []);
 
@@ -76,7 +103,7 @@ export default function PortfolioView(_props: Props) {
         await removeFromCollection(item.card_id, item.variant, item.quantity);
         await load();
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Could not remove the item.");
+        setError(err instanceof Error ? err.message : "Could not remove the card.");
       }
     },
     [load],
@@ -100,7 +127,7 @@ export default function PortfolioView(_props: Props) {
         setEditing(null);
         await load();
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Could not save the cost basis.");
+        setError(err instanceof Error ? err.message : "Could not save the price you paid.");
       } finally {
         setSaving(false);
       }
@@ -109,307 +136,427 @@ export default function PortfolioView(_props: Props) {
   );
 
   const summary = portfolio?.summary;
-  // A brand-new user still gets a summary back — with every figure at zero.
-  // Rendering the valuation block off `summary` alone therefore asserts
-  // "Market value $0.00 / Cost basis $0.00" for a collection that does not
-  // exist: a fabricated valuation, which is exactly what this project forbids.
-  // Dashboard.tsx gates the same KPIs behind a holdings check and shows an
-  // honest empty state instead — mirror that. Note this suppresses the block
-  // only when there is NOTHING to value; a GENUINE zero still renders, so
-  // holdings that are all unpriced show $0.00 next to the "count as zero —
-  // never guessed" caveat below, which is honest reporting, not a fabrication.
+  // With nothing owned the server still returns a summary of zeros. Showing it would
+  // state a value for a collection that does not exist, so the figures wait for a card.
   const hasHoldings = (portfolio?.items?.length ?? 0) > 0;
+  const items = useMemo(() => sortItems(portfolio?.items ?? [], sort), [portfolio, sort]);
+  const pages = useMemo(() => {
+    const out: PortfolioItem[][] = [];
+    for (let i = 0; i < items.length; i += POCKETS) out.push(items.slice(i, i + POCKETS));
+    return out;
+  }, [items]);
+  const gainCards = items.filter((i) => i.unrealized !== null).length;
+  const copies = items.reduce((n, i) => n + i.quantity, 0);
+  const openItem = items.find((i) => i.id === openId) ?? null;
+
+  const closeTray = useCallback(() => {
+    setOpenId((id) => {
+      if (id !== null) document.getElementById(`pocket-${id}`)?.focus({ preventScroll: true });
+      return null;
+    });
+    setEditing(null);
+    setHistoryFor(null);
+  }, []);
+
+  useEffect(() => {
+    if (openId === null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") closeTray();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [openId, closeTray]);
+
+  // On a phone the tray covers the lower half, so bring the open pocket above it.
+  useEffect(() => {
+    if (openId !== null) document.getElementById(`pocket-${openId}`)?.scrollIntoView?.({ block: "nearest" });
+  }, [openId]);
+
+  function chooseLayout(next: Layout) {
+    setLayout(next);
+    setOpenId(null);
+    try {
+      localStorage.setItem(LAYOUT_KEY, next);
+    } catch {
+      /* The choice still holds until the app closes. */
+    }
+  }
+
+  function renderPaid(item: PortfolioItem) {
+    return editing === item.id ? (
+      <input
+        className="edit-price"
+        type="number"
+        inputMode="decimal"
+        min="0"
+        step="0.01"
+        value={editPrice}
+        onChange={(e) => setEditPrice(e.target.value)}
+        placeholder="0.00"
+        aria-label={`Paid for ${item.card_name}`}
+      />
+    ) : (
+      formatMoney(item.acquired_price)
+    );
+  }
+
+  function renderGain(item: PortfolioItem) {
+    if (item.unrealized === null) return <span className="unknown">—</span>;
+    return (
+      <strong className={item.unrealized >= 0 ? "up" : "down"}>
+        {item.unrealized >= 0 ? "+" : "−"}
+        {formatMoney(Math.abs(item.unrealized))}
+      </strong>
+    );
+  }
+
+  function renderActions(item: PortfolioItem) {
+    if (editing === item.id) {
+      return (
+        <>
+          <button className="primary" onClick={() => saveEdit(item)} disabled={saving}>
+            {saving ? "Saving…" : "Save"}
+          </button>
+          <button className="link" onClick={() => setEditing(null)}>
+            Cancel
+          </button>
+        </>
+      );
+    }
+    return (
+      <>
+        <button
+          className="link"
+          aria-expanded={historyFor === item.id}
+          onClick={() => (historyFor === item.id ? setHistoryFor(null) : handleHistory(item))}
+        >
+          Price history
+        </button>
+        <button className="link" onClick={() => startEdit(item)}>
+          Edit price paid
+        </button>
+        <button
+          className="link"
+          onClick={() => {
+            setOpenId(null);
+            setSalePrefill({
+              card_id: item.card_id,
+              variant: item.variant,
+              card_name: item.card_name,
+              acquired_price: item.acquired_price,
+            });
+          }}
+        >
+          Log a sale
+        </button>
+        <RemoveButton item={item} onRemove={() => void handleRemove(item)} />
+      </>
+    );
+  }
+
+  function renderHistory(item: PortfolioItem) {
+    if (historyFor !== item.id) return null;
+    if (historyError) return <p className="error">{historyError}</p>;
+    if (historyPoints === null) {
+      return <div className="skeleton skeleton-block" aria-label="Loading price history" />;
+    }
+    return (
+      <PriceChart
+        points={historyPoints}
+        variant={item.variant}
+        onClose={() => setHistoryFor(null)}
+      />
+    );
+  }
 
   return (
-    <section className="portfolio">
+    <section className={`portfolio${openItem ? " has-tray" : ""}`}>
       {error && <p className="error">{error}</p>}
 
-      {/* Orient a new user — the shell header already says "Vault", so a one-line
-          intro beats a redundant heading. Names the three things the Vault holds
-          (value, holdings, analytics) and the tools loop (export/import/log a
-          sale) so the dense layout below is scannable. Only when there are
-          holdings; the empty state below already orients. */}
-      {hasHoldings && (
-        <p className="muted small vault-intro">
-          Your collection's value, holdings, and analytics. Scan a card to add it; export, import, or log a sale from the tools below.
-        </p>
+      {portfolio === null && !error && (
+        <div className="binder-sheet" aria-label="Loading your cards">
+          {Array.from({ length: POCKETS }, (_, i) => (
+            <span className="pocket pocket-empty" key={i} />
+          ))}
+        </div>
+      )}
+
+      {portfolio !== null && !hasHoldings && (
+        <div className="empty-page">
+          <div className="binder-sheet" aria-hidden="true">
+            {Array.from({ length: POCKETS }, (_, i) => (
+              <span className="pocket pocket-empty" key={i} />
+            ))}
+          </div>
+          <h2>Nothing here yet</h2>
+          <p className="muted">Scan a card and add it, and it goes in the first pocket.</p>
+          {onScan && (
+            <button className="primary" onClick={onScan}>
+              Scan your first card
+            </button>
+          )}
+        </div>
       )}
 
       {hasHoldings && summary && (
-        <motion.div
-          className="valuation"
-          variants={staggerContainer}
-          initial={reduced ? "show" : "hidden"}
-          animate="show"
-        >
-          <motion.div
-            variants={staggerItem}
-            whileHover={reduced ? undefined : { y: -4 }}
-            whileTap={reduced ? undefined : { scale: 0.985 }}
-            transition={{ duration: 0.16 }}
-          >
-            <span className="label">Market value</span>
-            <strong>{formatMoney(summary.market_value)}</strong>
-          </motion.div>
-          <motion.div
-            variants={staggerItem}
-            whileHover={reduced ? undefined : { y: -4 }}
-            whileTap={reduced ? undefined : { scale: 0.985 }}
-            transition={{ duration: 0.16 }}
-          >
-            <span className="label">Cost basis</span>
-            <strong>{formatMoney(summary.cost_basis)}</strong>
-          </motion.div>
-          <motion.div
-            variants={staggerItem}
-            whileHover={reduced ? undefined : { y: -4 }}
-            whileTap={reduced ? undefined : { scale: 0.985 }}
-            transition={{ duration: 0.16 }}
-          >
-            <span className="label">Unrealised</span>
-            {/* With no cost basis recorded, "unrealised" would equal market value and read
-                as pure profit. That is not a gain, it is missing data — say so instead. */}
-            {summary.cost_basis === 0 ? (
-              <strong className="unknown">—</strong>
-            ) : (
-              <strong className={summary.unrealized >= 0 ? "up" : "down"}>
-                {summary.unrealized >= 0 ? "+" : "−"}
-                {formatMoney(Math.abs(summary.unrealized))}
-              </strong>
-            )}
-          </motion.div>
-          <motion.div
-            variants={staggerItem}
-            whileHover={reduced ? undefined : { y: -4 }}
-            whileTap={reduced ? undefined : { scale: 0.985 }}
-            transition={{ duration: 0.16 }}
-          >
-            <span className="label">Priced / unpriced</span>
-            <strong>
-              {summary.priced_items} / {summary.unpriced_items}
-            </strong>
-          </motion.div>
-        </motion.div>
-      )}
+        <>
+          <dl className="valuation">
+            <div className="valuation-main">
+              <dt>Worth now</dt>
+              <dd>
+                {/* Every card unpriced means the worth is unknown, not zero. */}
+                {summary.priced_items === 0 ? (
+                  <span className="unknown">No prices yet</span>
+                ) : (
+                  formatMoney(summary.market_value)
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt>You paid</dt>
+              <dd>{summary.cost_basis === 0 ? <span className="unknown">—</span> : formatMoney(summary.cost_basis)}</dd>
+            </div>
+            <div>
+              <dt>Gain or loss</dt>
+              <dd>
+                {/* Without a price paid this would equal the worth and read as pure
+                    profit. That is missing data, so it stays blank. */}
+                {gainCards === 0 ? (
+                  <span className="unknown">—</span>
+                ) : (
+                  <span className={summary.unrealized >= 0 ? "up" : "down"}>
+                    {summary.unrealized >= 0 ? "+" : "−"}
+                    {formatMoney(Math.abs(summary.unrealized))}
+                  </span>
+                )}
+              </dd>
+            </div>
+          </dl>
+          <p className="muted small valuation-note">
+            {plural(copies, "card")}.
+            {summary.unpriced_items > 0 &&
+              ` ${summary.unpriced_items} ${summary.unpriced_items === 1 ? "has" : "have"} no price yet and ${summary.unpriced_items === 1 ? "is" : "are"} left out of the total.`}
+            {gainCards === 0
+              ? " Add what you paid for a card to see your gain."
+              : gainCards < items.length &&
+                ` Gain or loss covers the ${gainCards === 1 ? "one card" : `${gainCards} cards`} with a price you paid.`}
+          </p>
 
-      {hasHoldings && summary && summary.cost_basis === 0 && (
-        <p className="muted small">
-          No purchase prices recorded yet, so profit/loss is unknown. Enter what you paid when you
-          add a card (or edit a holding below) and it will start tracking.
-        </p>
-      )}
+          <div className="collection-tools">
+            <div className="segmented" role="group" aria-label="Layout">
+              <button aria-pressed={layout === "pages"} onClick={() => chooseLayout("pages")}>
+                Pages
+              </button>
+              <button aria-pressed={layout === "list"} onClick={() => chooseLayout("list")}>
+                List
+              </button>
+            </div>
+            <label className="sort">
+              <span>Sort</span>
+              <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+                <option value="newest">Newest first</option>
+                <option value="value">Highest price</option>
+                <option value="name">Name</option>
+                <option value="set">Set</option>
+              </select>
+            </label>
+          </div>
 
-      {hasHoldings && summary && summary.unpriced_items > 0 && (
-        <p className="muted small">
-          {summary.unpriced_items} item{summary.unpriced_items === 1 ? "" : "s"} have no market
-          price yet and count as zero — never guessed.
-        </p>
-      )}
-
-      {/* Sections reordered for the key-mode Vault: the holdings table is the
-          primary content a collector acts on, so it sits right under the
-          headline KPIs and the at-a-glance allocation / movers. The action
-          tools (export / import / sold-ledger) and the deep read-only
-          analytics panels follow at the bottom of this view — see the Tools
-          and Analytics sections after the table. */}
-
-      {summary && summary.allocation.length > 1 && (
-        <div className="allocation">
-          <h3>Allocation by set</h3>
-          <ul>
-            {summary.allocation.map((a) => (
-              <li key={a.set_id}>
-                <strong>{a.set_name}</strong>
-                <span className="muted small">
-                  {" "}
-                  {formatMoney(a.market_value)} · {a.item_count} item
-                  {a.item_count === 1 ? "" : "s"}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {summary && summary.top_gainers.length > 0 && (
-        <div className="movers">
-          <h3>Top movers</h3>
-          <ul>
-            {summary.top_gainers.map((m) => (
-              <li key={`g-${m.id}`} className="up">
-                {m.card_name} +{formatMoney(m.unrealized)}
-              </li>
-            ))}
-            {summary.top_losers.map((m) => (
-              <li key={`l-${m.id}`} className="down">
-                {m.card_name} −{formatMoney(Math.abs(m.unrealized as number))}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {portfolio === null && !error && (
-        <div className="skeleton skeleton-block" aria-label="Loading portfolio" />
-      )}
-
-      {portfolio !== null && portfolio.items.length === 0 && (
-        <p className="muted">Nothing here yet. Scan a card and tap “add to collection”.</p>
-      )}
-
-      {portfolio !== null && portfolio.items.length > 0 && (
-        <div className="portfolio-table-wrap">
-          <table className="portfolio-table">
-            <thead>
-              <tr>
-                <th>Qty</th>
-                <th>Card</th>
-                <th className="col-variant">Variant</th>
-                <th className="col-set">Set</th>
-                <th>Paid</th>
-                <th>Market</th>
-                <th>Unrealised</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {portfolio.items.map((item) => (
-                <Fragment key={item.id}>
-                  <tr className="holding-row">
-                    <td data-label="Qty">×{item.quantity}</td>
-                    <td data-label="Card" className="name">
-                      {item.card_name}
-                    </td>
-                    <td data-label="Variant" className="col-variant">
-                      {item.variant}
-                    </td>
-                    <td data-label="Set" className="muted col-set">
-                      {item.set_name}
-                    </td>
-                    <td data-label="Paid">
-                      {editing === item.id ? (
-                        <input
-                          className="edit-price"
-                          type="number"
-                          step="0.01"
-                          value={editPrice}
-                          onChange={(e) => setEditPrice(e.target.value)}
-                          placeholder="paid"
-                          aria-label={`Paid for ${item.card_name}`}
-                        />
-                      ) : (
-                        formatMoney(item.acquired_price)
-                      )}
-                    </td>
-                    <td data-label="Market">
-                      {item.market_price !== null ? (
-                        <span>
-                          {formatMoney(item.market_price)}
-                          {item.market_source_updated_at && (
-                            <span className="muted small"> as of {item.market_source_updated_at}</span>
-                          )}
-                        </span>
-                      ) : (
-                        <span className="unpriced">
-                          —<span className="muted small"> no market price</span>
-                        </span>
-                      )}
-                    </td>
-                    <td data-label="Unrealised">
-                      {item.unrealized === null ? (
-                        <span className="unknown">—</span>
-                      ) : (
-                        <strong className={item.unrealized >= 0 ? "up" : "down"}>
-                          {item.unrealized >= 0 ? "+" : "−"}
-                          {formatMoney(Math.abs(item.unrealized))}
-                        </strong>
-                      )}
-                    </td>
-                    <td data-label="Actions" className="actions">
-                      {editing === item.id ? (
-                        <>
-                          <button onClick={() => saveEdit(item)} disabled={saving}>
-                            {saving ? "Saving…" : "Save"}
-                          </button>
-                          <button className="link" onClick={() => setEditing(null)}>
-                            cancel
-                          </button>
-                        </>
-                      ) : (
-                        <>
-                          <button
-                            className="link"
-                            onClick={() =>
-                              historyFor === item.id ? setHistoryFor(null) : handleHistory(item)
-                            }
-                          >
-                            History
-                          </button>
-                          <button className="link" onClick={() => startEdit(item)}>
-                            Edit
-                          </button>
-                          <button className="link" onClick={() => handleRemove(item)}>
-                            Remove
-                          </button>
-                          <button
-                            className="link"
-                            onClick={() =>
-                              setSalePrefill({
-                                card_id: item.card_id,
-                                variant: item.variant,
-                                card_name: item.card_name,
-                                acquired_price: item.acquired_price,
-                              })
-                            }
-                          >
-                            Log sale
-                          </button>
-                        </>
-                      )}
-                    </td>
-                  </tr>
-                  {historyFor === item.id && (
-                    <tr className="chart-row">
-                      <td colSpan={8} className="chart-cell">
-                        {historyError && <p className="error">{historyError}</p>}
-                        {historyPoints === null && !historyError && (
-                          <div className="skeleton skeleton-block" aria-label="Loading price history" />
+          {layout === "pages" ? (
+            <div className="binder-pages">
+              {pages.map((page, p) => (
+                <div className="binder-sheet" key={p} role="group" aria-label={`Page ${p + 1} of ${pages.length}`}>
+                  {page.map((item) => (
+                    <button
+                      key={item.id}
+                      id={`pocket-${item.id}`}
+                      className="pocket"
+                      aria-pressed={openId === item.id}
+                      aria-label={`${item.card_name}, ${item.set_name}, ${item.quantity === 1 ? "1 copy" : `${item.quantity} copies`}, ${item.market_price === null ? "no price yet" : formatMoney(item.market_price)}`}
+                      onClick={() => {
+                        if (openId === item.id) {
+                          closeTray();
+                        } else {
+                          setEditing(null);
+                          setHistoryFor(null);
+                          setOpenId(item.id);
+                        }
+                      }}
+                    >
+                      <span className="sleeve">
+                        <CardArt src={item.image_small} name={item.card_name} />
+                        {item.quantity > 1 && <span className="copies">×{item.quantity}</span>}
+                      </span>
+                      <span className="pocket-price">
+                        {item.market_price === null ? (
+                          <span className="unpriced">No price</span>
+                        ) : (
+                          formatMoney(item.market_price)
                         )}
-                        {historyPoints !== null && (
-                          <PriceChart
-                            points={historyPoints}
-                            variant={item.variant}
-                            onClose={() => setHistoryFor(null)}
-                          />
-                        )}
-                      </td>
-                    </tr>
-                  )}
-                </Fragment>
+                      </span>
+                    </button>
+                  ))}
+                  {Array.from({ length: POCKETS - page.length }, (_, i) => (
+                    <span className="pocket pocket-empty" key={`empty-${i}`} aria-hidden="true" />
+                  ))}
+                </div>
               ))}
-            </tbody>
-          </table>
-        </div>
+            </div>
+          ) : (
+            <div className="portfolio-table-wrap">
+              <table className="portfolio-table">
+                <thead>
+                  <tr>
+                    <th>Copies</th>
+                    <th>Card</th>
+                    <th className="col-variant">Finish</th>
+                    <th className="col-set">Set</th>
+                    <th>Paid</th>
+                    <th>Worth</th>
+                    <th>Gain</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {items.map((item) => (
+                    <Fragment key={item.id}>
+                      <tr className="holding-row">
+                        <td data-label="Copies">{item.quantity}</td>
+                        <td data-label="Card" className="name">
+                          {item.card_name}
+                        </td>
+                        <td data-label="Finish" className="col-variant">
+                          {finishLabel(item.variant)}
+                        </td>
+                        <td data-label="Set" className="muted col-set">
+                          {item.set_name}
+                        </td>
+                        <td data-label="Paid">{renderPaid(item)}</td>
+                        <td data-label="Worth">
+                          {item.market_price !== null ? (
+                            <span>
+                              {formatMoney(item.market_price)}
+                              {item.market_source_updated_at && (
+                                <span className="muted small"> as of {item.market_source_updated_at}</span>
+                              )}
+                            </span>
+                          ) : (
+                            <span className="unpriced">No price yet</span>
+                          )}
+                        </td>
+                        <td data-label="Gain">{renderGain(item)}</td>
+                        <td data-label="Actions" className="actions">
+                          {renderActions(item)}
+                        </td>
+                      </tr>
+                      {historyFor === item.id && (
+                        <tr className="chart-row">
+                          <td colSpan={8} className="chart-cell">
+                            {renderHistory(item)}
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {openItem && (
+            <Tray key={openItem.id} item={openItem} onClose={closeTray}>
+              <dl className="facts">
+                <div>
+                  <dt>Worth now</dt>
+                  <dd>
+                    {openItem.market_price === null ? (
+                      <span className="unpriced">No price yet</span>
+                    ) : (
+                      formatMoney(openItem.market_price)
+                    )}
+                  </dd>
+                </div>
+                <div>
+                  <dt>You paid</dt>
+                  <dd>{renderPaid(openItem)}</dd>
+                </div>
+                <div>
+                  <dt>Gain or loss</dt>
+                  <dd>{renderGain(openItem)}</dd>
+                </div>
+              </dl>
+              {openItem.market_price !== null && (
+                <p className="muted small tray-source">
+                  {sourceLabel(openItem.market_source)}, {formatStaleness(openItem.market_source_updated_at)}
+                </p>
+              )}
+              {renderHistory(openItem)}
+              <div className="tray-actions">
+                {onOpenCard && editing !== openItem.id && (
+                  <button
+                    className="primary"
+                    onClick={() => onOpenCard({ cardId: openItem.card_id, variant: openItem.variant })}
+                  >
+                    Open card page
+                  </button>
+                )}
+                {renderActions(openItem)}
+              </div>
+            </Tray>
+          )}
+        </>
       )}
 
-      {/* Tools — act on the collection: export, import, and the sold-lot
-          ledger. Kept open (not collapsible) because a holding row's "Log
-          sale" button pre-fills the sold-ledger form and scrolls to it; a
-          closed container would hide that. */}
-      <section className="vault-section vault-tools" aria-label="Vault tools">
-        <h2>Tools</h2>
-        {hasHoldings && <VaultExport />}
-        <VaultImport />
-        <SoldLedger prefill={salePrefill} onPrefillConsumed={() => setSalePrefill(null)} />
-      </section>
+      {/* Stays open: "Log a sale" on a card fills in this form and scrolls to it. */}
+      {portfolio !== null && (
+        <section className="vault-section vault-tools" aria-label="Sales, import and export">
+          <h2>Sales, import and export</h2>
+          <SoldLedger prefill={salePrefill} onPrefillConsumed={() => setSalePrefill(null)} />
+          <VaultImport />
+          {hasHoldings && <VaultExport />}
+        </section>
+      )}
 
-      {/* Read-only analytics — insurance value, diversification, value-over-
-          time, price freshness, acquisition timeline. Collapsible so a
-          collector who just wants their holdings can fold the wall away;
-          default open so the data is visible without an extra tap. */}
-      {hasHoldings && (
-        <details className="vault-section vault-analytics" open>
-          <summary>Analytics</summary>
+      {hasHoldings && summary && (
+        <details className="vault-section vault-analytics">
+          <summary>Reports</summary>
+          {summary.allocation.length > 1 && (
+            <div className="allocation">
+              <h3>Worth by set</h3>
+              <ul>
+                {summary.allocation.map((a) => (
+                  <li key={a.set_id}>
+                    <span>{a.set_name}</span>
+                    <span className="muted small">{plural(a.item_count, "card")}</span>
+                    <strong>
+                      {a.market_value > 0 ? (
+                        formatMoney(a.market_value)
+                      ) : (
+                        <span className="unpriced">No price yet</span>
+                      )}
+                    </strong>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {summary.top_gainers.length + summary.top_losers.length > 0 && (
+            <div className="movers">
+              <h3>Biggest gains and losses</h3>
+              <ul>
+                {summary.top_gainers.map((m) => (
+                  <li key={`g-${m.id}`} className="up">
+                    {m.card_name} +{formatMoney(m.unrealized)}
+                  </li>
+                ))}
+                {summary.top_losers.map((m) => (
+                  <li key={`l-${m.id}`} className="down">
+                    {m.card_name} −{formatMoney(Math.abs(m.unrealized as number))}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <InsuranceValue />
           <Diversification />
           <PortfolioHistoryChart />
@@ -418,5 +565,71 @@ export default function PortfolioView(_props: Props) {
         </details>
       )}
     </section>
+  );
+}
+
+const FINISHES: Record<string, string> = {
+  normal: "Regular",
+  holofoil: "Holo",
+  reverseHolofoil: "Reverse holo",
+};
+
+function finishLabel(variant: string): string {
+  return FINISHES[variant] ?? variant;
+}
+
+/** The card taken out of its pocket. Not modal: tapping another pocket swaps it. */
+function Tray({
+  item,
+  onClose,
+  children,
+}: {
+  item: PortfolioItem;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus({ preventScroll: true }), []);
+  return (
+    <aside className="tray" aria-label="Card details">
+      <div className="tray-head">
+        <CardArt src={item.image_small} name={item.card_name} />
+        <div>
+          <h2 ref={heading} tabIndex={-1}>
+            {item.card_name}
+          </h2>
+          <p className="muted small">
+            {item.set_name}, {finishLabel(item.variant).toLowerCase()}
+            {item.quantity > 1 ? `, ${item.quantity} copies` : ""}
+          </p>
+        </div>
+        <button className="tray-close" onClick={onClose} aria-label="Close">
+          ×
+        </button>
+      </div>
+      {children}
+    </aside>
+  );
+}
+
+/** Asks once more before a card leaves the collection; there is no undo. */
+function RemoveButton({ item, onRemove }: { item: PortfolioItem; onRemove: () => void }) {
+  const [asking, setAsking] = useState(false);
+  if (!asking) {
+    return (
+      <button className="link danger" onClick={() => setAsking(true)}>
+        Remove
+      </button>
+    );
+  }
+  return (
+    <span className="confirm" role="group" aria-label={`Remove ${item.card_name}?`}>
+      <button className="link danger" onClick={onRemove}>
+        {item.quantity > 1 ? `Yes, remove all ${item.quantity}` : "Yes, remove it"}
+      </button>
+      <button className="link" onClick={() => setAsking(false)}>
+        Keep it
+      </button>
+    </span>
   );
 }

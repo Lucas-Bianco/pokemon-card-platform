@@ -139,8 +139,11 @@ export default function CameraCapture({ onCapture, busy }: Props) {
     return (
       <div className="camera-error">
         <p>{error}</p>
-        <p className="hint">You can still upload a photo instead:</p>
-        <input type="file" accept="image/*" onChange={pickFile} disabled={busy} />
+        <p className="hint">You can use a photo of the card instead.</p>
+        <label className="file-button">
+          {busy ? "Scanning…" : "Choose a photo"}
+          <input type="file" accept="image/*" onChange={pickFile} disabled={busy} />
+        </label>
       </div>
     );
   }
@@ -163,7 +166,7 @@ export default function CameraCapture({ onCapture, busy }: Props) {
           style={{ aspectRatio: String(CARD_ASPECT) }}
         />
         <div className="guide-corners" aria-hidden="true" />
-        <p className="guide-hint">Fill the box · dark background works best</p>
+        <p className="guide-hint">Fill the frame. A dark background works best.</p>
         {warming && (
           <div className="camera-warming" aria-live="polite">
             <span className="warming-dot" />

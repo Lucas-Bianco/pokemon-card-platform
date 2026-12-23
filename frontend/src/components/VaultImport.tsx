@@ -75,7 +75,7 @@ export default function VaultImport() {
 
   return (
     <section className="vault-import" aria-label="Vault import">
-      <h3>Import into your vault</h3>
+      <h3>Import cards</h3>
       <p className="muted small">
         Bulk-add holdings from a CSV or JSON file (e.g. one exported above). Rows are added directly so the imported
         purchase date is preserved; rows whose card isn't in the catalog, or are missing their card id, or have a

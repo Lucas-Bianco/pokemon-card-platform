@@ -2,13 +2,13 @@ import { useState } from "react";
 
 import { addBinderItem } from "../api/client";
 
-// A self-contained "Add to binder" affordance for CardDetail (and anywhere a
+// A self-contained "Add to showcase" affordance for CardDetail (and anywhere a
 // card is in view). Calls POST /binder/items and surfaces honest inline status:
-// "Added to your binder" on 201, "Already in your binder" on 409 (the backend's
+// "Added to your showcase" on 201, "Already in your showcase" on 409 (the backend's
 // Conflict for a duplicate slot), "Card not found" on 404, or the verbatim
 // thrown error otherwise — never a fabricated friendly fallback. Distinct
 // verb-phrase from every nav tab (the do-not-break contract: tab labels and
-// dashboard CTAs stay distinct; "Add to binder" collides with nothing).
+// dashboard CTAs stay distinct; "Add to showcase" collides with nothing).
 type Status = "idle" | "adding" | "added" | "error";
 
 interface Props {
@@ -26,7 +26,7 @@ export default function AddToBinderButton({ cardId, variant = "normal" }: Props)
     try {
       await addBinderItem({ card_id: cardId, variant });
       setStatus("added");
-      setMessage("Added to your binder");
+      setMessage("Added to your showcase");
     } catch (err) {
       // expectJson throws `request failed: <status>`. 409 is the one status with
       // a clear semantic meaning here (the slot already exists) — surface that
@@ -34,10 +34,10 @@ export default function AddToBinderButton({ cardId, variant = "normal" }: Props)
       // catalog. Anything else surfaces verbatim — the real failure, not a
       // fabricated fallback (the same honest-error contract the AlertsFeed pull
       // follows).
-      const text = err instanceof Error ? err.message : "Couldn't add to binder.";
+      const text = err instanceof Error ? err.message : "Couldn't add it to your showcase.";
       if (text.includes("409")) {
         setStatus("error");
-        setMessage("Already in your binder");
+        setMessage("Already in your showcase");
       } else if (text.includes("404")) {
         setStatus("error");
         setMessage("Card not found");
@@ -57,7 +57,7 @@ export default function AddToBinderButton({ cardId, variant = "normal" }: Props)
         onClick={() => void handleAdd()}
         disabled={disabled}
       >
-        {status === "adding" ? "Adding…" : status === "added" ? "In binder ✓" : "Add to binder"}
+        {status === "adding" ? "Adding…" : status === "added" ? "In your showcase" : "Add to showcase"}
       </button>
       {message && (
         <span className={`add-to-binder-note ${status === "error" ? "err" : "ok"}`}>

@@ -13,6 +13,8 @@ export default defineConfig({
     VitePWA({
       registerType: "autoUpdate",
       manifest: false, // supplied by public/manifest.webmanifest
+      // The default leaves the bundled font out, so an offline launch would lose it.
+      workbox: { globPatterns: ["**/*.{js,css,html,woff2}"] },
     }),
   ],
   server: {

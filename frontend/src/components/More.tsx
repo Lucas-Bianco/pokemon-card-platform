@@ -9,7 +9,7 @@ import {
   unsubscribePush,
 } from "../api/client";
 import type { Watch } from "../api/types";
-import type { AppMode } from "../lib/appMode";
+import { readTheme, saveTheme, type Theme } from "../lib/theme";
 import { clearWelcomeSeen } from "../lib/welcome";
 import { useInstallPrompt } from "../lib/useInstallPrompt";
 import InstallCard from "./InstallCard";
@@ -47,13 +47,14 @@ async function currentSubscription(): Promise<PushSubscription | null> {
 // hints ("set CARDPLATFORM_SMTP_* to enable"); push queries the VAPID
 // endpoint and refuses to fake a subscription when the key is empty. The
 // watchlist section lists existing watches with active toggles + delete.
-export default function More({
-  appMode,
-  onAppModeChange,
-}: {
-  appMode: AppMode;
-  onAppModeChange: (mode: AppMode) => void;
-}) {
+const THEMES: { value: Theme; label: string }[] = [
+  { value: "auto", label: "Match my phone" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+];
+
+export default function More() {
+  const [theme, setTheme] = useState<Theme>(readTheme);
   const [push, setPush] = useState<PushState>({ status: "idle" });
   // Whether "Show welcome again" has just been tapped. The overlay reads its
   // flag at mount, so the re-show lands on the next app open — this state only
@@ -173,49 +174,20 @@ export default function More({
 
   return (
     <section className="more-pane">
-      {/* Orient the user — "More" is the settings/config hub and the home of
-          every surface not in the Key-mode nav. A one-line intro so a new user
-          landing here knows what this tab is for before the sections begin. */}
-      <p className="muted small more-intro">
-        Settings and the rest of the app — switch between the focused Key layout
-        and the full feature set, manage alert channels, and edit your watchlist.
-      </p>
-
-      {/* App mode — the curated "key" flagship vs the all-tabs "full" app.
-          The toggle persists to localStorage via the App-level setter, so a
-          reload keeps the choice. Both modes render every surface; key mode
-          just narrows the nav and lands on Scan, full mode shows all 15 tabs.
-          Honest copy: each side says exactly what it shows, never a vague
-          "recommended". */}
-      <h2>App mode</h2>
-      <div className="channel-card app-mode-card">
-        <div className="channel-head">
-          <strong>{appMode === "key" ? "Key" : "Full"}</strong>
-          <span className={appMode === "key" ? "channel-on" : "channel-off"}>
-            {appMode === "key" ? "Curated" : "All tabs"}
-          </span>
-        </div>
-        <p className="muted small">
-          {appMode === "key"
-            ? "Key mode — the six core collector features (Scan, Vault, Binder, Sets, Sealed, Deals) front and centre, every other surface tucked under this More tab. The focused, polished collector loop."
-            : "Full mode — every feature in the nav (Home, Wants, Alerts, Prices, Catalog, Ledger, Browse, Shop included). Switch to Key for a focused collector loop."}
-        </p>
-        <div className="app-mode-toggle">
+      <h2>Appearance</h2>
+      <div className="segmented" role="group" aria-label="Appearance">
+        {THEMES.map((t) => (
           <button
-            className={`link ${appMode === "key" ? "on" : ""}`}
-            aria-pressed={appMode === "key"}
-            onClick={() => onAppModeChange("key")}
+            key={t.value}
+            aria-pressed={theme === t.value}
+            onClick={() => {
+              setTheme(t.value);
+              saveTheme(t.value);
+            }}
           >
-            Key
+            {t.label}
           </button>
-          <button
-            className={`link ${appMode === "full" ? "on" : ""}`}
-            aria-pressed={appMode === "full"}
-            onClick={() => onAppModeChange("full")}
-          >
-            Full
-          </button>
-        </div>
+        ))}
       </div>
 
       {/* Install the app as a standalone PWA. Chromium captures the prompt;
@@ -244,7 +216,7 @@ export default function More({
         </button>
       )}
 
-      <h2>Channels</h2>
+      <h2>Notifications</h2>
 
       {/* Push — queries the VAPID endpoint; honest about unconfigured. */}
       <div className="channel-card">

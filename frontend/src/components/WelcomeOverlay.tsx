@@ -24,31 +24,16 @@ export default function WelcomeOverlay({ onDismiss }: { onDismiss: () => void })
         transition={{ duration: 0.18, ease: "easeOut" }}
       >
         <h2 id="welcome-title">Welcome to Card Scan</h2>
-        <p className="muted small">A local-first Pokémon card scanner. Here’s the loop:</p>
-
         <ol className="welcome-steps">
           <li>
-            <span className="welcome-step-num" aria-hidden="true">1</span>
-            <div className="welcome-step-body">
-              <strong>Scan a card</strong>
-              <span className="muted small">Point your camera at a card and capture it.</span>
-            </div>
+            <strong>Scan a card.</strong> Line it up in the frame and tap the button.
           </li>
           <li>
-            <span className="welcome-step-num" aria-hidden="true">2</span>
-            <div className="welcome-step-body">
-              <strong>See its value, grade, and proven sales</strong>
-              <span className="muted small">
-                A market price backed by real eBay sold listings — never a guess.
-              </span>
-            </div>
+            <strong>See what it is and what it sells for.</strong> If the app is not sure, it asks
+            you.
           </li>
           <li>
-            <span className="welcome-step-num" aria-hidden="true">3</span>
-            <div className="welcome-step-body">
-              <strong>Find it in your Vault, build your Binder</strong>
-              <span className="muted small">Your collection, tracked and shareable.</span>
-            </div>
+            <strong>Add it to My cards.</strong> It goes in the next pocket of your binder.
           </li>
         </ol>
 

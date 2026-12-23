@@ -45,6 +45,8 @@ class PortfolioItem:
     market_source_updated_at: str | None
     unrealized: float | None
     priced: bool
+    # Catalog art, so the Vault can show the card itself. None when the catalog has none.
+    image_small: str | None = None
 
 
 @dataclass(frozen=True)
@@ -433,6 +435,7 @@ class CollectionStore:
         nothing to market value and is counted, never estimated from a neighbour."""
         market_value = 0.0
         cost_basis = 0.0
+        unrealized = 0.0
         unpriced_items = 0
 
         for item in self.list_items():
@@ -444,11 +447,13 @@ class CollectionStore:
                 unpriced_items += 1
                 continue
             market_value += snapshot.market * item.quantity
+            if item.acquired_price is not None:
+                unrealized += (snapshot.market - item.acquired_price) * item.quantity
 
         return Valuation(
             market_value=market_value,
             cost_basis=cost_basis,
-            unrealized=market_value - cost_basis,
+            unrealized=unrealized,
             unpriced_items=unpriced_items,
         )
 
@@ -1003,6 +1008,7 @@ class CollectionStore:
             market_source_updated_at=snapshot.source_updated_at if priced else None,
             unrealized=unrealized,
             priced=priced,
+            image_small=row.card.image_small,
         )
 
     def _summary(self, items: list[PortfolioItem]) -> PortfolioSummary:
@@ -1023,7 +1029,10 @@ class CollectionStore:
         return PortfolioSummary(
             market_value=market_value,
             cost_basis=cost_basis,
-            unrealized=market_value - cost_basis,
+            # Only cards with both a price and a cost. market_value - cost_basis would
+            # count a card with no recorded cost as free, i.e. as pure profit, and an
+            # unpriced one as a total loss.
+            unrealized=sum(i.unrealized for i in movers),
             unpriced_items=unpriced_items,
             priced_items=priced_items,
             allocation=allocation,

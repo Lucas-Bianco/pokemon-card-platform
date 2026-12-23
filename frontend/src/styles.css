@@ -1,22 +1,46 @@
+/* Archivo, one family for everything; its width axis gives headings and prices
+   their shape. Bundled (OFL, see fonts/Archivo-LICENSE.txt) so it works offline. */
+@font-face {
+  font-family: "Archivo";
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+  src: url(./fonts/archivo-latin-ext-wdth-normal.woff2) format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Archivo";
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+  src: url(./fonts/archivo-latin-wdth-normal.woff2) format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* The binder is the design: card art is the only strong colour on screen, so the
+   page, the sheets and the controls stay in one blue-grey family with ink-navy
+   actions. Every colour is a light/dark pair; lib/theme.ts picks the scheme. */
 :root {
-  --bg: #0b0d12;
-  --surface: #141821;
-  --line: #242a38;
-  --fg: #e8eaf0;
-  --fg-dim: #98a0b3;
-  --accent: #ffcb05;
-  --ok: #3fb950;
-  --warn: #d29922;
-  color-scheme: dark;
+  color-scheme: light dark;
+  --bg: light-dark(#e6ebf2, #121c30);
+  --surface: light-dark(#fbfcfe, #1b2740);
+  --sheet: light-dark(#c9d3e2, #0b1323);
+  --sleeve: light-dark(#dbe3ee, #17223a);
+  --line: light-dark(#c3cddc, #31405e);
+  --fg: light-dark(#14213d, #e9eef7);
+  --fg-dim: light-dark(#4c5b76, #a5b2ca);
+  --fg-faint: light-dark(#5f6d87, #8b99b4);
+  /* Links, focus, progress: the blue of a card back. */
+  --accent: light-dark(#1f4fa8, #8fb4f5);
+  --accent-2: var(--accent);
+  /* The one main action on a screen. */
+  --action: light-dark(#14213d, #e9eef7);
+  --on-action: light-dark(#ffffff, #121c30);
+  --ok: light-dark(#176c3a, #6fd397);
+  --warn: light-dark(#7d5200, #e8b95a);
+  --down: light-dark(#a92d22, #ff9d92);
+  --scrim: rgba(10, 17, 33, 0.55);
 
-  /* Shared Grading Lab tokens — additive. Both the scanner and the marketing
-     site pull from this scale. Do not remove existing rules; later phases wire
-     components to these. */
-  --fg-faint: #666e82;
-  --accent-2: #3b6df0;
-  --down: #ff8f84; /* tokenized red — prefer this over hardcoding #ff8f84 */
-
-  /* Spacing scale */
   --sp-1: 4px;
   --sp-2: 8px;
   --sp-3: 12px;
@@ -26,46 +50,58 @@
   --sp-7: 48px;
   --sp-8: 64px;
 
-  /* Elevation shadows */
-  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4), 0 1px 3px rgba(0, 0, 0, 0.3);
-  --shadow-2: 0 4px 12px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.35);
-  --shadow-3: 0 16px 40px rgba(0, 0, 0, 0.55), 0 6px 16px rgba(0, 0, 0, 0.4);
+  /* Cards cast a shadow; panels do not. */
+  --shadow-1: 0 1px 2px rgba(10, 17, 33, 0.28);
+  --shadow-2: 0 3px 8px rgba(10, 17, 33, 0.3);
+  --shadow-3: 0 12px 36px rgba(10, 17, 33, 0.34);
+
+  --r-1: 6px;
+  --r-2: 8px;
+  --r-3: 10px;
+  --t-fast: 120ms;
+  --sidebar-w: 216px;
+  --content-max: 1240px;
+  --nav-h: 60px;
+
+  /* Names the feature styles below still use. */
+  --glass-bg: var(--surface);
+  --glass-border: var(--line);
+  --glass: var(--surface);
+  --hairline: var(--line);
+  --muted: var(--fg-dim);
 }
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
 
 * { box-sizing: border-box; }
 
 body {
   margin: 0;
+  min-height: 100dvh;
   background: var(--bg);
   color: var(--fg);
-  font-family: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: "Archivo", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 1rem;
+  line-height: 1.45;
   -webkit-font-smoothing: antialiased;
-  /* Mono used inline where numbers/grades appear; tokenized so later phases can wire it. */
-  --font-mono: "JetBrains Mono Variable", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-  /* No horizontal page scroll: the shell clips anything a child lets bleed, and the
-     body itself refuses to overflow horizontally. Notch insets are handled per-edge
-     on the shell/header/nav below. */
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   overflow-x: clip;
 }
+button, input, select, textarea { font: inherit; }
+button, select, summary { cursor: pointer; }
+button:disabled { cursor: default; }
+h1, h2, h3 { font-stretch: 112%; font-weight: 680; line-height: 1.2; }
+h2 { font-size: 1.1rem; margin: 0; }
+h3 { font-size: 0.95rem; margin: 0; }
+a { color: var(--accent); }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 
 .app {
-  max-width: 560px;
   margin: 0 auto;
-  /* Top padding is owned by the persistent header (it carries the top safe-area
-     inset so the title clears a notch). Side insets live here so content never
-     disappears under a left/right notch on landscape phones. */
-  padding: 0 16px;
-  padding-left: max(16px, env(safe-area-inset-left));
-  padding-right: max(16px, env(safe-area-inset-right));
-  padding-bottom: max(16px, env(safe-area-inset-bottom));
+  padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
   overflow-x: clip;
   min-height: 100dvh;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
 }
-
-h1 { font-size: 1.25rem; margin: 4px 0 16px; }
 
 .camera-frame {
   position: relative;
@@ -191,7 +227,7 @@ h1 { font-size: 1.25rem; margin: 4px 0 16px; }
   border: none;
   border-radius: 12px;
   background: var(--accent);
-  color: #1a1500;
+  color: var(--on-action);
 }
 
 .shutter:disabled { opacity: 0.55; }
@@ -207,45 +243,12 @@ h1 { font-size: 1.25rem; margin: 4px 0 16px; }
 
 .result { margin-top: 18px; }
 
-.result-status {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  padding: 12px 16px;
-  border-radius: 14px 14px 0 0;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-bottom: none;
-}
-
+.result-status { font-weight: 650; }
 .result-status.confident { color: var(--ok); }
 .result-status.ambiguous { color: var(--warn); }
 .result-status.not_found { color: var(--fg-dim); }
 .confidence { color: var(--fg-dim); font-weight: 400; }
-
-.card-detail {
-  display: flex;
-  gap: 14px;
-  padding: 14px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-}
-
-/* The text column must be allowed to shrink below its content's intrinsic width
-   so long card names wrap instead of overflowing into horizontal scroll. The
-   image is fluid (capped, width-based) so it scales down on narrow screens. */
-.card-detail-text { min-width: 0; flex: 1 1 auto; }
-.card-detail img {
-  width: clamp(72px, 26%, 96px);
-  height: auto;
-  border-radius: 8px;
-  align-self: flex-start;
-  flex: 0 0 auto;
-}
-.card-detail h2 { margin: 0 0 4px; font-size: 1.1rem; line-height: 1.25; word-break: break-word; }
-.card-meta { margin: 0 0 10px; color: var(--fg-dim); font-size: 0.88rem; }
+.card-meta { margin: 0 0 10px; color: var(--fg-dim); font-size: 0.92rem; }
 
 .price { margin: 0; font-size: 1.35rem; }
 .price.muted { font-size: 0.9rem; color: var(--fg-dim); }
@@ -288,18 +291,6 @@ h1 { font-size: 1.25rem; margin: 4px 0 16px; }
 /* ScanResult section grouping (Phase B polish) — the core confirm loop leads,
    the deep grading & analysis panels follow in a collapsible section. */
 .result-section { margin-top: var(--sp-4, 20px); }
-.result-analysis > summary {
-  cursor: pointer;
-  font-size: 0.95rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--fg-dim);
-  list-style: none;
-}
-.result-analysis > summary::-webkit-details-marker { display: none; }
-.result-analysis > summary::before { content: "▾ "; color: var(--fg-dim); }
-.result-analysis:not([open]) > summary::before { content: "▸ "; }
-
 .candidates { list-style: none; margin: 12px 0 8px; padding: 0; display: grid; gap: 8px; }
 .candidates button {
   width: 100%;
@@ -346,7 +337,7 @@ h1 { font-size: 1.25rem; margin: 4px 0 16px; }
   height: 44px;
   margin: -22px 0 0 -22px;
   border-radius: 50%;
-  border: 2px solid #1a1500;
+  border: 2px solid var(--on-action);
   background: var(--accent);
   padding: 0;
   touch-action: none;
@@ -397,32 +388,6 @@ h1 { font-size: 1.25rem; margin: 4px 0 16px; }
   gap: 12px;
 }
 .collection-head h2 { font-size: 1.15rem; margin: 4px 0 16px; }
-.link, .collection-head button {
-  background: none;
-  border: 1px solid var(--line);
-  color: var(--fg-dim);
-  padding: 7px 12px;
-  border-radius: 8px;
-  font-size: 0.85rem;
-}
-
-.valuation {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-  margin-bottom: 12px;
-}
-.valuation > div {
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--surface);
-}
-.valuation .label { display: block; font-size: 0.72rem; color: var(--fg-dim); margin-bottom: 4px; }
-.valuation strong { font-size: 1.05rem; }
-.valuation .up { color: var(--ok); }
-.valuation .down { color: #ff8f84; }
-
 .collection-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px; }
 .collection-list li {
   display: flex;
@@ -532,7 +497,7 @@ h1 { font-size: 1.25rem; margin: 4px 0 16px; }
 .allocation li { padding: 2px 0; }
 .movers li { padding: 2px 0; }
 .movers .up { color: var(--ok); }
-.movers .down { color: #ff8f84; }
+.movers .down { color: var(--down); }
 
 /* Insurance value — replacement-value bands + printable schedule. */
 .insurance { margin-top: 16px; }
@@ -543,7 +508,7 @@ h1 { font-size: 1.25rem; margin: 4px 0 16px; }
   gap: 10px;
 }
 .insurance-band {
-  background: var(--glass, rgba(255, 255, 255, 0.04));
+  background: var(--glass);
   border: 1px solid var(--line);
   border-radius: 10px;
   padding: 12px;
@@ -564,7 +529,7 @@ h1 { font-size: 1.25rem; margin: 4px 0 16px; }
   margin: 8px 0;
 }
 .diversification-tile {
-  background: var(--glass, rgba(255, 255, 255, 0.04));
+  background: var(--glass);
   border: 1px solid var(--line);
   border-radius: 10px;
   padding: 12px;
@@ -577,7 +542,7 @@ h1 { font-size: 1.25rem; margin: 4px 0 16px; }
 .diversification-buckets ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .diversification-holding,
 .diversification-buckets li {
-  background: var(--glass, rgba(255, 255, 255, 0.03));
+  background: var(--glass);
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 8px 10px;
@@ -628,7 +593,7 @@ h1 { font-size: 1.25rem; margin: 4px 0 16px; }
 .sold-summary .label { display: block; font-size: 0.72rem; color: var(--fg-dim); }
 .sold-summary strong { font-size: 1.05rem; }
 .sold-summary .up { color: var(--ok); }
-.sold-summary .down { color: #ff8f84; }
+.sold-summary .down { color: var(--down); }
 .sold-summary .unknown { color: var(--fg-dim); }
 .sold-form-toggle { margin-top: 12px; }
 .sold-form {
@@ -703,30 +668,6 @@ h1 { font-size: 1.25rem; margin: 4px 0 16px; }
 .import-skip-table { margin-top: 6px; }
 .import-skip-table td { font-size: 0.82rem; }
 
-/* Vault section grouping (Phase B polish) — the Tools section and the
-   collapsible Analytics section that replace the old flat panel stack. */
-.vault-section { margin-top: var(--sp-4, 20px); }
-.vault-section > h2 {
-  margin: 0 0 var(--sp-2, 10px);
-  font-size: 0.95rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--fg-dim);
-}
-.vault-analytics > summary {
-  cursor: pointer;
-  font-size: 0.95rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--fg-dim);
-  list-style: none;
-}
-.vault-analytics > summary::-webkit-details-marker { display: none; }
-.vault-analytics > summary::before {
-  content: "▾ ";
-  color: var(--fg-dim);
-}
-.vault-analytics:not([open]) > summary::before { content: "▸ "; }
 .freshness-bands { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .freshness-band { display: flex; flex-direction: column; gap: 6px; }
 .freshness-band-head {
@@ -806,139 +747,7 @@ h1 { font-size: 1.25rem; margin: 4px 0 16px; }
 }
 .portfolio-table-wrap .portfolio-table { margin-top: 0; }
 
-/* =========================================================================
-   Grading Lab — global responsive foundation
-   Additive layer: persistent app chrome, bottom nav, touch targets, safe-area
-   handling, breakpoints, loading skeletons. No existing selector above is
-   overridden in a way that changes its meaning; this only adds new structure
-   the refactored App.tsx wires up.
-   ========================================================================= */
-
-/* Flex text columns must be able to shrink below their content's intrinsic
-   width, otherwise long card names / set strings blow out the row and trigger
-   horizontal scroll. Apply via .minw-0 or directly on flex children. */
 .minw-0, .candidate-text, .collection-text { min-width: 0; }
-
-/* Any flex child that holds text and sits in a row should also get this. We
-   scope it narrowly to avoid changing layout of non-text flex items. */
-.app-content > * { min-width: 0; }
-
-/* ----- Persistent header ------------------------------------------------- */
-/* Stays mounted across scan/portfolio views so the title and the portfolio
-   toggle never re-mount or flicker when the content area swaps. Top padding
-   is the notch safe-area inset so a PWA installed on a notched phone keeps the
-   title below the status bar / Dynamic Island. */
-.persistent-header {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-3);
-  padding-top: max(var(--sp-3), env(safe-area-inset-top));
-  padding-bottom: var(--sp-3);
-  /* Translucent surface so content scrolls under it with a hint of separation,
-     matching the premium dark vibe. */
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border-bottom: 1px solid var(--line);
-  /* Margins negative so the bar spans the full shell width including the
-     side safe-area gutters; padding restored inside. */
-  margin-left: calc(-1 * max(16px, env(safe-area-inset-left)));
-  margin-right: calc(-1 * max(16px, env(safe-area-inset-right)));
-  padding-left: max(16px, env(safe-area-inset-left));
-  padding-right: max(16px, env(safe-area-inset-right));
-}
-
-.app-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-3);
-}
-.app-header h1 { margin: 0; font-size: 1.15rem; font-weight: 600; letter-spacing: -0.01em; }
-.app-header .header-actions { display: flex; gap: var(--sp-2); align-items: center; }
-
-/* The toggle button in the header (Portfolio / Scan). Styled like .link but
-   sized to the touch-target rule below. */
-.header-toggle {
-  background: none;
-  border: 1px solid var(--line);
-  color: var(--fg-dim);
-  padding: 8px 14px;
-  border-radius: 10px;
-  font-size: 0.85rem;
-  font-weight: 500;
-  min-height: 36px;
-}
-.header-toggle[aria-pressed="true"] {
-  color: var(--accent);
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
-}
-
-/* ----- Content area (the only thing that swaps) ------------------------- */
-.app-content {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-  /* Pad the top so content never tucks under the sticky header's blur band. */
-  padding-top: var(--sp-3);
-}
-
-/* ----- Bottom nav (PWA installed state) --------------------------------- */
-/* Two-tab nav fixed to the viewport bottom. Hidden by default (the header
-   toggle covers navigation in-browser); revealed when the app is running
-   standalone via the .standalone class on the shell, set by App from
-   display-mode: standalone. Bottom padding is the safe-area inset so the
-   bar clears the home-indicator on iOS. */
-.bottom-nav {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 30;
-  display: none;
-  justify-content: space-around;
-  align-items: stretch;
-  background: color-mix(in srgb, var(--surface) 92%, transparent);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border-top: 1px solid var(--line);
-  padding-bottom: env(safe-area-inset-bottom);
-}
-.app.standalone .bottom-nav { display: flex; }
-/* When the bottom nav is visible, add bottom padding to the content so the
-   last row is not hidden behind the bar. */
-.app.standalone .app-content { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
-
-.bottom-nav button {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  padding: 8px 4px;
-  min-height: 56px;
-  background: none;
-  border: none;
-  color: var(--fg-dim);
-  font-size: 0.72rem;
-  font-weight: 500;
-  letter-spacing: 0.02em;
-}
-.bottom-nav button[aria-current="true"] { color: var(--accent); }
-.bottom-nav .nav-glyph {
-  width: 22px;
-  height: 22px;
-  display: block;
-}
-/* Simple glyph + label arrangement; the label is the text node. */
-.bottom-nav button .nav-glyph + span { line-height: 1; }
 
 /* ----- Touch targets ---------------------------------------------------- */
 /* 44px is the WCAG / iOS minimum comfortable touch target. We do not force
@@ -1007,12 +816,6 @@ h1 { font-size: 1.25rem; margin: 4px 0 16px; }
    and valuation get more room at >=960px. */
 
 @media (max-width: 480px) {
-  .app-header h1 { font-size: 1.05rem; }
-  /* The valuation grid collapses to 2 columns on the smallest phones so each
-     tile keeps a readable number. */
-  .valuation { grid-template-columns: repeat(2, 1fr); }
-  /* Tap targets stay 44px even when the row gets short. */
-  .bottom-nav button { min-height: 56px; font-size: 0.7rem; }
 }
 
 /* =========================================================================
@@ -1087,20 +890,6 @@ h1 { font-size: 1.25rem; margin: 4px 0 16px; }
     padding: var(--sp-3) 0 0;
     background: transparent;
   }
-}
-
-@media (min-width: 960px) {
-  /* On tablet/desktop the shell can grow a little and the valuation row can
-     stretch. The scan camera stays phone-aspect; only the portfolio surface
-     widens. */
-  .app { max-width: 720px; }
-  .valuation { grid-template-columns: repeat(4, 1fr); }
-  .portfolio-table { font-size: 0.9rem; }
-}
-
-/* Honor reduced motion globally for the chrome's sticky/blur and skeletons. */
-@media (prefers-reduced-motion: reduce) {
-  .persistent-header { backdrop-filter: none; -webkit-backdrop-filter: none; }
 }
 
 /* =========================================================================
@@ -1287,7 +1076,7 @@ h1 { font-size: 1.25rem; margin: 4px 0 16px; }
 .tradeup-recommendation .unknown { color: var(--fg-dim); }
 
 .tradeup-note {
-  font-family: var(--font-sans);
+  font-family: inherit;
   font-variant-numeric: normal;
   width: 100%;
   text-align: right;
@@ -1347,40 +1136,12 @@ h1 { font-size: 1.25rem; margin: 4px 0 16px; }
   border-radius: 10px;
   border: 1px solid var(--line);
   background: var(--accent);
-  color: #1a1500;
+  color: var(--on-action);
   font-size: 0.95rem;
   font-weight: 600;
 }
 .grading-label-form button:disabled { opacity: 0.55; }
 .grading-label-form .error { margin: 0; }
-
-/* ============================================================ Phase 3c — 5-tab */
-
-/* The bottom nav is always visible now that there are 5 surfaces (Scan/Vault/
-   Alerts/Browse/More). The prior in-browser header toggle did not scale beyond
-   two tabs, and the standalone-only gating is dropped for the shell. */
-.app-shell .bottom-nav { display: flex; }
-.app-shell .app-content { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
-
-/* Unread badge on the Alerts tab glyph. A small count pill that sits over the
-   bell; 99+ caps the text so a flood does not break the tab width. */
-.nav-glyph-wrap { position: relative; display: inline-flex; }
-.nav-badge {
-  position: absolute;
-  top: -4px;
-  right: -8px;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
-  border-radius: 8px;
-  background: var(--down);
-  color: #fff;
-  font-size: 0.6rem;
-  font-weight: 700;
-  line-height: 16px;
-  text-align: center;
-  letter-spacing: 0;
-}
 
 /* ----- Alerts placeholder (T7 replaces with the live feed) ---------------- */
 .alerts-placeholder {
@@ -1400,12 +1161,6 @@ h1 { font-size: 1.25rem; margin: 4px 0 16px; }
   line-height: 1.5;
 }
 .alerts-placeholder .primary:disabled { opacity: 0.5; }
-
-/* ----- More pane --------------------------------------------------------- */
-.more-pane {
-  padding: var(--sp-5) var(--sp-4);
-  text-align: center;
-}
 
 /* ----- Browse ----------------------------------------------------------- */
 .browse { display: flex; flex-direction: column; gap: var(--sp-3); }
@@ -1837,24 +1592,7 @@ h1 { font-size: 1.25rem; margin: 4px 0 16px; }
 
 .more-watchlist { margin-top: var(--sp-3); }
 
-/* App mode toggle (curated "key" vs all-tabs "full"). Sits at the top of the
-   More pane, above Channels. The two-option row mirrors the watchlist
-   active/on styling so the selected side reads as "current". */
-.app-mode-card .app-mode-toggle {
-  display: flex;
-  gap: var(--sp-1);
-  margin-top: var(--sp-2);
-}
-.app-mode-toggle .link { padding: 6px 14px; font-size: 0.85rem; min-height: 36px; }
-.app-mode-toggle .link.on { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 50%, var(--line)); }
-
-/* "Show welcome again" link in the More pane — sits under the App mode card. */
 .welcome-again { align-self: flex-start; }
-
-/* First-run welcome overlay (Key mode). A fixed, dimmed backdrop with a centred
-   dark-glass card reusing the channel-card surface, so it reads as part of the
-   app. Sits above the app content but outside the primary nav, so it never
-   breaks the unique-Scan-button or nav-label contracts. */
 .welcome-overlay {
   position: fixed;
   inset: 0;
@@ -1892,20 +1630,6 @@ h1 { font-size: 1.25rem; margin: 4px 0 16px; }
   gap: var(--sp-2);
   align-items: flex-start;
 }
-.welcome-step-num {
-  flex: 0 0 auto;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: var(--ok);
-  border: 1px solid color-mix(in srgb, var(--ok) 45%, var(--line));
-}
-.welcome-step-body { display: flex; flex-direction: column; gap: 2px; }
-.welcome-step-body strong { font-size: 0.95rem; }
 .welcome-actions {
   display: flex;
   align-items: center;
@@ -1915,13 +1639,6 @@ h1 { font-size: 1.25rem; margin: 4px 0 16px; }
 .welcome-actions .primary { flex: 1; }
 .welcome-actions .link { padding: 6px 10px; }
 
-/* One-line first-scan hint beneath the camera (single mode, before the first
-   card is confirmed into the Vault). Retires once cardplatform_first_scan_done
-   is set, so it never nags a returning user. */
-.scan-first-hint {
-  margin: var(--sp-1) 0 0;
-  text-align: center;
-}
 .watchlist-rows {
   list-style: none;
   margin: 0;
@@ -1963,27 +1680,6 @@ h1 { font-size: 1.25rem; margin: 4px 0 16px; }
 .watch-nudge .nudge-dismiss { color: var(--fg-dim); }
 
 /* ============================================================ Phase 05 — deals */
-
-/* The bottom nav grew to 7 tabs (Scan/Vault/Alerts/Deals/Sealed/Browse/More).
-   7 equal flex children fit a 360px phone only when each is more compact than
-   the 5-tab sizing, so the per-tab font/padding/glyph shrink slightly. Touch
-   targets stay >=44px via min-height. The flex:1 + justify-content:
-   space-around layout distributes evenly, so no rule change was needed to add
-   the 7th — only this comment. Kept scoped to .app-shell so the in-browser
-   header-toggle path is untouched. */
-.app-shell .bottom-nav button {
-  padding: 7px 2px;
-  font-size: 0.66rem;
-  letter-spacing: 0.01em;
-  gap: 1px;
-}
-.app-shell .bottom-nav .nav-glyph {
-  width: 20px;
-  height: 20px;
-}
-@media (max-width: 480px) {
-  .app-shell .bottom-nav button { font-size: 0.64rem; padding: 6px 2px; }
-}
 
 /* ----- Deals screen ----------------------------------------------------- */
 .deals { display: flex; flex-direction: column; gap: var(--sp-3); }
@@ -2090,7 +1786,7 @@ h1 { font-size: 1.25rem; margin: 4px 0 16px; }
 .shop-listing-condition,
 .shop-listing-seller,
 .shop-listing-type { font-size: 0.8rem; color: var(--fg-dim); }
-.shop-listing-facts a { font-size: 0.8rem; color: var(--accent, #6ea8ff); }
+.shop-listing-facts a { font-size: 0.8rem; color: var(--accent); }
 .shop-match {
   margin: 0;
   padding: var(--sp-2) var(--sp-3);
@@ -2131,8 +1827,8 @@ h1 { font-size: 1.25rem; margin: 4px 0 16px; }
 .deals-filter input[type="checkbox"] { accent-color: var(--accent); cursor: pointer; }
 .deals-legend {
   margin: var(--sp-1) 0 var(--sp-2);
-  background: var(--glass, rgba(255,255,255,0.03));
-  border: 1px solid var(--hairline, rgba(255,255,255,0.08));
+  background: var(--glass);
+  border: 1px solid var(--hairline);
   border-radius: 10px;
   padding: var(--sp-2) var(--sp-3);
 }
@@ -2187,7 +1883,7 @@ h1 { font-size: 1.25rem; margin: 4px 0 16px; }
   font-weight: 600;
   border: 1px solid var(--line);
 }
-.deal-chip.rip { background: color-mix(in srgb, var(--ok, #2ea043) 14%, var(--surface)); border-color: color-mix(in srgb, var(--ok, #2ea043) 45%, var(--line)); }
+.deal-chip.rip { background: color-mix(in srgb, var(--ok) 14%, var(--surface)); border-color: color-mix(in srgb, var(--ok) 45%, var(--line)); }
 .deal-chip.flip { background: color-mix(in srgb, var(--accent) 14%, var(--surface)); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
 .deal-caveat { margin: 2px 0 0; }
 
@@ -2292,163 +1988,6 @@ h1 { font-size: 1.25rem; margin: 4px 0 16px; }
   .ledger-form .deals-search { grid-column: 1 / span 2; }
 }
 
-/* === UI Overhaul 2026-08-20 — refined dark + responsive + motion tokens === */
-:root {
-  --glass-bg: rgba(20, 24, 33, 0.72);
-  --glass-bg-strong: rgba(16, 19, 27, 0.86);
-  --glass-border: rgba(255, 255, 255, 0.06);
-  --glass-blur: 14px;
-  --grad-accent: linear-gradient(135deg, #ffcb05 0%, #ffd84d 48%, #f5a623 100%);
-  --grad-accent-soft: linear-gradient(135deg, rgba(255,203,5,0.16), rgba(59,109,240,0.12));
-  --grad-surface: linear-gradient(180deg, rgba(255,255,255,0.035), rgba(255,255,255,0));
-  --grad-page: radial-gradient(1200px 600px at 50% -10%, rgba(59,109,240,0.10), transparent 70%),
-               radial-gradient(900px 500px at 100% 0%, rgba(255,203,5,0.06), transparent 65%);
-  --r-1: 8px;
-  --r-2: 12px;
-  --r-3: 18px;
-  --r-pill: 999px;
-  --shadow-glass: 0 1px 0 rgba(255,255,255,0.04) inset, 0 8px 30px rgba(0,0,0,0.36);
-  --t-fast: 120ms;
-  --t-base: 220ms;
-  --t-slow: 360ms;
-  --sidebar-w: 240px;
-  --content-max: 1180px;
-  --content-pad: clamp(16px, 3vw, 40px);
-}
-
-/* Desktop sidebar nav (>=1024px). Hidden on mobile; the bottom-nav is hidden on
-   desktop — the two are never both visible (and never both mounted, via JS). */
-.app-sidebar {
-  display: none;
-  position: fixed;
-  inset: 0 auto 0 0;
-  width: var(--sidebar-w);
-  padding: 24px 16px;
-  gap: 18px;
-  flex-direction: column;
-  background: var(--glass-bg-strong);
-  border-right: 1px solid var(--glass-border);
-  backdrop-filter: blur(var(--glass-blur));
-  -webkit-backdrop-filter: blur(var(--glass-blur));
-  z-index: 20;
-}
-.app-sidebar-brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 4px 8px 14px;
-  border-bottom: 1px solid var(--line);
-}
-.app-sidebar-mark {
-  font-size: 20px;
-  background: var(--grad-accent);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-.app-sidebar-title {
-  font-weight: 650;
-  letter-spacing: 0.01em;
-  color: var(--fg);
-}
-.app-sidebar-nav {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.app-sidebar .app-sidebar-nav button {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  padding: 10px 12px;
-  min-height: 44px;
-  border-radius: var(--r-2);
-  color: var(--fg-dim);
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  transition: background var(--t-fast) ease, color var(--t-fast) ease;
-}
-.app-sidebar .app-sidebar-nav button:hover {
-  background: rgba(255, 255, 255, 0.04);
-  color: var(--fg);
-}
-.app-sidebar .app-sidebar-nav button[aria-current="true"] {
-  background: var(--grad-accent-soft);
-  color: var(--fg);
-  box-shadow: inset 0 0 0 1px var(--glass-border);
-}
-.app-sidebar .nav-glyph { width: 22px; height: 22px; }
-.app-sidebar .nav-glyph-wrap { position: relative; display: inline-flex; }
-.app-sidebar .nav-badge { position: absolute; top: -6px; right: -10px; }
-
-@media (min-width: 1024px) {
-  .bottom-nav { display: none !important; }
-  .app.app-shell {
-    max-width: none;
-    margin: 0;
-    padding: 0 0 0 var(--sidebar-w);
-    min-height: 100dvh;
-    display: block;
-  }
-  .app-shell .persistent-header {
-    position: sticky;
-    top: 0;
-    margin-left: 0;
-    padding: 18px var(--content-pad);
-    background: var(--glass-bg);
-    backdrop-filter: blur(var(--glass-blur));
-    -webkit-backdrop-filter: blur(var(--glass-blur));
-    border-bottom: 1px solid var(--glass-border);
-  }
-  .app-shell .app-content {
-    max-width: var(--content-max);
-    margin: 0 auto;
-    padding: var(--content-pad);
-    padding-bottom: 64px;
-    width: 100%;
-  }
-  .app-sidebar { display: flex; }
-}
-@media (min-width: 1440px) {
-  :root { --sidebar-w: 264px; --content-max: 1320px; }
-}
-
-/* Page gradient backdrop — additive behind the existing .app. */
-body {
-  background: var(--bg);
-  background-image: var(--grad-page);
-  background-attachment: fixed;
-  min-height: 100dvh;
-}
-
-/* === UI Overhaul — glass + gradient surface elevation (additive on existing card classes) === */
-
-.deal-card,
-.alert-row,
-.browse-result,
-.bulk-cell,
-.channel-card,
-.watchlist-row,
-.result,
-.camera-frame,
-.sheet,
-.portfolio-table-wrap,
-.grading-upside,
-.centering,
-.sold-comps,
-.proof-of-sales,
-.card-detail {
-  background-color: var(--glass-bg);
-  background-image: var(--grad-surface);
-  border: 1px solid var(--glass-border);
-  border-radius: var(--r-3);
-  box-shadow: var(--shadow-glass);
-  backdrop-filter: blur(var(--glass-blur));
-  -webkit-backdrop-filter: blur(var(--glass-blur));
-}
-
 /* Proof-of-sales (roadmap row 16) — additive .proof-* classes. Mirrors the
    .sold-comps idiom: glass surface (above) + a compact evidence list. Each row
    is an external eBay sale link (date / price / condition / title / source). */
@@ -2516,8 +2055,8 @@ body {
 .sealed-catalog-chips { gap: 0.35rem; }
 .sealed-catalog-type { color: var(--fg-dim); }
 .sealed-catalog-print.print-in_print {
-  background: color-mix(in srgb, var(--ok, #2ea043) 14%, var(--surface));
-  border-color: color-mix(in srgb, var(--ok, #2ea043) 45%, var(--line));
+  background: color-mix(in srgb, var(--ok) 14%, var(--surface));
+  border-color: color-mix(in srgb, var(--ok) 45%, var(--line));
 }
 .sealed-catalog-print.print-out_of_print {
   color: var(--fg-faint);
@@ -2544,21 +2083,21 @@ body {
   flex: 1 1 0;
   padding: 0.45rem 0.6rem;
   border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.04);
-  color: var(--fg, #e9e9f0);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--fg);
   font-size: 0.82rem;
   font-weight: 600;
   cursor: pointer;
   transition: background var(--t-fast) ease, border-color var(--t-fast) ease;
 }
 .sealed-catalog-action:hover {
-  background: rgba(255, 203, 5, 0.10);
-  border-color: rgba(255, 203, 5, 0.30);
+  background: var(--bg);
+  border-color: var(--fg-dim);
 }
 .sealed-catalog-action[aria-expanded="true"] {
-  background: rgba(255, 203, 5, 0.14);
-  border-color: rgba(255, 203, 5, 0.40);
+  background: var(--sheet);
+  border-color: var(--fg-dim);
 }
 
 /* Phase B — the inline log-to-ledger mini-form. Three stacked fields + a submit
@@ -2569,21 +2108,21 @@ body {
   gap: 0.5rem;
   margin-top: 0.6rem;
   padding-top: 0.6rem;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid var(--line);
 }
 .sealed-catalog-field {
   display: flex;
   flex-direction: column;
   gap: 0.2rem;
   font-size: 0.75rem;
-  color: var(--muted, #9a9aa8);
+  color: var(--muted);
 }
 .sealed-catalog-field input {
   padding: 0.4rem 0.5rem;
   border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(0, 0, 0, 0.25);
-  color: var(--fg, #e9e9f0);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--fg);
   font-size: 0.9rem;
 }
 .sealed-catalog-field:last-of-type {
@@ -2594,8 +2133,8 @@ body {
   padding: 0.5rem 0.6rem;
   border-radius: 10px;
   border: none;
-  background-image: var(--grad-accent);
-  color: #1a1500;
+  background: var(--action);
+  color: var(--on-action);
   font-weight: 650;
   cursor: pointer;
   transition: filter var(--t-fast) ease;
@@ -2609,13 +2148,13 @@ body {
   margin-top: 0.6rem;
   padding: 0.6rem 0.7rem;
   border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(0, 0, 0, 0.18);
+  border: 1px solid var(--line);
+  background: var(--bg);
 }
 .sealed-catalog-market .deal-row { margin: 0.25rem 0; }
 .sealed-catalog-market .deal-caveat { margin-top: 0.4rem; }
-.deal-delta-over { color: #ff7a7a; font-weight: 600; }
-.deal-delta-under { color: #7ad6a0; font-weight: 600; }
+.deal-delta-over { color: var(--down); font-weight: 600; }
+.deal-delta-under { color: var(--ok); font-weight: 600; }
 
 /* Phase D — the Prices tab's lookup list. Reuses .deal-list / .deal-card; these
    only tighten the market/source rows that are specific to a price result. */
@@ -2623,188 +2162,11 @@ body {
 .price-lookup-card .price-lookup-market,
 .price-lookup-card .price-lookup-source { margin-top: 0.25rem; }
 
-.alert-row:hover,
-.browse-result:hover,
-.deal-card:hover,
-.watchlist-row:hover,
-.channel-card:hover {
-  border-color: rgba(255, 203, 5, 0.22);
-  background-image: linear-gradient(180deg, rgba(255,255,255,0.05), rgba(255,255,255,0));
-}
-
-.primary,
-.sealed-deals-btn,
-.bulk-add-all,
-.watch-card-btn {
-  background-image: var(--grad-accent);
-  border: none;
-  color: #1a1500;
-  font-weight: 650;
-  box-shadow: 0 6px 20px rgba(255, 203, 5, 0.18);
-  transition: transform var(--t-fast) ease, box-shadow var(--t-fast) ease, filter var(--t-fast) ease;
-}
-.primary:hover,
-.sealed-deals-btn:hover,
-.bulk-add-all:hover,
-.watch-card-btn:hover {
-  filter: brightness(1.05);
-  box-shadow: 0 10px 28px rgba(255, 203, 5, 0.26);
-}
-.primary:active,
-.sealed-deals-btn:active,
-.bulk-add-all:active,
-.watch-card-btn:active {
-  transform: translateY(1px) scale(0.99);
-}
-
-.deal-chip.rip {
-  background-image: linear-gradient(135deg, rgba(255,203,5,0.20), rgba(255,203,5,0.08));
-  border: 1px solid rgba(255, 203, 5, 0.35);
-  color: var(--accent);
-}
-.deal-chip.flip {
-  background-image: linear-gradient(135deg, rgba(59,109,240,0.22), rgba(59,109,240,0.08));
-  border: 1px solid rgba(59, 109, 240, 0.4);
-  color: #8fb0ff;
-}
-.valuation .up { color: #4ade80; }
-.valuation .unknown { color: var(--fg-faint); }
-.ledger-profit.pos { color: #4ade80; }
-.ledger-profit.neg { color: var(--down); }
-
-@media (min-width: 1024px) {
-  .app-shell .app-header h1 {
-    background: linear-gradient(90deg, var(--fg), var(--fg-dim));
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
-  }
-}
-
-.deals-search,
-.browse-input,
-.ledger-input,
-.watch-field input,
-.edit-price,
-.grading-label-form input,
-.grading-label-form select,
-.paid input {
-  background-color: rgba(0, 0, 0, 0.28);
-  border: 1px solid var(--glass-border);
-  border-radius: var(--r-2);
-  transition: border-color var(--t-fast) ease, box-shadow var(--t-fast) ease;
-}
-.deals-search:focus,
-.browse-input:focus,
-.ledger-input:focus,
-.watch-field input:focus,
-.edit-price:focus {
-  border-color: rgba(255, 203, 5, 0.4);
-  box-shadow: 0 0 0 3px rgba(255, 203, 5, 0.12);
-  outline: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .primary, .sealed-deals-btn, .bulk-add-all, .watch-card-btn,
-  .alert-row, .browse-result, .deal-card, .watchlist-row, .channel-card {
-    transition: none;
-  }
-}
-
-/* === UI Overhaul — desktop multi-column grids for list surfaces (>=1024px) === */
-@media (min-width: 1024px) {
-  .deal-list {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px;
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-  .deal-list .deal-card { margin: 0; }
-  .browse-results {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-    gap: 12px;
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-  .alert-list {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-  .portfolio-table-wrap { border-radius: var(--r-3); overflow: hidden; }
-  .portfolio-table .holding-row:hover { background: rgba(255, 255, 255, 0.03); }
-  .valuation {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 14px;
-  }
-}
-@media (min-width: 1440px) {
-  .deal-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .alert-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .browse-results { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
-}
-
-/* =========================================================================
-   Living UI — Task 5: gradient mesh + dashboard/palette/toast styles + focus
-   Additive only: new selectors appended at end. No existing rule edited,
-   renamed, or removed. Token fallbacks kept so a missing token never breaks
-   layout.
-   ========================================================================= */
-
-/* --- Living UI: animated gradient mesh background ------------------------ */
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  background:
-    radial-gradient(60% 50% at 15% 10%, rgba(59, 109, 240, 0.18), transparent 60%),
-    radial-gradient(50% 45% at 85% 15%, rgba(255, 203, 5, 0.12), transparent 60%),
-    radial-gradient(55% 50% at 75% 90%, rgba(192, 99, 224, 0.14), transparent 60%),
-    radial-gradient(45% 40% at 20% 85%, rgba(122, 199, 76, 0.10), transparent 60%);
-  background-attachment: fixed;
-  animation: mesh-drift 24s ease-in-out infinite alternate;
-  pointer-events: none;
-}
-@keyframes mesh-drift {
-  0%   { transform: translate3d(0, 0, 0) scale(1); }
-  100% { transform: translate3d(-2%, 1%, 0) scale(1.06); }
-}
-@media (prefers-reduced-motion: reduce) {
-  body::before { animation: none; }
-}
-
 /* --- Dashboard ----------------------------------------------------------- */
 .dashboard { display: flex; flex-direction: column; gap: var(--sp-4, 16px); }
 .dashboard-h { font-size: clamp(1.25rem, 3vw, 1.75rem); margin: 0; }
 .dashboard-loading { padding: var(--sp-6, 24px); }
 .dashboard-empty { padding: var(--sp-6, 24px); display: flex; flex-direction: column; gap: var(--sp-3, 12px); }
-
-.dashboard-kpis {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: var(--sp-3, 12px);
-}
-.kpi {
-  background: var(--glass-bg, rgba(20, 24, 33, 0.6));
-  border: 1px solid var(--glass-border, #242a38);
-  border-radius: var(--r-2, 14px);
-  padding: var(--sp-3, 12px) var(--sp-4, 16px);
-  display: flex; flex-direction: column; gap: 4px;
-  box-shadow: var(--shadow-glass, 0 8px 24px rgba(0,0,0,0.25));
-}
-.kpi-label { font-size: 0.78rem; color: var(--fg-dim); text-transform: uppercase; letter-spacing: 0.04em; }
-.kpi-value { font-size: clamp(1.25rem, 4vw, 1.75rem); font-weight: 700; font-variant-numeric: tabular-nums; }
-.kpi-up .kpi-value { color: var(--ok); }
-.kpi-down .kpi-value { color: var(--down); }
 
 .dashboard-grid {
   display: grid;
@@ -2814,28 +2176,8 @@ body::before {
 @media (min-width: 880px) {
   .dashboard-grid { grid-template-columns: minmax(260px, 320px) 1fr; align-items: start; }
 }
-.dashboard-card {
-  background: var(--glass-bg, rgba(20, 24, 33, 0.6));
-  border: 1px solid var(--glass-border, #242a38);
-  border-radius: var(--r-2, 14px);
-  padding: var(--sp-4, 16px);
-  box-shadow: var(--shadow-glass, 0 8px 24px rgba(0,0,0,0.25));
-}
-.dashboard-card-h { margin: 0 0 var(--sp-3, 12px); font-size: 1rem; color: var(--fg); }
-
-.donut { width: 100%; max-width: 200px; height: auto; display: block; margin: 0 auto; }
-.donut-center { fill: var(--fg-dim); font-size: 0.7rem; }
-.donut-total { fill: var(--fg); font-size: 1.1rem; font-weight: 700; }
-.donut-sub { font-size: 0.62rem; }
-
-.alloc-legend { list-style: none; margin: var(--sp-3, 12px) 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.alloc-legend li { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; }
-.alloc-dot { width: 10px; height: 10px; border-radius: 3px; flex: 0 0 auto; }
-.alloc-name { flex: 1; color: var(--fg-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.alloc-val { font-variant-numeric: tabular-nums; color: var(--fg); }
-
 .movers { list-style: none; margin: 0 0 var(--sp-3, 12px); padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.movers-sub { margin: var(--sp-2, 8px) 0 4px; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; }
+.movers-sub { margin: var(--sp-2, 8px) 0 4px; font-size: 0.8rem; }
 .movers-sub.up { color: var(--ok); }
 .movers-sub.down { color: var(--down); }
 .mover-row { display: grid; grid-template-columns: 1fr 2fr auto; gap: 8px; align-items: center; font-size: 0.85rem; }
@@ -2851,31 +2193,18 @@ body::before {
 .dashboard-ctas-row { margin-top: var(--sp-4, 16px); }
 
 /* --- Command palette ---------------------------------------------------- */
-.palette-trigger {
-  margin-left: auto;
-  background: var(--glass-bg, rgba(20, 24, 33, 0.6));
-  border: 1px solid var(--glass-border, #242a38);
-  color: var(--fg-dim);
-  border-radius: var(--r-1, 10px);
-  padding: 4px 10px;
-  font-family: var(--font-mono, "JetBrains Mono", monospace);
-  font-size: 0.8rem;
-  cursor: pointer;
-}
-.palette-trigger:hover { color: var(--fg); border-color: var(--accent); }
-
 .palette-overlay {
   position: fixed; inset: 0; z-index: 60;
-  background: rgba(8, 10, 14, 0.55);
+  background: var(--scrim);
   backdrop-filter: blur(4px);
   display: flex; justify-content: center; padding-top: 12vh;
 }
 .palette {
   width: min(640px, 92vw);
-  background: var(--surface, #141821);
-  border: 1px solid var(--glass-border, #242a38);
+  background: var(--surface);
+  border: 1px solid var(--glass-border);
   border-radius: var(--r-2, 14px);
-  box-shadow: var(--shadow-glass, 0 24px 60px rgba(0,0,0,0.5));
+  box-shadow: none;
   overflow: hidden;
   height: fit-content;
 }
@@ -2893,7 +2222,7 @@ body::before {
   padding: 8px 10px; border-radius: var(--r-1, 10px); cursor: pointer;
   display: flex; justify-content: space-between; align-items: center; gap: 8px;
 }
-.palette-command:hover, .palette-card:hover { background: rgba(255,203,5,0.08); }
+.palette-command:hover, .palette-card:hover { background: var(--bg); }
 .palette-card-name { color: var(--fg); }
 .palette-card-set { color: var(--fg-dim); font-size: 0.8rem; }
 .palette-hint { padding: 8px 10px; }
@@ -2907,16 +2236,16 @@ body::before {
 }
 .toast {
   pointer-events: auto;
-  background: var(--surface, #141821);
-  border: 1px solid var(--glass-border, #242a38);
-  border-left: 3px solid var(--accent-2, #3b6df0);
+  background: var(--surface);
+  border: 1px solid var(--glass-border);
+  border-left: 3px solid var(--accent-2);
   border-radius: var(--r-1, 10px);
   padding: 10px 12px;
   display: flex; align-items: center; gap: 10px;
-  box-shadow: var(--shadow-glass, 0 12px 32px rgba(0,0,0,0.4));
+  box-shadow: none;
 }
 .toast-success { border-left-color: var(--ok); }
-.toast-warn { border-left-color: var(--warn, #e0a500); }
+.toast-warn { border-left-color: var(--warn); }
 .toast-msg { flex: 1; color: var(--fg); font-size: 0.9rem; }
 .toast-close {
   background: transparent; border: 0; color: var(--fg-dim);
@@ -2927,30 +2256,6 @@ body::before {
   .toast-stack { bottom: 24px; right: 24px; }
 }
 
-/* --- Focus + view-transition polish ------------------------------------- */
-:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
-.app-content { position: relative; }
-.app-content::after {
-  content: "";
-  position: absolute; top: 0; left: 0; right: 0; height: 2px;
-  background: linear-gradient(90deg, transparent, var(--accent), transparent);
-  opacity: 0;
-  animation: view-shimmer 0.5s ease-out;
-  pointer-events: none;
-}
-@keyframes view-shimmer {
-  0% { opacity: 0; transform: scaleX(0.2); }
-  40% { opacity: 0.8; }
-  100% { opacity: 0; transform: scaleX(1); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .app-content::after { animation: none; opacity: 0; }
-}
-
 /* ----- Grading Studio (estimate a grade band) ----------------------------- */
 /* Additive: the interactive pre-submission estimator. Matches the .centering /
    .grading-upside glass-card language. No existing rule is touched. */
@@ -2958,7 +2263,7 @@ body::before {
   background: var(--glass-bg);
   border: 1px solid var(--glass-border);
   border-radius: var(--r-3);
-  box-shadow: var(--shadow-glass);
+  box-shadow: none;
   padding: var(--sp-4);
   animation: studio-in 0.32s ease both;
 }
@@ -3003,7 +2308,7 @@ body::before {
 .sub-value { font-size: 0.82rem; color: var(--fg-dim); font-variant-numeric: tabular-nums; }
 .sub-score input[type="range"] { width: 100%; accent-color: var(--accent); }
 .sub-bar { height: 6px; border-radius: 999px; background: var(--line); overflow: hidden; }
-.sub-fill { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--accent-2), var(--accent)); transition: width 0.2s ease; }
+.sub-fill { display: block; height: 100%; border-radius: 999px; background: var(--accent); transition: width 0.2s ease; }
 .sub-hint { font-size: 0.72rem; }
 
 .grading-studio-binding { margin: var(--sp-2) 0 0; }
@@ -3051,7 +2356,7 @@ body::before {
   grid-column: 1; height: 6px; border-radius: 999px;
   background: var(--line); overflow: hidden;
 }
-.sets-progress-fill { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width 0.4s ease; }
+.sets-progress-fill { display: block; height: 100%; background: var(--accent); transition: width 0.4s ease; }
 
 .set-detail { display: flex; flex-direction: column; gap: var(--sp-3); }
 .set-detail-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-3); }
@@ -3083,17 +2388,9 @@ body::before {
 }
 .checklist-filter input[type="checkbox"] { accent-color: var(--accent); cursor: pointer; }
 
-/* 10 tabs fit on mobile without crowding (visual-only; no test queries layout). */
-.bottom-nav { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-.bottom-nav::-webkit-scrollbar { height: 0; }
-
 @media (prefers-reduced-motion: reduce) {
   .sets-progress-fill { transition: none; }
 }
-@media (min-width: 880px) {
-  .sets-list { grid-template-columns: repeat(2, 1fr); }
-}
-
 /* Phase 07 — Authenticity check (honest counterfeit tool). Mirrors the Grading
    Studio's glass panel. The consistency status is colour-coded: match = ok,
    mismatch = warn (attention, not alarm — it's an honest ambiguity), unread /
@@ -3102,7 +2399,7 @@ body::before {
   background: var(--glass-bg);
   border: 1px solid var(--glass-border);
   border-radius: var(--r-3);
-  box-shadow: var(--shadow-glass);
+  box-shadow: none;
   padding: var(--sp-4);
   margin-top: var(--sp-3);
   animation: studio-in 0.32s ease both;
@@ -3290,3 +2587,461 @@ body::before {
 }
 .add-to-wants-note.ok { color: var(--ok); }
 .add-to-wants-note.err { color: var(--down); }
+
+/* =========================================================================
+   Shell: header, the row of screens, bottom bar, desktop sidebar
+   ========================================================================= */
+.persistent-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  margin: 0 calc(-1 * max(16px, env(safe-area-inset-right))) 0 calc(-1 * max(16px, env(safe-area-inset-left)));
+  padding-top: env(safe-area-inset-top);
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+.app-header { display: flex; align-items: center; gap: var(--sp-1); padding: 6px 8px 6px 16px; }
+.app-header h1 { margin: 0 auto 0 0; font-size: 1.45rem; font-stretch: 118%; font-weight: 720; }
+.search-trigger, .bell {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  min-width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: var(--r-2);
+  background: none;
+  color: var(--fg);
+}
+.search-trigger-text { display: none; }
+.bell[aria-current="page"] { background: var(--sheet); }
+.nav-glyph { width: 24px; height: 24px; display: block; }
+.nav-badge {
+  position: absolute;
+  top: 4px;
+  right: 2px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--down);
+  color: light-dark(#ffffff, #121c30);
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+
+.subnav { display: flex; overflow-x: auto; scrollbar-width: none; padding: 0 8px; }
+.subnav::-webkit-scrollbar { display: none; }
+.subnav button {
+  flex: none;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: var(--fg-dim);
+  font-size: 0.95rem;
+}
+.subnav button[aria-current="page"] { color: var(--fg); font-weight: 650; border-bottom-color: var(--fg); }
+.subnav button:focus-visible { outline-offset: -3px; }
+
+.app-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+  padding: var(--sp-4) 0 calc(var(--nav-h) + var(--sp-5) + env(safe-area-inset-bottom));
+}
+.app-content > * { min-width: 0; }
+
+.bottom-nav {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 30;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+}
+.bottom-nav button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: var(--nav-h);
+  border: 0;
+  background: none;
+  color: var(--fg-dim);
+  font-size: 0.8rem;
+}
+.bottom-nav button[aria-current="page"] { color: var(--fg); font-weight: 680; }
+.bottom-nav button[aria-current="page"] .nav-glyph { stroke-width: 2.3; }
+.bottom-nav button:focus-visible { outline-offset: -4px; }
+
+@media (min-width: 1024px) {
+  .app.app-shell { max-width: none; margin: 0; padding: 0 var(--sp-6) 0 calc(var(--sidebar-w) + var(--sp-6)); }
+  .persistent-header { margin: 0 calc(-1 * var(--sp-6)); }
+  .app-header { max-width: calc(var(--content-max) + 2 * var(--sp-6)); padding: 12px var(--sp-6); }
+  .app-content { max-width: var(--content-max); padding: var(--sp-5) 0 var(--sp-8); }
+  .search-trigger { padding: 0 14px; border: 1px solid var(--line); background: var(--surface); color: var(--fg-dim); }
+  .search-trigger-text { display: inline; }
+  .search-trigger .nav-glyph { width: 20px; height: 20px; }
+  .app-sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 25;
+    width: var(--sidebar-w);
+    padding: 18px 12px;
+    overflow-y: auto;
+    background: var(--surface);
+    border-right: 1px solid var(--line);
+  }
+  .app-sidebar-title { margin: 0 0 var(--sp-3); padding: 0 10px; font-size: 1.15rem; font-stretch: 118%; font-weight: 720; }
+  .app-sidebar-group { display: flex; flex-direction: column; margin-bottom: var(--sp-2); }
+  .app-sidebar-group h2 { margin: var(--sp-3) 0 2px; padding: 0 10px; font-size: 0.85rem; font-weight: 500; font-stretch: 100%; color: var(--fg-dim); }
+  .app-sidebar-group button { min-height: 36px; padding: 0 10px; border: 0; border-radius: var(--r-1); background: none; color: var(--fg); text-align: left; }
+  .app-sidebar-group button:hover { background: var(--bg); }
+  .app-sidebar-group button[aria-current="page"] { background: var(--sheet); font-weight: 650; }
+}
+
+/* =========================================================================
+   Controls
+   ========================================================================= */
+.primary, .shutter, .file-button, .sealed-deals-btn, .bulk-add-all, .watch-card-btn,
+.sealed-catalog-submit, .grading-label-form button, .actions .primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: var(--r-2);
+  background: var(--action);
+  color: var(--on-action);
+  font-size: 1rem;
+  font-weight: 650;
+  box-shadow: none;
+}
+:is(.primary, .shutter, .file-button, .sealed-deals-btn, .watch-card-btn, .sealed-catalog-submit):active { transform: translateY(1px); }
+:is(.primary, .shutter, .sealed-deals-btn, .sealed-catalog-submit):disabled { opacity: 0.5; }
+.link {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-2);
+  background: var(--surface);
+  color: var(--fg);
+  font-size: 0.92rem;
+}
+.link:hover { border-color: var(--fg-dim); }
+.link.on { color: var(--ok); font-weight: 650; }
+.link.danger, .binder-remove { color: var(--down); }
+.link.card-back { align-self: flex-start; }
+.file-button { position: relative; overflow: hidden; }
+.file-button input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.file-button:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.segmented { display: inline-flex; align-self: flex-start; padding: 3px; border-radius: var(--r-3); background: var(--sheet); }
+.segmented button { min-height: 40px; padding: 0 14px; border: 0; border-radius: 7px; background: none; color: var(--fg-dim); font-size: 0.92rem; }
+.segmented button[aria-pressed="true"] { background: var(--surface); color: var(--fg); font-weight: 650; }
+
+input:not([type="checkbox"], [type="range"], [type="file"]), select, textarea {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-2);
+  background-color: var(--surface);
+  color: var(--fg);
+  /* 16px or iOS zooms the page when the field is focused. */
+  font-size: 1rem;
+}
+::placeholder { color: var(--fg-faint); opacity: 1; }
+.error { background: color-mix(in srgb, var(--down) 12%, var(--surface)); color: var(--down); }
+.up { color: var(--ok); }
+.down { color: var(--down); }
+.unknown, .unpriced { color: var(--fg-dim); }
+.muted.small, .small { font-size: 0.86rem; }
+
+/* =========================================================================
+   The binder: sheets of nine sleeves, three across, as real pages are
+   ========================================================================= */
+.card-art {
+  display: block;
+  width: 100%;
+  aspect-ratio: 63 / 88;
+  object-fit: cover;
+  border-radius: 4.6% / 3.3%;
+  background: var(--surface);
+}
+.card-art-blank {
+  display: grid;
+  place-items: center;
+  padding: 8%;
+  border: 1px solid var(--line);
+  color: var(--fg-dim);
+  font-size: 0.78rem;
+  line-height: 1.2;
+  text-align: center;
+  overflow-wrap: anywhere;
+  overflow: hidden;
+}
+
+.binder-pages { display: grid; gap: var(--sp-3); }
+.binder-sheet {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 8px;
+  list-style: none;
+  border-radius: var(--r-3);
+  background: var(--sheet);
+}
+.pocket {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  min-width: 0;
+  padding: 0 0 4px;
+  border: 0;
+  border-radius: var(--r-1);
+  background: none;
+  color: var(--fg);
+  text-align: center;
+}
+/* The sleeve is a clear pouch: paler than the sheet, with a welded lip on top. */
+.sleeve, .pocket-empty {
+  position: relative;
+  display: block;
+  padding: 7px 5px 5px;
+  border-radius: 5px;
+  background: var(--sleeve);
+  box-shadow: inset 0 2px 0 color-mix(in srgb, var(--fg) 14%, transparent);
+}
+.sleeve .card-art { box-shadow: var(--shadow-1); transition: transform 160ms ease-out, box-shadow 160ms ease-out; }
+.pocket-empty::before { content: ""; display: block; aspect-ratio: 63 / 88; }
+.pocket-empty { margin-bottom: 24px; }
+.pocket[aria-pressed="true"] .card-art { transform: translateY(-9px); box-shadow: var(--shadow-3); }
+/* Clears the header above and the tray below when a pocket is scrolled into view. */
+.binder-pages .pocket { scroll-margin: 130px 0 420px; }
+@media (min-width: 720px) { .binder-pages .pocket { scroll-margin: 90px 0 24px; } }
+.pocket:active .card-art { transform: translateY(-3px); }
+@media (hover: hover) { .pocket:hover .card-art { transform: translateY(-3px); box-shadow: var(--shadow-2); } .pocket[aria-pressed="true"]:hover .card-art { transform: translateY(-9px); } }
+.copies {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  padding: 1px 7px;
+  border-radius: 5px;
+  background: var(--action);
+  color: var(--on-action);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.pocket-price { font-size: 0.88rem; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.35; }
+.pocket-price .unpriced { font-weight: 400; }
+@media (min-width: 720px) { .binder-pages { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1360px) { .binder-pages { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+.valuation { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-2) var(--sp-5); margin: 0; }
+.valuation > div { padding: 0; border: 0; background: none; }
+.valuation dt { color: var(--fg-dim); font-size: 0.86rem; }
+.valuation dd { margin: 0; font-size: 1.05rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.valuation .valuation-main { flex: 1 0 100%; }
+.valuation .valuation-main dd { font-size: 2.1rem; font-stretch: 118%; font-weight: 720; line-height: 1.1; }
+.valuation-note { margin: 6px 0 0; }
+@media (min-width: 720px) { .valuation .valuation-main { flex: 0 0 auto; margin-right: var(--sp-4); } }
+
+.collection-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); margin: var(--sp-4) 0 var(--sp-2); }
+.sort { display: flex; align-items: center; gap: var(--sp-2); color: var(--fg-dim); font-size: 0.92rem; }
+
+.empty-page { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); text-align: center; }
+.empty-page .binder-sheet { width: min(260px, 70vw); margin-bottom: var(--sp-3); }
+.empty-page .pocket-empty { margin: 0; }
+.empty-page p { margin: 0 0 var(--sp-2); max-width: 34ch; }
+
+/* The card you took out: a panel over the page that leaves the rest tappable. */
+.tray {
+  position: fixed;
+  z-index: 28;
+  inset: auto 0 calc(var(--nav-h) + env(safe-area-inset-bottom));
+  max-height: 58dvh;
+  overflow-y: auto;
+  padding: var(--sp-4);
+  border-radius: 14px 14px 0 0;
+  background: var(--surface);
+  box-shadow: var(--shadow-3);
+  animation: tray-in 180ms ease-out;
+}
+@keyframes tray-in { from { transform: translateY(24px); } }
+.portfolio.has-tray { padding-bottom: 340px; }
+.tray-head { display: grid; grid-template-columns: 64px 1fr 44px; gap: var(--sp-3); align-items: start; }
+.tray-head h2 { font-size: 1.25rem; outline: none; }
+.tray-head p { margin: 2px 0 0; }
+.tray-close { width: 44px; height: 44px; margin: -8px -8px 0 0; border: 0; border-radius: var(--r-2); background: none; color: var(--fg-dim); font-size: 1.6rem; line-height: 1; }
+.facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-3); margin: var(--sp-3) 0 0; }
+.facts dt { color: var(--fg-dim); font-size: 0.86rem; }
+.facts dd { margin: 0; font-size: 1.1rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.facts .edit-price { width: 100%; }
+.tray-source { margin: 4px 0 0; }
+.tray-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-4); }
+.tray-actions > .primary { flex: 1 0 100%; }
+.tray-actions > .link { flex: 1 0 auto; }
+.confirm { display: inline-flex; flex-wrap: wrap; gap: var(--sp-2); }
+@media (min-width: 720px) {
+  .tray { inset: auto var(--sp-5) var(--sp-5) auto; width: 380px; max-height: 80dvh; border-radius: 14px; }
+}
+@media (min-width: 720px) and (max-width: 1023px) { .tray { bottom: calc(var(--nav-h) + var(--sp-4)); } }
+
+.vault-section { margin-top: var(--sp-6); }
+.vault-section > h2 { margin-bottom: var(--sp-3); }
+.vault-analytics > summary, .result-analysis > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-2);
+  background: var(--surface);
+  font-weight: 650;
+  list-style: none;
+}
+:is(.vault-analytics, .result-analysis) > summary::-webkit-details-marker { display: none; }
+:is(.vault-analytics, .result-analysis) > summary::after { content: ""; width: 8px; height: 8px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
+:is(.vault-analytics, .result-analysis)[open] > summary::after { transform: translateY(2px) rotate(225deg); }
+.allocation li { display: grid; grid-template-columns: 1fr auto 84px; gap: var(--sp-3); align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.allocation li strong { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* ----- Sets -------------------------------------------------------------- */
+.sets { gap: var(--sp-4); }
+.sets-input { width: 100%; max-width: 480px; }
+.shelf > h2 { margin: var(--sp-2) 0; }
+.sets-list { grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: var(--sp-2); }
+.sets-row { display: flex; flex-direction: column; align-items: stretch; gap: 4px; height: 100%; padding: var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-3); background: var(--surface); text-align: left; }
+.set-logo { display: grid; place-items: center; height: 60px; margin-bottom: var(--sp-1); }
+.set-logo img { max-width: 100%; max-height: 60px; object-fit: contain; }
+.sets-row-name { font-weight: 650; line-height: 1.25; }
+.sets-row-count { margin-top: auto; }
+.sets-progress { display: block; height: 6px; border-radius: 3px; background: var(--sheet); overflow: hidden; }
+.sets-progress-fill { background: var(--accent); }
+
+.set-detail-head { display: flex; align-items: center; gap: var(--sp-4); }
+.set-detail-head p { margin: 2px 0 0; }
+.set-detail-head h2 { font-size: 1.35rem; }
+.set-detail-logo { max-width: 128px; max-height: 64px; object-fit: contain; }
+.set-detail-summary { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px var(--sp-4); }
+.set-detail-summary p { margin: 0; }
+.set-detail-summary .sets-progress { flex: 1 0 100%; margin-top: 6px; }
+.set-detail > p { margin: 0; }
+.set-detail-unpriced { font-style: normal; }
+.checklist.binder-sheet { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 6px; }
+.checklist-tile.pocket { padding: 0; border: 0; background: none; gap: 2px; }
+/* A gap in the set: the card is there in outline, drained of colour. */
+.is-missing .card-art { filter: grayscale(1); opacity: 0.42; box-shadow: none; }
+.checklist-name { font-size: 0.82rem; font-weight: 400; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.checklist-num { color: var(--fg-dim); font-size: inherit; font-variant-numeric: tabular-nums; }
+.checklist-owned { font-size: inherit; }
+.checklist-filter { border-radius: var(--r-2); min-height: 44px; margin: 0; align-self: flex-start; background: var(--surface); }
+@media (min-width: 720px) { .checklist.binder-sheet { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); padding: 14px; gap: 14px 10px; } }
+
+/* ----- Scan -------------------------------------------------------------- */
+.camera, .camera-error, .app-content > .segmented { width: 100%; max-width: 520px; margin-inline: auto; }
+.app-content > .segmented { width: auto; align-self: center; }
+.camera-frame { border-radius: 14px; border: 0; max-height: 62dvh; width: 100%; }
+.guide { border-color: #fff; }
+.guide-corners { display: none; }
+.guide-hint { color: #fff; font-size: 0.9rem; }
+.camera-warming { background: rgba(10, 17, 33, 0.6); color: #fff; }
+.warming-dot { background: #fff; }
+.shutter { min-height: 56px; }
+.camera-error { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-3); padding: var(--sp-5); }
+.camera-error p { margin: 0; }
+.scan-first-hint { max-width: 40ch; margin: 0 auto; text-align: center; }
+.result { width: 100%; max-width: 620px; margin: 0 auto; }
+.app-content > :is(.watch-scan-link, .adjust-offer, .watch-nudge, .note, .error, .corner-adjust) { width: 100%; max-width: 620px; margin: 0 auto; }
+.found { display: flex; flex-wrap: wrap; gap: var(--sp-4); justify-content: center; }
+.found > .card-art { flex: 0 1 210px; width: 210px; align-self: flex-start; box-shadow: var(--shadow-2); }
+.found-text { flex: 1 1 220px; min-width: 0; }
+.found-text h2 { font-size: 1.6rem; font-stretch: 118%; font-weight: 720; }
+.found-text .card-meta { margin: 2px 0 var(--sp-3); }
+.result-status { display: block; margin: 0 0 4px; padding: 0; border: 0; background: none; }
+.price { font-size: 1.7rem; font-stretch: 112%; font-variant-numeric: tabular-nums; }
+.price-meta { font-stretch: 100%; font-size: 0.86rem; }
+.paid { background: none; border: 0; padding: 0; font-size: 1rem; }
+.actions button { min-height: 48px; }
+.actions .primary { flex: 2; }
+.result-section { margin-top: var(--sp-4); }
+.bulk-cell .found > .card-art { width: 120px; flex-basis: 120px; }
+
+/* ----- Card page --------------------------------------------------------- */
+.card-detail { display: flex; flex-direction: column; gap: var(--sp-4); padding: 0; border: 0; background: none; }
+.card-hero { display: flex; flex-wrap: wrap; gap: var(--sp-4) var(--sp-6); justify-content: center; }
+.card-detail-art { flex: 0 1 auto; }
+.card-detail-image { width: min(290px, 74vw); max-height: none; aspect-ratio: 63 / 88; height: auto; border-radius: 4.6% / 3.3%; box-shadow: var(--shadow-3); }
+.card-hero-text { flex: 1 1 280px; display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
+.card-detail-head h2 { font-size: 1.7rem; font-stretch: 118%; font-weight: 720; }
+.card-hero-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.card-hero-actions .watch-card-btn { margin: 0; flex: 1 0 100%; }
+.price-provenance { margin: 0; max-width: 65ch; }
+p.sold-comps { margin: 0; padding: var(--sp-3) var(--sp-4); }
+.sold-comps p.sold-comps { padding: 0; border: 0; }
+
+/* ----- Panels, money, search, notices ------------------------------------ */
+.deal-card, .alert-row, .browse-result, .bulk-cell, .channel-card, .watchlist-row, .portfolio-table-wrap, .grading-upside, .centering, .sold-comps, .proof-of-sales {
+  border: 1px solid var(--line);
+  border-radius: var(--r-3);
+  background: var(--surface);
+}
+.portfolio-table-wrap { margin-top: 0; }
+.portfolio-table .actions { display: table-cell; }
+.portfolio-table .actions .link { min-height: 36px; padding: 0 10px; margin: 2px; }
+.more-pane { max-width: 720px; }
+.more-pane h2 { margin-top: var(--sp-4); }
+
+.dashboard { gap: var(--sp-3); }
+.dashboard .valuation-note { margin: 0; }
+.dashboard-grid { gap: var(--sp-6); margin-top: var(--sp-4); }
+.dashboard-grid h2 { margin-bottom: var(--sp-3); }
+.dashboard-grid .movers { margin: 0 0 var(--sp-3); }
+.mover-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 72px; font-size: 0.95rem; }
+.mover-name { color: var(--fg); }
+.mover-track { background: var(--sheet); }
+.mover-bar { background: var(--accent); transition: none; }
+.mover-amt { text-align: right; }
+
+.palette-overlay { background: var(--scrim); backdrop-filter: none; padding-top: max(8vh, env(safe-area-inset-top)); }
+.palette { box-shadow: var(--shadow-3); border: 0; border-radius: 14px; }
+.palette .palette-input { min-height: 56px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; }
+.palette-command, .palette-card { min-height: 48px; }
+.palette-command .muted { text-align: right; }
+.palette-command:hover, .palette-card:hover { background: var(--bg); }
+.palette-card { justify-content: flex-start; gap: var(--sp-3); }
+.palette-card .card-art { flex: none; width: 34px; font-size: 0; padding: 0; }
+.palette-card-set { margin-left: auto; text-align: right; }
+
+.welcome-overlay { background: var(--scrim); backdrop-filter: none; }
+.welcome-card { box-shadow: var(--shadow-3); border: 0; padding: var(--sp-5); gap: var(--sp-3); }
+.welcome-steps { list-style: decimal; margin: 0; padding-left: 1.3em; gap: var(--sp-3); }
+.welcome-steps li { display: list-item; }
+.toast-stack { bottom: calc(var(--nav-h) + 12px + env(safe-area-inset-bottom)); z-index: 130; }
+.toast { box-shadow: var(--shadow-3); border: 0; background: var(--action); }
+.toast-msg, .toast-close, .toast-close:hover { color: var(--on-action); }
+.sheet-overlay { background: var(--scrim); }
+
+@media (min-width: 1024px) {
+  .toast-stack { bottom: 24px; }
+  .deal-list, .alert-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4); }
+  .browse-results { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--sp-3); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+.card-art-blank::after { content: attr(data-name); }

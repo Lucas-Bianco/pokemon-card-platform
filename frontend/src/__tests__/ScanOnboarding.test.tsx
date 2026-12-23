@@ -7,7 +7,7 @@ import type { RecognizeResponse } from "../api/types";
 import { WELCOME_SEEN_KEY, FIRST_SCAN_DONE_KEY } from "../lib/welcome";
 
 // First-run affordances that live on the Scan pane: a "point at a card" hint
-// caption (shows until the first scan→add) and a one-time "Added to your Vault"
+// caption (shows until the first scan→add) and a one-time "You can see it under My cards"
 // bridge toast. Both retire once FIRST_SCAN_DONE_KEY is written. These render
 // AppShell directly with a stub ScanFlow so we exercise the mount-time hint and
 // the onConfirm wrapper without the real capture pipeline.
@@ -86,7 +86,7 @@ function renderShell(scan: ScanFlow) {
   localStorage.setItem(WELCOME_SEEN_KEY, "1");
   return render(
     <ToastProvider>
-      <AppShell scan={scan} appMode="key" onAppModeChange={() => {}} />
+      <AppShell scan={scan} />
     </ToastProvider>,
   );
 }
@@ -107,7 +107,7 @@ describe("Scan first-run affordances", () => {
     expect(container.querySelector(".scan-first-hint")).toBeNull();
   });
 
-  it("fires a one-time 'Added to your Vault' toast on confirm and sets the flag", async () => {
+  it("fires a one-time 'You can see it under My cards' toast on confirm and sets the flag", async () => {
     stubFetch();
     const onConfirm = vi.fn();
     const { container } = renderShell(
@@ -115,14 +115,14 @@ describe("Scan first-run affordances", () => {
     );
 
     const addBtn = [...container.querySelectorAll("button")].find(
-      (b) => (b.textContent ?? "").trim() === "Correct — add to collection",
+      (b) => (b.textContent ?? "").trim() === "Add to my cards",
     ) as HTMLElement;
     expect(addBtn).toBeDefined();
     fireEvent.click(addBtn);
 
     expect(onConfirm).toHaveBeenCalledTimes(1);
     await waitFor(() => {
-      expect(document.body.textContent ?? "").toContain("Added to your Vault");
+      expect(document.body.textContent ?? "").toContain("You can see it under My cards");
     });
     expect(localStorage.getItem(FIRST_SCAN_DONE_KEY)).toBe("1");
   });
@@ -136,11 +136,11 @@ describe("Scan first-run affordances", () => {
     );
 
     const addBtn = [...container.querySelectorAll("button")].find(
-      (b) => (b.textContent ?? "").trim() === "Correct — add to collection",
+      (b) => (b.textContent ?? "").trim() === "Add to my cards",
     ) as HTMLElement;
     fireEvent.click(addBtn);
 
     expect(onConfirm).toHaveBeenCalledTimes(1);
-    expect(document.body.textContent ?? "").not.toContain("Added to your Vault");
+    expect(document.body.textContent ?? "").not.toContain("You can see it under My cards");
   });
 });

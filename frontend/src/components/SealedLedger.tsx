@@ -278,7 +278,6 @@ function LedgerRow({
     <motion.li
       className="deal-card"
       variants={staggerItem}
-      whileHover={reduced ? undefined : { y: -4 }}
       whileTap={reduced ? undefined : { scale: 0.985 }}
       transition={{ duration: 0.16 }}
     >

@@ -19,15 +19,15 @@ function stubCards(cards: { id: string; name: string; set_name: string }[]) {
 describe("CommandPalette", () => {
   it("shows tab commands when open with no query", () => {
     render(<CommandPalette open={true} onClose={() => {}} onNavigate={() => {}} onSelectCard={() => {}} />);
-    expect(screen.getByRole("dialog", { name: "Command palette" })).toBeDefined();
-    expect(screen.getByText("Go to Scan")).toBeDefined();
+    expect(screen.getByRole("dialog", { name: "Search" })).toBeDefined();
+    expect(screen.getByText("Scan")).toBeDefined();
   });
 
   it("navigates to a tab on command click", () => {
     const onNavigate = vi.fn();
     const onClose = vi.fn();
     render(<CommandPalette open={true} onClose={onClose} onNavigate={onNavigate} onSelectCard={() => {}} />);
-    fireEvent.click(screen.getByText("Go to Vault"));
+    fireEvent.click(screen.getByText("Collection"));
     expect(onNavigate).toHaveBeenCalledWith("vault");
     expect(onClose).toHaveBeenCalled();
   });
@@ -37,7 +37,7 @@ describe("CommandPalette", () => {
     const onSelectCard = vi.fn();
     const onClose = vi.fn();
     render(<CommandPalette open={true} onClose={onClose} onNavigate={() => {}} onSelectCard={onSelectCard} />);
-    fireEvent.change(screen.getByLabelText("Command palette search"), { target: { value: "Char" } });
+    fireEvent.change(screen.getByLabelText("Search cards"), { target: { value: "Char" } });
     await waitFor(() => expect(screen.getByText("Charizard")).toBeDefined());
     fireEvent.click(screen.getByText("Charizard"));
     expect(onSelectCard).toHaveBeenCalledWith("base1-4");
@@ -47,7 +47,7 @@ describe("CommandPalette", () => {
   it("shows an honest empty note when search has no results", async () => {
     stubCards([]);
     render(<CommandPalette open={true} onClose={() => {}} onNavigate={() => {}} onSelectCard={() => {}} />);
-    fireEvent.change(screen.getByLabelText("Command palette search"), { target: { value: "zzz" } });
+    fireEvent.change(screen.getByLabelText("Search cards"), { target: { value: "zzz" } });
     await waitFor(() => expect(screen.getByText("No matching cards.")).toBeDefined());
   });
 

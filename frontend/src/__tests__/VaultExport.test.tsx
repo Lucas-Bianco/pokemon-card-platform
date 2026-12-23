@@ -39,7 +39,7 @@ describe("VaultExport", () => {
     stubFetch("");
     render(<VaultExport />);
     const text = document.body.textContent ?? "";
-    expect(text).toMatch(/export your vault/i);
+    expect(text).toMatch(/export your cards/i);
     expect(text).toMatch(/blank market price, never \$0/i);
     const csv = [...document.querySelectorAll("button")].find((b) => /export csv/i.test(b.textContent ?? ""));
     const json = [...document.querySelectorAll("button")].find((b) => /export json/i.test(b.textContent ?? ""));

@@ -161,7 +161,7 @@ describe("CardDetail", () => {
     });
     const text = container.textContent ?? "";
     expect(text).toContain("Base");
-    expect(text).toContain("#4");
+    expect(text).toContain("number 4");
   });
 
   it("renders the market price with its source and staleness", async () => {
@@ -235,7 +235,7 @@ describe("CardDetail", () => {
     });
     const text = container.textContent ?? "";
     expect(text).toContain("Charizard PSA 10");
-    expect(text).toContain("$1200.00");
+    expect(text).toContain("$1,200.00");
     expect(text).toContain("ebay");
   });
 

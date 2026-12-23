@@ -5,7 +5,7 @@ export function formatMoney(value: number | null | undefined): string {
   // is deliberately conservative about this and the UI must not undo it. Note the
   // explicit null/undefined check: a genuine 0 is a real price.
   if (value === null || value === undefined) return "—";
-  return `$${value.toFixed(2)}`;
+  return value.toLocaleString("en-US", { style: "currency", currency: "USD" });
 }
 
 export function formatStaleness(sourceUpdatedAt: string | null | undefined): string {

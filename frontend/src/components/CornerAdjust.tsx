@@ -77,7 +77,7 @@ export default function CornerAdjust({ image, onSubmit, onCancel }: Props) {
           <svg className="corner-overlay" viewBox="0 0 100 100" preserveAspectRatio="none">
             <polygon
               points={points.map(([x, y]) => `${x * 100},${y * 100}`).join(" ")}
-              fill="rgba(255,203,5,0.15)"
+              fill="var(--accent)" fillOpacity="0.15"
               stroke="var(--accent)"
               strokeWidth="0.6"
               vectorEffect="non-scaling-stroke"

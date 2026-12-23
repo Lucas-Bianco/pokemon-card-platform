@@ -79,7 +79,7 @@ describe("Binder", () => {
     stubFetch({ items: [] });
     const { container } = render(<Binder />);
     await waitFor(() => {
-      expect(container.textContent ?? "").toMatch(/your binder is empty/i);
+      expect(container.textContent ?? "").toMatch(/your showcase is empty/i);
     });
     // No fabricated slot.
     expect(container.querySelector(".binder-slot")).toBeNull();
@@ -226,7 +226,7 @@ describe("Binder", () => {
     });
 
     fireEvent.click(
-      [...container.querySelectorAll("button")].find((b) => /export binder/i.test(b.textContent ?? "")) as HTMLButtonElement,
+      [...container.querySelectorAll("button")].find((b) => /save as a page/i.test(b.textContent ?? "")) as HTMLButtonElement,
     );
 
     await waitFor(() => {

@@ -43,7 +43,7 @@ describe("SetDetail", () => {
     expect(text).toContain("1 / 3 owned");
     expect(text).toContain("33%"); // Math.round(1/3 * 100) = 33
     expect(text).toContain("$3.00"); // est cost to complete
-    expect(text).toContain("unpriced: 1");
+    expect(text).toContain("1 missing card has no price yet");
     // ordered by number
     const nums = [...container.querySelectorAll(".checklist-num")].map((e) => e.textContent);
     expect(nums).toEqual(["1", "2", "3"]);
@@ -58,8 +58,8 @@ describe("SetDetail", () => {
     const tiles = container.querySelectorAll(".checklist-tile");
     expect(tiles[0].textContent).toMatch(/owned/i);
     expect(tiles[1].textContent).toContain("$3.00");
-    expect(tiles[1].textContent).toMatch(/tcgplayer/i);
-    expect(tiles[2].textContent).toMatch(/no market price/i);
+    expect(container.textContent).toMatch(/TCGplayer market reference.*2026\/07\/28/);
+    expect(tiles[2].textContent).toMatch(/no price/i);
   });
 
   it("shows 'Complete' and no $0.00 when the set is fully owned", async () => {
@@ -76,7 +76,7 @@ describe("SetDetail", () => {
     expect(container.textContent ?? "").not.toContain("$0.00");
   });
 
-  it("shows an em dash for est cost when all missing are unpriced", async () => {
+  it("says there are no prices yet when all missing cards are unpriced", async () => {
     stubDetail({
       ...detail,
       summary: { owned: 0, checklist_size: 3, missing: 3, pct_complete: 0,
@@ -84,7 +84,7 @@ describe("SetDetail", () => {
     });
     const { container } = render(<SetDetail setId="base1" onBack={noop} onSelectCard={noop} />);
     await waitFor(() => {
-      expect(container.querySelector(".set-detail-cost")?.textContent).toContain("—");
+      expect(container.querySelector(".set-detail-cost")?.textContent).toContain("No prices yet");
     });
   });
 

@@ -2,15 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, waitFor } from "@testing-library/react";
 
 import More from "../components/More";
-import type { AppMode } from "../lib/appMode";
 import { WELCOME_SEEN_KEY } from "../lib/welcome";
 
-// More now takes the app mode + setter (the App mode toggle lives at the top of
-// the pane). These push-channel tests don't exercise the toggle, so they pass a
-// no-op setter and the default 'key' mode — the channel cards render identically
-// regardless of mode.
-function renderMore(mode: AppMode = "key") {
-  return render(<More appMode={mode} onAppModeChange={() => {}} />);
+function renderMore() {
+  return render(<More />);
 }
 
 // A minimal fake of the browser Push API. jsdom ships neither serviceWorker nor
@@ -166,20 +161,5 @@ describe("More - welcome overlay re-show", () => {
     expect(container.textContent ?? "").toContain(
       "Welcome will show again next time you open the app.",
     );
-  });
-});
-
-describe("More - intro", () => {
-  it("orients the user with a one-line intro above the sections", () => {
-    stubFetch();
-    const { container } = renderMore();
-
-    const intro = container.querySelector(".more-intro");
-    expect(intro).not.toBeNull();
-    const text = intro?.textContent ?? "";
-    // Says what the tab is for (settings/the rest of the app) and names the
-    // key actions, without colliding with nav-tab labels.
-    expect(text).toMatch(/settings/i);
-    expect(text).toMatch(/watchlist/i);
   });
 });

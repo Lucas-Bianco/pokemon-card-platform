@@ -1,8 +1,11 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import App from "../App";
 import { ToastProvider } from "../components/Toast";
+import { ALL_VIEWS, groupOf } from "../lib/nav";
+import { THEME_STORAGE_KEY } from "../lib/theme";
+import { WELCOME_SEEN_KEY } from "../lib/welcome";
 
 // URL routing through the real <App/>. Same stub pattern as BulkScan.test.tsx:
 // route global.fetch by URL substring and let unmatched calls 404 — every
@@ -201,13 +204,6 @@ function stubFetch() {
 
 afterEach(() => vi.unstubAllGlobals());
 
-// These tests document the FULL-mode routing contract (Home landing, the full
-// 15-tab nav incl. Browse). The app's default is now the curated "key" mode, so
-// each test opts into full mode explicitly rather than relying on the default —
-// key-mode behaviour is covered separately in AppMode.test.tsx.
-beforeEach(() => {
-  localStorage.setItem("cardplatform_app_mode", "full");
-});
 
 /** Boot the app at a URL, the way a reload or a home-screen shortcut would. */
 function renderAt(url: string) {
@@ -219,18 +215,22 @@ function renderAt(url: string) {
   );
 }
 
-/** The shell's header title is the single honest read-out of the active view. */
+/** The open screen: the marked entry in the row under the title, else the title. */
 function activeTitle(container: HTMLElement): string {
-  return container.querySelector(".app-header h1")?.textContent ?? "";
+  return (
+    container.querySelector('.subnav [aria-current="page"]')?.textContent ??
+    container.querySelector(".app-header h1")?.textContent ??
+    ""
+  );
 }
 
 describe("URL routing", () => {
-  it("boots on Home when there is no query", () => {
+  it("boots on Scan when there is no query", () => {
     stubFetch();
     const { container } = renderAt("/");
 
-    expect(activeTitle(container)).toBe("Home");
-    expect(window.location.search).toBe("");
+    expect(activeTitle(container)).toBe("Scan");
+    expect(window.location.search).toBe("?view=scan");
   });
 
   // The live bug: manifest.webmanifest ships these two shortcut URLs, and
@@ -246,33 +246,34 @@ describe("URL routing", () => {
     stubFetch();
     const { container } = renderAt("/?view=portfolio");
 
-    expect(activeTitle(container)).toBe("Vault");
+    expect(activeTitle(container)).toBe("Collection");
     // …and rewrites it to the canonical tab id in place, so the alias is not
     // left behind as a Back target.
     await waitFor(() => expect(window.location.search).toBe("?view=vault"));
   });
 
-  it("falls back to Home for an unknown view and cleans the URL", async () => {
+  it("falls back to Scan for an unknown view and cleans the URL", async () => {
     stubFetch();
     const { container } = renderAt("/?view=nonsense");
 
-    expect(activeTitle(container)).toBe("Home");
-    await waitFor(() => expect(window.location.search).toBe(""));
+    expect(activeTitle(container)).toBe("Scan");
+    await waitFor(() => expect(window.location.search).toBe("?view=scan"));
   });
 
   it("writes the tab to the URL when a nav tab is tapped", () => {
     stubFetch();
     const { container } = renderAt("/");
 
-    fireEvent.click(screen.getByRole("button", { name: "Vault" }));
+    fireEvent.click(screen.getByRole("button", { name: "My cards" }));
 
-    expect(activeTitle(container)).toBe("Vault");
+    expect(activeTitle(container)).toBe("Collection");
     expect(window.location.search).toBe("?view=vault");
   });
 
   it("restores the current view on reload", () => {
     stubFetch();
     const first = renderAt("/");
+    fireEvent.click(screen.getByRole("button", { name: "My cards" }));
     fireEvent.click(screen.getByRole("button", { name: "Sets" }));
     expect(window.location.search).toBe("?view=sets");
     first.unmount();
@@ -290,18 +291,18 @@ describe("URL routing", () => {
     stubFetch();
     const { container } = renderAt("/");
 
-    fireEvent.click(screen.getByRole("button", { name: "Vault" }));
-    fireEvent.click(screen.getByRole("button", { name: "Browse" }));
-    expect(activeTitle(container)).toBe("Browse");
+    fireEvent.click(screen.getByRole("button", { name: "My cards" }));
+    fireEvent.click(screen.getByRole("button", { name: "Find a card" }));
+    expect(activeTitle(container)).toBe("Find a card");
 
     window.history.back();
-    await waitFor(() => expect(activeTitle(container)).toBe("Vault"));
+    await waitFor(() => expect(activeTitle(container)).toBe("Collection"));
 
     window.history.back();
-    await waitFor(() => expect(activeTitle(container)).toBe("Home"));
+    await waitFor(() => expect(activeTitle(container)).toBe("Scan"));
 
     window.history.forward();
-    await waitFor(() => expect(activeTitle(container)).toBe("Vault"));
+    await waitFor(() => expect(activeTitle(container)).toBe("Collection"));
   });
 });
 
@@ -309,7 +310,7 @@ describe("card detail routing", () => {
   /** Open a card the way a user does: ⌘K → search → pick a result. */
   async function openCardViaPalette() {
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
-    const input = await screen.findByLabelText("Command palette search");
+    const input = await screen.findByLabelText("Search cards");
     fireEvent.change(input, { target: { value: "charizard" } });
     const result = await screen.findByRole("button", { name: /Charizard/ });
     fireEvent.click(result);
@@ -334,7 +335,7 @@ describe("card detail routing", () => {
 
     window.history.back();
 
-    await waitFor(() => expect(activeTitle(container)).toBe("Vault"));
+    await waitFor(() => expect(activeTitle(container)).toBe("Collection"));
     expect(window.location.search).toBe("?view=vault");
   });
 
@@ -345,7 +346,7 @@ describe("card detail routing", () => {
     await openCardViaPalette();
     fireEvent.click(await screen.findByRole("button", { name: /← Back/ }));
 
-    await waitFor(() => expect(activeTitle(container)).toBe("Vault"));
+    await waitFor(() => expect(activeTitle(container)).toBe("Collection"));
     expect(window.location.search).toBe("?view=vault");
   });
 
@@ -364,14 +365,14 @@ describe("card detail routing", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: /← Back/ }));
 
-    await waitFor(() => expect(activeTitle(container)).toBe("Vault"));
+    await waitFor(() => expect(activeTitle(container)).toBe("Collection"));
     expect(window.location.search).toBe("?view=vault");
   });
 
   it("closing the card from a set returns to the set, not the tab", async () => {
     stubFetch();
     const { container } = renderAt("/?view=sets&set=base1");
-    expect(activeTitle(container)).toBe("Sets");
+    expect(activeTitle(container)).toBe("Set");
 
     await openCardViaPalette();
     expect(window.location.search).toBe("?view=sets&set=base1&card=base1-4");
@@ -379,9 +380,9 @@ describe("card detail routing", () => {
     fireEvent.click(await screen.findByRole("button", { name: /← Back/ }));
 
     // Still on the set detail (the set survives the card closing), and the
-    // header keeps reading "Sets" for it.
+    // header keeps reading "Set" for it.
     await waitFor(() => expect(window.location.search).toBe("?view=sets&set=base1"));
-    expect(activeTitle(container)).toBe("Sets");
+    expect(activeTitle(container)).toBe("Set");
   });
 
   it("tapping the active tab closes an open card", async () => {
@@ -391,41 +392,63 @@ describe("card detail routing", () => {
     await openCardViaPalette();
     expect(window.location.search).toBe("?view=vault&card=base1-4");
 
-    fireEvent.click(screen.getByRole("button", { name: "Vault" }));
+    fireEvent.click(screen.getByRole("button", { name: "My cards" }));
 
     expect(window.location.search).toBe("?view=vault");
   });
 });
 
-describe("nav tooltips", () => {
-  // Full mode renders all 15 tabs, so every nav button is present and carries
-  // its purpose as a `title`. The one-word label stays the accessible name —
-  // `title` only contributes when nothing else names the control, and the
-  // visible label always does — so getByRole("button", { name: "Vault" })
-  // still resolves to exactly one button (the do-not-break contract).
-  beforeEach(() => {
-    localStorage.setItem("cardplatform_app_mode", "full");
+describe("the four places", () => {
+  const bar = (c: HTMLElement) =>
+    [...c.querySelectorAll('nav[aria-label="Primary"] button')].map((b) => b.textContent);
+
+  it("shows four places, with one control named Scan", () => {
+    stubFetch();
+    const { container } = renderAt("/");
+    expect(bar(container)).toEqual(["Scan", "My cards", "Money", "More"]);
+    expect(screen.getAllByRole("button", { name: "Scan" }).length).toBe(1);
   });
 
-  it("each nav button carries a descriptive title for orientation", () => {
-    stubFetch();
-    renderAt("/");
+  it.each(ALL_VIEWS.map((v) => [v.view, v.label] as const))(
+    "reaches ?view=%s and marks where it is",
+    (view, label) => {
+      stubFetch();
+      const { container } = renderAt(`/?view=${view}`);
+      expect(activeTitle(container)).toBe(label);
+      const marked = container.querySelector('nav[aria-label="Primary"] [aria-current="page"]');
+      expect(marked?.textContent).toBe(groupOf(view)?.label);
+    },
+  );
 
-    const vault = screen.getByRole("button", { name: "Vault" }) as HTMLButtonElement;
-    expect(vault.title).toMatch(/collection/i);
-    // A genuinely ambiguous one-word tab gets a purposeful description too.
-    const ledger = screen.getByRole("button", { name: "Ledger" }) as HTMLButtonElement;
-    expect(ledger.title).toMatch(/sealed/i);
+  it("opens Alerts from the bell", () => {
+    stubFetch();
+    const { container } = renderAt("/");
+    fireEvent.click(screen.getByRole("button", { name: "Alerts" }));
+    expect(activeTitle(container)).toBe("Alerts");
+    expect(window.location.search).toBe("?view=alerts");
   });
+});
 
-  it("the label is still the accessible name — exactly one Scan button", () => {
+describe("welcome", () => {
+  it("shows once, then stays dismissed", async () => {
     stubFetch();
-    renderAt("/");
+    localStorage.removeItem(WELCOME_SEEN_KEY);
+    const { container } = renderAt("/");
+    expect(container.querySelector(".welcome-overlay")).not.toBeNull();
+    fireEvent.click(screen.getByText("Start scanning"));
+    await waitFor(() => expect(container.querySelector(".welcome-overlay")).toBeNull());
+    expect(localStorage.getItem(WELCOME_SEEN_KEY)).toBe("1");
+  });
+});
 
-    // The do-not-break contract: "Scan" resolves to exactly one nav button,
-    // title or no title (title never supplants a visible text label).
-    const scan = screen.getAllByRole("button", { name: "Scan" });
-    expect(scan.length).toBe(1);
-    expect((scan[0] as HTMLButtonElement).title).toMatch(/camera/i);
+describe("appearance", () => {
+  it("keeps the chosen theme", () => {
+    stubFetch();
+    renderAt("/?view=more");
+    fireEvent.click(screen.getByRole("button", { name: "Dark" }));
+    expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe("dark");
+    fireEvent.click(screen.getByRole("button", { name: "Match my phone" }));
+    expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
   });
 });

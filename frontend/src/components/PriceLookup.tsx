@@ -123,12 +123,10 @@ function PriceLookupBody({ results }: { results: CardLookupItem[] }) {
 }
 
 function PriceLookupCard({ result }: { result: CardLookupItem }) {
-  const reduced = useReducedMotion();
   return (
     <motion.li
       className="deal-card price-lookup-card"
       variants={staggerItem}
-      whileHover={reduced ? undefined : { y: -4 }}
       transition={{ duration: 0.16 }}
     >
       <div className="deal-card-head">

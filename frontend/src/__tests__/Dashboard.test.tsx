@@ -50,11 +50,11 @@ describe("Dashboard", () => {
   it("renders KPIs and allocation when holdings exist", async () => {
     stubPortfolio({ summary, items: [] });
     render(<Dashboard unread={0} onNavigate={() => {}} onWatchCard={() => {}} />);
-    await waitFor(() => expect(screen.getByText("Your collection at a glance")).toBeDefined());
+    await waitFor(() => expect(screen.getByText("Worth by set")).toBeDefined());
     // Count-up settles to the target on the final rAF frame; assert the KPI
     // label renders and that some dollar value is present (robust to rAF timing
     // in jsdom — see the task NOTE on the animated-path flake risk).
-    await waitFor(() => expect(screen.getByText("Market value")).toBeDefined());
+    await waitFor(() => expect(screen.getByText("Worth now")).toBeDefined());
     expect(screen.getByText("Charizard")).toBeDefined();
     expect(screen.getAllByText(/\$\d/).length).toBeGreaterThan(0);
   });
@@ -62,22 +62,22 @@ describe("Dashboard", () => {
   it("renders an honest empty state with no-crash on {} response", async () => {
     stubPortfolio({});
     render(<Dashboard unread={0} onNavigate={() => {}} onWatchCard={() => {}} />);
-    await waitFor(() => expect(screen.getByText("No holdings yet. Scan a card to start building your portfolio.")).toBeDefined());
+    await waitFor(() => expect(screen.getByText("Scan a card and its worth shows up here.")).toBeDefined());
     expect(screen.getByRole("button", { name: "Start scanning" })).toBeDefined();
   });
 
   it("renders an honest empty state on fetch failure", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 404, json: async () => ({}) }));
     render(<Dashboard unread={0} onNavigate={() => {}} onWatchCard={() => {}} />);
-    await waitFor(() => expect(screen.getByText("No holdings yet. Scan a card to start building your portfolio.")).toBeDefined());
+    await waitFor(() => expect(screen.getByText("Scan a card and its worth shows up here.")).toBeDefined());
   });
 
   it("navigates via quick-action CTAs", async () => {
     stubPortfolio({ summary, items: [] });
     const onNavigate = vi.fn();
     render(<Dashboard unread={0} onNavigate={onNavigate} onWatchCard={() => {}} />);
-    await waitFor(() => expect(screen.getByRole("button", { name: "Start scanning" })).toBeDefined());
-    fireEvent.click(screen.getByRole("button", { name: "Start scanning" }));
-    expect(onNavigate).toHaveBeenCalledWith("scan");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Find deals" })).toBeDefined());
+    fireEvent.click(screen.getByRole("button", { name: "Find deals" }));
+    expect(onNavigate).toHaveBeenCalledWith("deals");
   });
 });

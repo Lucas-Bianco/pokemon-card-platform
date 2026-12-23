@@ -249,7 +249,7 @@ def test_caveat_is_honest_about_refresh_and_never_zero(store):
 
 def test_now_defaults_to_real_time_without_crashing(store, seeded):
     hold(seeded, "base1-4", quantity=1)
-    snap(seeded, "base1-4", "tcgplayer", "normal", 10.0, days_ago(3))
+    snap(seeded, "base1-4", "tcgplayer", "normal", 10.0, datetime.now(NOW.tzinfo) - timedelta(days=3))
     f = store.price_freshness()  # no pinned now
     assert f.priced_holdings == 1
     # The 3-day-old snapshot is fresh against the real clock too.

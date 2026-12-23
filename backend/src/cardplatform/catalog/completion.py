@@ -41,6 +41,7 @@ class SetProgress:
     owned: int
     checklist_size: int
     pct_complete: float
+    image_logo: str | None = None
 
 
 @dataclass(frozen=True)
@@ -76,6 +77,7 @@ class SetCompletion:
     printed_total: int | None
     cards: list[ChecklistEntry]
     summary: CompletionSummary
+    image_logo: str | None = None
 
 
 class CompletionService:
@@ -120,6 +122,7 @@ class CompletionService:
                     owned=owned,
                     checklist_size=size,
                     pct_complete=(owned / size) if size else 0,
+                    image_logo=s.image_logo,
                 )
             )
         return out
@@ -197,4 +200,5 @@ class CompletionService:
             printed_total=s.printed_total,
             cards=entries,
             summary=summary,
+            image_logo=s.image_logo,
         )

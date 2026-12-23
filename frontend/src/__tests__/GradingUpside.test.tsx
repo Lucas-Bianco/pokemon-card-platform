@@ -44,9 +44,9 @@ describe("GradingUpside", () => {
     });
     const text = container.textContent ?? "";
     expect(text).toContain("$350.00"); // PSA 9
-    expect(text).toContain("$1200.00"); // PSA 10 (formatMoney uses toFixed, no comma)
+    expect(text).toContain("$1,200.00"); // PSA 10 
     expect(text).toContain("$25.00"); // fee
-    expect(text).toContain("+$1055.00"); // upside to 10
+    expect(text).toContain("+$1,055.00"); // upside to 10
     expect(container.querySelector(".grading-upside-value .up")).not.toBeNull();
     // Sources travel with every figure. The TCGplayer slug is rendered via the
     // shared sourceLabel helper ("TCGplayer market reference"), so match it
@@ -87,7 +87,7 @@ describe("GradingUpside", () => {
     expect(text).toContain("CARDPLATFORM_GRADED_PRICE_API_KEY");
     // PSA 9 / PSA 10 rows render em dashes, not prices.
     expect(text).not.toContain("$350.00");
-    expect(text).not.toContain("$1200.00");
+    expect(text).not.toContain("$1,200.00");
     // Upside is an em dash, never a fake number.
     expect(text).not.toContain("$0.00");
     expect(container.querySelector(".grading-upside-value .unknown")).not.toBeNull();

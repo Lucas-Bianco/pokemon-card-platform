@@ -41,7 +41,7 @@ export default function VaultExport() {
       a.remove();
       URL.revokeObjectURL(url);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't export the vault.");
+      setError(err instanceof Error ? err.message : "Couldn't export your cards.");
     } finally {
       setBusy(null);
     }
@@ -49,7 +49,7 @@ export default function VaultExport() {
 
   return (
     <section className="vault-export" aria-label="Vault export">
-      <h3>Export your vault</h3>
+      <h3>Export your cards</h3>
       <p className="muted small">
         Download every holding — card, set, variant, quantity, paid, market price + source, and unrealized P/L — as a
         spreadsheet or JSON file. Unpriced cards export with a blank market price, never $0.

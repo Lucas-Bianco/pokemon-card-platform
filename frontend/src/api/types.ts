@@ -125,6 +125,7 @@ export interface PortfolioItem {
   market_source_updated_at: string | null;
   unrealized: number | null;
   priced: boolean;
+  image_small?: string | null;
 }
 
 export interface Allocation {
@@ -891,6 +892,7 @@ export interface SetProgress {
   owned: number;
   checklist_size: number;
   pct_complete: number;
+  image_logo?: string | null;
 }
 
 export interface ChecklistEntry {
@@ -923,6 +925,7 @@ export interface SetCompletion {
   printed_total: number | null;
   cards: ChecklistEntry[];
   summary: CompletionSummary;
+  image_logo?: string | null;
 }
 
 // Phase 07 — honest counterfeit tool. The ONE auto-signal the dataset supports

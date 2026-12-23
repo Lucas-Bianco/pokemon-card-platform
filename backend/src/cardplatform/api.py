@@ -491,6 +491,7 @@ class PortfolioItemOut(BaseModel):
     market_source_updated_at: str | None
     unrealized: float | None
     priced: bool
+    image_small: str | None = None
 
 
 class AllocationOut(BaseModel):
@@ -2842,6 +2843,7 @@ def _portfolio_item_out(item: PortfolioItem) -> PortfolioItemOut:
         market_source_updated_at=item.market_source_updated_at,
         unrealized=item.unrealized,
         priced=item.priced,
+        image_small=item.image_small,
     )
 
 

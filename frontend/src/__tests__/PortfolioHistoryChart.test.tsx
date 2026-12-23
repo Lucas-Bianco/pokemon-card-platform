@@ -46,7 +46,7 @@ describe("PortfolioHistoryChart", () => {
       expect(container.querySelector(".portfolio-history")).not.toBeNull();
     });
     const text = container.textContent ?? "";
-    expect(text).toContain("No holdings yet");
+    expect(text).toContain("No cards yet");
     // No chart drawn for an empty collection.
     expect(container.querySelector("svg")).toBeNull();
     // Caveat still shown.

@@ -121,12 +121,8 @@ export default function SealedCatalog() {
   return (
     <section className="deals sealed-catalog">
       <p className="muted small">
-        Browse every sealed Pokémon product with card packs — booster packs, boxes, ETBs,
-        tins, bundles — Base era to newest. MSRP is shown where an official US retail price
-        exists; “—” means no public MSRP (booster boxes, premiums), never $0. Print status
-        is a best-effort tag. Curated seed — a semi-automated community sync is a planned
-        follow-up, not magic auto-update. Log a buy or compare MSRP to the live market on
-        any card.
+        Boxes and packs with their US store price. “—” means there is no official one. This list
+        is updated by hand, so the newest products can be missing.
       </p>
 
       <div className="sealed-catalog-toolbar">
@@ -223,7 +219,6 @@ function SealedCatalogBody({
 }
 
 function SealedCatalogCard({ product }: { product: SealedProduct }) {
-  const reduced = useReducedMotion();
   const year = releasedYear(product.released_at);
   // Each card owns its own expand state for the two inline actions, so opening
   // "vs market" on one card doesn't open it on every card.
@@ -234,7 +229,6 @@ function SealedCatalogCard({ product }: { product: SealedProduct }) {
     <motion.li
       className="deal-card sealed-catalog-card"
       variants={staggerItem}
-      whileHover={reduced ? undefined : { y: -4 }}
       transition={{ duration: 0.16 }}
     >
       <div className="deal-card-head">

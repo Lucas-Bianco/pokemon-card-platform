@@ -54,7 +54,7 @@ describe("AddToWantsButton", () => {
     const { container } = render(<AddToWantsButton cardId="base1-4" variant="normal" />);
 
     const btn = container.querySelector("button") as HTMLButtonElement;
-    expect(btn.textContent).toMatch(/hunt this card/i);
+    expect(btn.textContent).toMatch(/add to wish list/i);
     fireEvent.click(btn);
 
     await waitFor(() => {
@@ -68,16 +68,16 @@ describe("AddToWantsButton", () => {
       expect(body.variant).toBe("normal");
     });
     await waitFor(() => {
-      expect(container.textContent ?? "").toMatch(/on your want list/i);
+      expect(container.textContent ?? "").toMatch(/on your wish list/i);
     });
   });
 
-  it("shows 'Already on your want list' on 409 (honest semantic, not an opaque code)", async () => {
+  it("shows 'Already on your wish list' on 409 (honest semantic, not an opaque code)", async () => {
     stubFetch(409);
     const { container } = render(<AddToWantsButton cardId="base1-4" />);
     fireEvent.click(container.querySelector("button") as HTMLButtonElement);
     await waitFor(() => {
-      expect(container.textContent ?? "").toMatch(/already on your want list/i);
+      expect(container.textContent ?? "").toMatch(/already on your wish list/i);
     });
   });
 
@@ -113,7 +113,7 @@ describe("AddToWantsButton", () => {
     // Do-not-break contract: the CTA must not be named "Scan" or any nav tab.
     const { container } = render(<AddToWantsButton cardId="base1-4" />);
     const btn = container.querySelector("button") as HTMLButtonElement;
-    expect(btn.textContent).toMatch(/hunt this card/i);
+    expect(btn.textContent).toMatch(/add to wish list/i);
     expect(btn.textContent).not.toMatch(/^scan$/i);
   });
 });

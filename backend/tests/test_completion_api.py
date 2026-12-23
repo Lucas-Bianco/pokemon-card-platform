@@ -82,3 +82,11 @@ def test_get_set_detail(client):
 def test_get_set_detail_unknown_is_404(client):
     r = client.get("/sets/nope")
     assert r.status_code == 404
+
+
+def test_sets_and_set_detail_carry_the_logo(client, seeded):
+    seeded.get(CardSet, "base1").image_logo = "https://img.example/base1.png"
+    seeded.commit()
+    assert client.get("/sets").json()[0]["image_logo"] == "https://img.example/base1.png"
+    detail = client.get("/sets/base1").json()
+    assert detail["image_logo"] == "https://img.example/base1.png"

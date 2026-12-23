@@ -1,6 +1,6 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { Donut, MoverBars } from "../components/viz";
+import { MoverBars, SetBars } from "../components/viz";
 import type { Allocation, PortfolioItem } from "../api/types";
 
 const alloc: Allocation[] = [
@@ -11,14 +11,16 @@ const gainers: PortfolioItem[] = [
   { id: 1, card_id: "a1", card_name: "Charizard", set_id: "a", set_name: "Base", variant: "normal", quantity: 1, acquired_price: 100, acquired_at: null, condition: null, notes: null, market_price: 250, market_source: "tcg", market_source_updated_at: null, unrealized: 150, priced: true },
 ];
 
-describe("Donut", () => {
-  it("renders the total when allocation exists", () => {
-    const { container } = render(<Donut allocation={alloc} total={1000} />);
-    expect(container.textContent).toContain("$1,000");
+describe("SetBars", () => {
+  it("lists sets by worth, largest first", () => {
+    const { container } = render(<SetBars allocation={[alloc[1], alloc[0]]} />);
+    expect([...container.querySelectorAll(".mover-name")].map((e) => e.textContent)).toEqual(["Base", "Jungle"]);
+    expect(container.textContent).toContain("$600");
   });
-  it("renders an honest em-dash when empty", () => {
-    const { container } = render(<Donut allocation={[]} total={0} />);
-    expect(container.querySelector("svg")?.getAttribute("aria-label")).toMatch(/no holdings/);
+  it("counts unpriced sets instead of drawing them as $0", () => {
+    const { container } = render(<SetBars allocation={[alloc[0], { ...alloc[1], market_value: 0 }]} />);
+    expect(container.textContent).toContain("1 set has no price yet");
+    expect(container.textContent).not.toContain("$0");
   });
 });
 

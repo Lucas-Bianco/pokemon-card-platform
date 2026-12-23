@@ -23,6 +23,7 @@ class SetProgressOut(BaseModel):
     owned: int
     checklist_size: int
     pct_complete: float
+    image_logo: str | None = None
 
 
 class ChecklistEntryOut(BaseModel):
@@ -61,3 +62,4 @@ class SetCompletionOut(BaseModel):
     printed_total: int | None
     cards: list[ChecklistEntryOut]
     summary: CompletionSummaryOut
+    image_logo: str | None = None

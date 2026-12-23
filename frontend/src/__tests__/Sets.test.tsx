@@ -31,14 +31,14 @@ describe("Sets", () => {
     expect(container.querySelector(".sets-progress-fill")).not.toBeNull();
   });
 
-  it("shows honest 0% for an unowned set, never fabricated", async () => {
+  it("shows only the size and year of a set with nothing owned", async () => {
     stubSets([
       { id: "promo1", name: "Promo", series: "Promo", release_date: "2020/01/01",
         total: 1, printed_total: 1, owned: 0, checklist_size: 1, pct_complete: 0 },
     ]);
     const { container } = render(<Sets onSelectSet={noop} />);
     await waitFor(() => {
-      expect(container.textContent ?? "").toContain("0 / 1 owned");
+      expect(container.textContent ?? "").toContain("1 card, 2020");
     });
     expect(container.textContent ?? "").not.toContain("$0.00");
   });
@@ -80,5 +80,18 @@ describe("Sets", () => {
     await waitFor(() => {
       expect(container.textContent ?? "").toMatch(/no sets found/i);
     });
+  });
+
+  it("puts sets released in the last few months first, then started ones", async () => {
+    const recent = new Date(Date.now() - 20 * 86_400_000).toISOString().slice(0, 10).replace(/-/g, "/");
+    const set = (id: string, name: string, release_date: string, owned: number) => ({
+      id, name, series: "Old", release_date, total: 10, printed_total: 10, owned,
+      checklist_size: 10, pct_complete: owned / 10,
+    });
+    stubSets([set("a", "Plain", "2001/01/01", 0), set("b", "Mine", "2002/01/01", 2), set("c", "Fresh", recent, 0)]);
+    const { container } = render(<Sets onSelectSet={noop} />);
+    await waitFor(() => expect(container.querySelectorAll(".shelf").length).toBe(3));
+    expect([...container.querySelectorAll(".shelf > h2")].map((h) => h.textContent)).toEqual(["New", "Started", "Old"]);
+    expect([...container.querySelectorAll(".sets-row-name")].map((n) => n.textContent)).toEqual(["Fresh", "Mine", "Plain"]);
   });
 });

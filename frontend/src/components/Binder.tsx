@@ -19,14 +19,14 @@ import { formatMoney } from "../lib/format";
 // - `proven_sale` is the whole object or null: a slot with no proven sale shows
 //   "No proven sale yet" (or "set an eBay key to prove sales" when no key is
 //   configured), NEVER a fabricated $0.
-// - "Export binder" downloads a standalone self-contained HTML document (inline
+// - "Save as a page" downloads a standalone self-contained HTML document (inline
 //   CSS, hotlinked images, proven-sale line per card). That file is the
 //   shareable artifact — you host/attach it anywhere; no server uptime required.
 // - Move up/down reorders via POST /binder/reorder (the full new order); Remove
 //   via DELETE; note edit via PATCH. All surface honest inline errors.
 //
 // Do-not-break: no button here is named "Scan", and no CTA collides with a nav
-// tab label — "Export binder" / "Print binder" / "Move up" / "Move down" /
+// tab label — "Save as a page" / "Print" / "Move up" / "Move down" /
 // "Remove" / "Save note" are all distinct verb-phrases.
 
 type LoadState = "loading" | "ready" | "error";
@@ -53,7 +53,7 @@ export default function Binder() {
         setState("ready");
       })
       .catch((err) => {
-        setError(err instanceof Error ? err.message : "Couldn't load your binder.");
+        setError(err instanceof Error ? err.message : "Couldn't load your showcase.");
         setState("error");
       });
   }
@@ -89,7 +89,7 @@ export default function Binder() {
       });
       setItems(reordered);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't reorder the binder.");
+      setError(err instanceof Error ? err.message : "Couldn't change the order.");
       // Revert optimistically-held order by reloading.
       load();
     } finally {
@@ -129,7 +129,7 @@ export default function Binder() {
       a.remove();
       URL.revokeObjectURL(url);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't export the binder.");
+      setError(err instanceof Error ? err.message : "Couldn't save the page.");
     } finally {
       setBusy(false);
     }
@@ -153,7 +153,7 @@ export default function Binder() {
       w.focus();
       w.print();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't print the binder.");
+      setError(err instanceof Error ? err.message : "Couldn't print the page.");
     } finally {
       setBusy(false);
     }
@@ -181,22 +181,12 @@ export default function Binder() {
   if (list.length === 0) {
     return (
       <section className="binder">
-        <p className="muted">Your binder is empty.</p>
-        <p className="muted small binder-lede">
-          A binder is a curated, ordered subset of your vault you show off — each price
-          shown is a proven eBay sale, never a fabricated figure.
+        <h2>Your showcase is empty</h2>
+        <p className="muted">
+          Pick out your best cards and put them in order. Open a card and tap{" "}
+          <strong>Add to showcase</strong>. You can then save or print the page to share it, with
+          the eBay sales behind each price.
         </p>
-        <ol className="binder-howto">
-          <li>Scan a card, or open any card already in your vault.</li>
-          <li>
-            Tap <strong>Add to binder</strong> on that card to pin it here, in the order you
-            want it shown.
-          </li>
-          <li>
-            <strong>Export binder</strong> or <strong>Print binder</strong> above to share it
-            — the export is a standalone HTML file you host or attach anywhere.
-          </li>
-        </ol>
       </section>
     );
   }
@@ -221,10 +211,10 @@ export default function Binder() {
           {list.length} card{list.length === 1 ? "" : "s"} · {provenLabel}
         </span>
         <button className="link binder-export" onClick={() => void handleExport()} disabled={busy}>
-          Export binder
+          Save as a page
         </button>
         <button className="link binder-print" onClick={() => void handlePrint()} disabled={busy}>
-          Print binder
+          Print
         </button>
       </div>
       {error && <p className="error small">{error}</p>}

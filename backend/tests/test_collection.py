@@ -100,7 +100,7 @@ def test_item_without_any_snapshot_is_unpriced_but_keeps_cost_basis(store):
 
     assert valuation.market_value == 0.0
     assert valuation.cost_basis == 120.0
-    assert valuation.unrealized == -120.0
+    assert valuation.unrealized == 0.0  # no price: unknown, not a total loss
     assert valuation.unpriced_items == 1
 
 
@@ -174,9 +174,29 @@ def test_portfolio_summary_totals_and_counts_priced_and_unpriced(seeded, store):
 
     assert summary.market_value == 200.0
     assert summary.cost_basis == 125.0  # 120 + 5
-    assert summary.unrealized == 75.0
+    assert summary.unrealized == 80.0  # (100 - 60) * 2; the unpriced card is not a loss
     assert summary.priced_items == 1
     assert summary.unpriced_items == 1
+
+
+def test_summary_gain_ignores_cards_with_no_recorded_cost(seeded, store):
+    """A card nobody entered a cost for was not free: it adds worth, not profit."""
+    snapshot(seeded, "base1-4", "tcgplayer", "holofoil", market=100.0)
+    snapshot(seeded, "base1-58", "tcgplayer", "normal", market=40.0)
+    store.add("base1-4", variant="holofoil", quantity=1, acquired_price=60.0)
+    store.add("base1-58", variant="normal", quantity=1)
+
+    summary = store.portfolio().summary
+
+    assert summary.market_value == 140.0
+    assert summary.unrealized == 40.0
+    assert store.total_value().unrealized == 40.0
+
+
+def test_portfolio_item_carries_card_art(seeded, store):
+    store.add("base1-4", variant="holofoil")
+    item = store.portfolio().items[0]
+    assert item.image_small == seeded.get(Card, "base1-4").image_small
 
 
 def test_summary_allocation_groups_by_set_and_sorts_by_market_value_desc(seeded, store):

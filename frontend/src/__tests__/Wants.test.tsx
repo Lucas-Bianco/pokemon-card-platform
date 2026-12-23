@@ -84,7 +84,7 @@ describe("Wants", () => {
     stubFetch({ items: [] });
     const { container } = render(<Wants />);
     await waitFor(() => {
-      expect(container.textContent ?? "").toMatch(/your want list is empty/i);
+      expect(container.textContent ?? "").toMatch(/your wish list is empty/i);
     });
     expect(container.querySelector(".wants-slot")).toBeNull();
   });

@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { HOME_ROUTE, parseRoute, routeToSearch, type Route } from "../lib/route";
+import { START_ROUTE, parseRoute, routeToSearch, type Route } from "../lib/route";
 
 describe("parseRoute", () => {
-  it("defaults to home when there is no query", () => {
-    expect(parseRoute("")).toEqual(HOME_ROUTE);
-    expect(parseRoute("?")).toEqual(HOME_ROUTE);
+  it("opens on Scan when there is no query", () => {
+    expect(parseRoute("")).toEqual(START_ROUTE);
+    expect(parseRoute("?")).toEqual(START_ROUTE);
   });
 
   it("reads a tab from ?view=", () => {
@@ -16,15 +16,15 @@ describe("parseRoute", () => {
 
   // The live bug this routing work fixes: the manifest has shipped
   // `/?view=scan` and `/?view=portfolio` shortcuts that nothing read, so both
-  // landed on Home.
+  // landed on the wrong screen.
   it("resolves the manifest's shipped shortcut URLs", () => {
     expect(parseRoute("?view=scan").view).toBe("scan");
     expect(parseRoute("?view=portfolio").view).toBe("vault");
   });
 
-  it("falls back to home for an unknown or empty view", () => {
-    expect(parseRoute("?view=nonsense").view).toBe("home");
-    expect(parseRoute("?view=").view).toBe("home");
+  it("falls back to Scan for an unknown or empty view", () => {
+    expect(parseRoute("?view=nonsense").view).toBe("scan");
+    expect(parseRoute("?view=").view).toBe("scan");
   });
 
   it("is case- and whitespace-insensitive on the view", () => {
@@ -60,8 +60,8 @@ describe("parseRoute", () => {
 });
 
 describe("routeToSearch", () => {
-  it("encodes home with nothing open as a bare path", () => {
-    expect(routeToSearch(HOME_ROUTE)).toBe("");
+  it("writes the starting view out", () => {
+    expect(routeToSearch(START_ROUTE)).toBe("?view=scan");
   });
 
   it("encodes a tab", () => {
@@ -83,15 +83,15 @@ describe("routeToSearch", () => {
 
   it("omits the variant when there is none", () => {
     expect(routeToSearch({ view: "home", set: null, card: { cardId: "base1-4" } })).toBe(
-      "?card=base1-4",
+      "?view=home&card=base1-4",
     );
   });
 });
 
 describe("route round-tripping", () => {
   const cases: Route[] = [
-    HOME_ROUTE,
-    { view: "scan", set: null, card: null },
+    START_ROUTE,
+    { view: "home", set: null, card: null },
     { view: "vault", set: null, card: null },
     { view: "home", set: null, card: { cardId: "base1-4" } },
     { view: "alerts", set: null, card: { cardId: "base1-4", variant: "reverseHolofoil" } },

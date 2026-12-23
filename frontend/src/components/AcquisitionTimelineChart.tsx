@@ -76,7 +76,7 @@ export default function AcquisitionTimelineChart() {
         <h3>Collection growth</h3>
         <p className="muted small">
           {data.total_holdings === 0
-            ? "No holdings yet — scan a card to start building your portfolio."
+            ? "No cards yet. Scan one to start."
             : `${data.undated_holdings} holding${data.undated_holdings === 1 ? "" : "s"} with no acquired date, so there is no growth timeline to draw. Undated holdings are counted, never a point at time zero.`}
         </p>
         <p className="acquisition-timeline-caveat muted small">{data.caveat}</p>

@@ -52,7 +52,7 @@ describe("AddToBinderButton", () => {
     const { container } = render(<AddToBinderButton cardId="base1-4" variant="normal" />);
 
     const btn = container.querySelector("button") as HTMLButtonElement;
-    expect(btn.textContent).toMatch(/add to binder/i);
+    expect(btn.textContent).toMatch(/add to showcase/i);
     fireEvent.click(btn);
 
     await waitFor(() => {
@@ -66,7 +66,7 @@ describe("AddToBinderButton", () => {
       expect(body.variant).toBe("normal");
     });
     await waitFor(() => {
-      expect(container.textContent ?? "").toMatch(/added to your binder/i);
+      expect(container.textContent ?? "").toMatch(/added to your showcase/i);
     });
   });
 
@@ -75,7 +75,7 @@ describe("AddToBinderButton", () => {
     const { container } = render(<AddToBinderButton cardId="base1-4" />);
     fireEvent.click(container.querySelector("button") as HTMLButtonElement);
     await waitFor(() => {
-      expect(container.textContent ?? "").toMatch(/already in your binder/i);
+      expect(container.textContent ?? "").toMatch(/already in your showcase/i);
     });
   });
 

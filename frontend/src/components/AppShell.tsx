@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence } from "framer-motion";
+import { useCallback, useEffect, useState } from "react";
 
 import { useIsDesktop } from "../lib/useIsDesktop";
 import { useRoute } from "../lib/useRoute";
-import { KEY_TAB_VIEWS, type TabView } from "../lib/route";
-import type { AppMode } from "../lib/appMode";
+import type { TabView } from "../lib/route";
+import { ALERTS, NAV_GROUPS, groupOf, viewLabel, type NavGroup } from "../lib/nav";
 import { readWelcomeSeen, writeWelcomeSeen, readFirstScanDone, writeFirstScanDone } from "../lib/welcome";
 import { getUnreadCount } from "../api/client";
 import type { RecognizeResponse } from "../api/types";
@@ -29,7 +28,6 @@ import SealedLedger from "./SealedLedger";
 import ShopAssistant from "./ShopAssistant";
 import WatchCardSheet from "./WatchCardSheet";
 import WelcomeOverlay from "./WelcomeOverlay";
-import { PageTransition } from "./motion";
 import { CommandPalette } from "./CommandPalette";
 import { useToast } from "./Toast";
 
@@ -82,77 +80,11 @@ export interface ScanFlow {
 
 interface Props {
   scan: ScanFlow;
-  appMode: AppMode;
-  onAppModeChange: (mode: AppMode) => void;
 }
 
-// A single nav entry: which tab it opens, its label, its glyph, and whether it
-// carries the unread-alert badge. The nav is now config-driven (one array for
-// full mode, the key subset for key mode) so the bottom-nav and the desktop
-// sidebar render from the same source and the do-not-break "exactly one button
-// per label" invariant holds in both modes — only one nav is ever mounted.
-export interface NavItem {
-  view: TabView;
-  label: string;
-  glyph: React.ReactNode;
-  badge?: "unread";
-  // A short, plain-language description of what the tab is for, surfaced as the
-  // button's `title` (a hover/focus tooltip on desktop, and an accessible
-  // description that screen readers announce after the label). The button's
-  // accessible NAME stays the one-word label — `title` only contributes when
-  // nothing else names the control, and the visible label always does — so
-  // getByRole("button", { name: "Scan" }) still resolves to exactly this
-  // button. Purely additive orientation for a 15-tab shell whose one-word
-  // labels (Vault, Wants, Ledger, Sealed…) are otherwise ambiguous.
-  desc: string;
-}
-
-const TAB_TITLES: Record<TabView, string> = {
-  home: "Home",
-  scan: "Scan",
-  vault: "Vault",
-  binder: "Binder",
-  wants: "Wants",
-  alerts: "Alerts",
-  deals: "Deals",
-  prices: "Prices",
-  ledger: "Ledger",
-  sealed: "Sealed",
-  catalog: "Catalog",
-  browse: "Browse",
-  sets: "Sets",
-  shop: "Shop",
-  more: "More",
-};
-
-// One-line purpose for each tab — the nav tooltip / accessible description.
-// Kept short and action-oriented so a new user can scan the shell and know
-// where each surface lives without trial-and-error. Never changes the label.
-const NAV_DESCRIPTIONS: Record<TabView, string> = {
-  home: "Your collection at a glance — market value, allocation, and movers.",
-  scan: "Scan a card with your camera to identify and price it.",
-  vault: "Your collection — holdings, value, analytics, export, and sold lots.",
-  binder: "A curated, shareable showcase of your best cards.",
-  wants: "Cards you're hunting — track what to acquire next.",
-  alerts: "Price and restock alerts on the cards you watch.",
-  deals: "Live eBay card listings ranked by flip edge.",
-  prices: "Look up any card's market price, history, and grading upside.",
-  sealed: "Sealed-product deals — booster boxes and sets ranked by flip edge.",
-  catalog: "Browse the sealed-product catalog with honest MSRP.",
-  ledger: "Sealed purchase ledger — what you paid for sealed stock.",
-  browse: "Browse the full Pokémon card catalog by set.",
-  sets: "Set checklists — track completion and cost-to-finish.",
-  shop: "Paste an eBay listing URL to assess a deal.",
-  more: "Settings, alert channels, app mode, and your watchlist.",
-};
-
-// Five-tab shell: Alerts-first (the alert feed is the landing surface — T7 ships
-// the live feed; T6 lands the tab + an honest empty-state placeholder). The
-// bottom nav is always visible now that there are 5 surfaces — the prior
-// in-browser header toggle did not scale beyond two tabs. A slim header carries
-// the active title. CardDetail renders as a transient detail view over the
-// current tab; back returns to it.
-export default function AppShell({ scan, appMode, onAppModeChange }: Props) {
+// Four places (lib/nav.ts) plus the bell and search in the header. Card and set
+// details open over the current screen; Back returns to it.
+export default function AppShell({ scan }: Props) {
   const { toast } = useToast();
   // The tab, the open set and the open card live in the URL rather than in
   // component state, so a reload lands back where the user was, a link can
@@ -171,7 +103,7 @@ export default function AppShell({ scan, appMode, onAppModeChange }: Props) {
     variant?: string;
   }>({ open: false });
   const [paletteOpen, setPaletteOpen] = useState(false);
-  // First-run welcome overlay (Key mode only). Read once at mount so a reload
+  // First-run welcome overlay. Read once at mount so a reload
   // honours the dismissed flag; the overlay is shown only on the Scan landing,
   // never over a card/set detail or another tab.
   const [welcomeOpen, setWelcomeOpen] = useState(() => !readWelcomeSeen());
@@ -198,32 +130,6 @@ export default function AppShell({ scan, appMode, onAppModeChange }: Props) {
   // failed count is honest zero (no fake badge), not an error.
   useEffect(() => {
     refreshUnread();
-  }, []);
-
-  // Key-mode landing: a fresh load with no `?view=` lands on Scan, not Home —
-  // Home/Dashboard is a non-key surface tucked under More in key mode, so the
-  // curated first screen is the collector's entry point (capture a card). Only
-  // the bare no-view landing redirects; an explicit `?view=home` (or any non-key
-  // view reached via the command palette) still renders that surface, just with
-  // the More tab highlighted — non-key surfaces stay reachable, never hidden.
-  //
-  // The raw initial URL is captured during render (before effects), because the
-  // useRoute mount effect canonicalises `?view=home` → "" (home omits the view
-  // param) before this effect runs — reading location.search here would make an
-  // explicit home deep-link look identical to a bare "/" and wrongly redirect it.
-  const initialSearch = useRef<string | null>(null);
-  if (initialSearch.current === null) initialSearch.current = window.location.search;
-  // Mount-only: a later toggle to key while sitting on Home leaves you there
-  // (More highlights), so toggling mode never forces a navigation.
-  useEffect(() => {
-    if (
-      appMode === "key" &&
-      view === "home" &&
-      !/[?&]view=/.test(initialSearch.current ?? "")
-    ) {
-      navigate({ view: "scan", set: null, card: null }, { replace: true });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Selecting a tab clears both overlays, exactly as the previous state-based
@@ -257,7 +163,7 @@ export default function AppShell({ scan, appMode, onAppModeChange }: Props) {
   }
 
   // Cmd/Ctrl+K toggles the command palette; Escape closes it. Digit-key
-  // shortcuts (1-9) jump to tabs, but only when NOT typing in an input,
+  // shortcuts (1-4) jump to the four places, but only when NOT typing in an input,
   // textarea, select, or contenteditable — so typing in a search box never
   // jumps tabs. Cmd/Ctrl+K and Escape always work.
   useEffect(() => {
@@ -278,179 +184,139 @@ export default function AppShell({ scan, appMode, onAppModeChange }: Props) {
         return;
       }
       if (isTyping()) return;
-      const map: Record<string, TabView> = {
-        "1": "home", "2": "scan", "3": "vault", "4": "alerts",
-        "5": "deals", "6": "prices", "7": "sealed", "8": "catalog", "9": "ledger",
-      };
-      if (map[e.key]) {
+      const group = NAV_GROUPS[Number(e.key) - 1];
+      if (group) {
         e.preventDefault();
-        selectTab(map[e.key]);
+        selectTab(group.views[0].view);
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [selectTab]);
 
-  const title = selectedCard ? "Card" : selectedSet ? "Sets" : TAB_TITLES[view];
+  const group = groupOf(view);
+  const detailOpen = !!selectedCard || !!selectedSet;
+  // The phone names the place and lets the row beneath name the screen; the desktop
+  // sidebar already shows both, so the title names the screen itself.
+  const title = selectedCard
+    ? "Card"
+    : selectedSet
+      ? "Set"
+      : isDesktop || !group
+        ? viewLabel(view)
+        : group.label;
 
-  // The nav is config-driven so the bottom-nav and the desktop sidebar render
-  // from one source. Full mode shows every tab in the existing order; key mode
-  // shows the curated seven (KEY_TAB_VIEWS) in the collector-loop order. The
-  // glyph elements are rebuilt only when the mode changes.
-  const navItems = useMemo<NavItem[]>(
-    () => {
-      const full: NavItem[] = [
-        { view: "home", label: "Home", glyph: <HomeGlyph />, desc: NAV_DESCRIPTIONS.home },
-        { view: "scan", label: "Scan", glyph: <ScanGlyph />, desc: NAV_DESCRIPTIONS.scan },
-        { view: "vault", label: "Vault", glyph: <VaultGlyph />, desc: NAV_DESCRIPTIONS.vault },
-        { view: "binder", label: "Binder", glyph: <BinderGlyph />, desc: NAV_DESCRIPTIONS.binder },
-        { view: "wants", label: "Wants", glyph: <WantsGlyph />, desc: NAV_DESCRIPTIONS.wants },
-        { view: "alerts", label: "Alerts", glyph: <BellGlyph />, badge: "unread", desc: NAV_DESCRIPTIONS.alerts },
-        { view: "deals", label: "Deals", glyph: <TagGlyph />, desc: NAV_DESCRIPTIONS.deals },
-        { view: "prices", label: "Prices", glyph: <PriceGlyph />, desc: NAV_DESCRIPTIONS.prices },
-        { view: "sealed", label: "Sealed", glyph: <BoxGlyph />, desc: NAV_DESCRIPTIONS.sealed },
-        { view: "catalog", label: "Catalog", glyph: <CatalogGlyph />, desc: NAV_DESCRIPTIONS.catalog },
-        { view: "ledger", label: "Ledger", glyph: <LedgerGlyph />, desc: NAV_DESCRIPTIONS.ledger },
-        { view: "browse", label: "Browse", glyph: <SearchGlyph />, desc: NAV_DESCRIPTIONS.browse },
-        { view: "sets", label: "Sets", glyph: <SetsGlyph />, desc: NAV_DESCRIPTIONS.sets },
-        { view: "shop", label: "Shop", glyph: <ShopGlyph />, desc: NAV_DESCRIPTIONS.shop },
-        { view: "more", label: "More", glyph: <MoreGlyph />, desc: NAV_DESCRIPTIONS.more },
-      ];
-      if (appMode === "key") {
-        return KEY_TAB_VIEWS.map(
-          (v) => full.find((n) => n.view === v) as NavItem,
-        );
-      }
-      return full;
-    },
-    [appMode],
-  );
-
-  // A tab is active when its view is showing and no card overlay is open. In
-  // key mode, every non-key surface lives under More, so More stays highlighted
-  // while one of them is open — the surface still renders, it is just not in the
-  // curated nav. A card overlay over any view highlights nothing (Back is the
-  // way out, not a tab).
-  function isItemActive(item: NavItem): boolean {
-    if (selectedCard) return false;
-    if (view === item.view) return true;
-    if (appMode === "key" && item.view === "more" && !KEY_TAB_VIEWS.includes(view)) {
-      return true;
+  function renderView() {
+    if (selectedCard) {
+      return (
+        <CardDetail
+          cardId={selectedCard.cardId}
+          variant={selectedCard.variant}
+          onBack={closeCard}
+          onWatchCard={(c) => openWatchSheet(c)}
+        />
+      );
     }
-    return false;
+    if (selectedSet) {
+      return (
+        <SetDetail
+          setId={selectedSet}
+          onBack={closeSet}
+          onSelectCard={(cardId) => openCard({ cardId })}
+        />
+      );
+    }
+    switch (view) {
+      case "scan":
+        return (
+          <ScanPane
+            scan={scan}
+            firstScanDone={firstScanDone}
+            onFirstScan={() => {
+              if (firstScanDone) return;
+              writeFirstScanDone();
+              setFirstScanDone(true);
+              toast("Added. You can see it under My cards.", "success");
+            }}
+            onViewCard={(cardId) => openCard({ cardId })}
+            onWatchCard={(card) => openWatchSheet(card)}
+          />
+        );
+      case "home":
+        return (
+          <Dashboard
+            unread={unread}
+            onNavigate={(tab) => selectTab(tab)}
+            onWatchCard={() => openWatchSheet()}
+          />
+        );
+      case "vault":
+        return <PortfolioView onOpenCard={openCard} onScan={() => selectTab("scan")} />;
+      case "binder":
+        return <Binder />;
+      case "wants":
+        return <Wants />;
+      case "alerts":
+        return (
+          <AlertsFeed onOpenCard={(c) => openCard(c)} onWatchCard={(c) => openWatchSheet(c)} />
+        );
+      case "deals":
+        return <Deals onOpenCard={(c) => openCard(c)} />;
+      case "prices":
+        return <PriceLookup />;
+      case "ledger":
+        return <SealedLedger />;
+      case "sealed":
+        return <SealedDeals />;
+      case "catalog":
+        return <SealedCatalog />;
+      case "browse":
+        return <Browse onSelectCard={(c) => openCard(c)} />;
+      case "sets":
+        return <Sets onSelectSet={(id) => openSet(id)} />;
+      case "shop":
+        return <ShopAssistant />;
+      case "more":
+        return <More />;
+    }
   }
 
   return (
     <main className="app app-shell">
-      <header className="persistent-header app-header">
-        <h1>{title}</h1>
-        <button className="palette-trigger" onClick={() => setPaletteOpen(true)} aria-label="Search">
-          <span aria-hidden="true">⌘K</span>
-        </button>
+      <header className="persistent-header">
+        <div className="app-header">
+          <h1>{title}</h1>
+          <button className="search-trigger" onClick={() => setPaletteOpen(true)} aria-label="Search">
+            <SearchGlyph />
+            <span className="search-trigger-text" aria-hidden="true">
+              Search cards
+            </span>
+          </button>
+          <button
+            className="bell"
+            aria-label={unread > 0 ? `${ALERTS.label}, ${unread} unread` : ALERTS.label}
+            aria-current={view === "alerts" && !detailOpen ? "page" : undefined}
+            title={ALERTS.desc}
+            onClick={() => selectTab("alerts")}
+          >
+            <BellGlyph />
+            {unread > 0 && (
+              <span className="nav-badge" aria-hidden="true">
+                {unread > 99 ? "99+" : unread}
+              </span>
+            )}
+          </button>
+        </div>
+        {!isDesktop && !detailOpen && group && group.views.length > 1 && (
+          <SubNav group={group} view={view} onSelect={selectTab} />
+        )}
       </header>
 
-      <div className="app-content">
-        <AnimatePresence mode="wait">
-          {selectedCard ? (
-            <PageTransition id="card">
-              <CardDetail
-                cardId={selectedCard.cardId}
-                variant={selectedCard.variant}
-                onBack={closeCard}
-                onWatchCard={(c) => openWatchSheet(c)}
-              />
-            </PageTransition>
-          ) : selectedSet ? (
-            <PageTransition id="set">
-              <SetDetail
-                setId={selectedSet}
-                onBack={closeSet}
-                onSelectCard={(cardId) => openCard({ cardId })}
-              />
-            </PageTransition>
-          ) : view === "home" ? (
-            <PageTransition id="home">
-              <Dashboard
-                unread={unread}
-                onNavigate={(tab) => selectTab(tab)}
-                onWatchCard={() => openWatchSheet()}
-              />
-            </PageTransition>
-          ) : view === "scan" ? (
-            <PageTransition id="scan">
-              <ScanPane
-                scan={scan}
-                firstScanDone={firstScanDone}
-                onFirstScan={() => {
-                  if (firstScanDone) return;
-                  writeFirstScanDone();
-                  setFirstScanDone(true);
-                  toast("Added to your Vault — tap Vault to see it", "success");
-                }}
-                onViewCard={(cardId) => openCard({ cardId })}
-                onWatchCard={(card) => openWatchSheet(card)}
-              />
-            </PageTransition>
-          ) : view === "vault" ? (
-            <PageTransition id="vault">
-              <PortfolioView />
-            </PageTransition>
-          ) : view === "binder" ? (
-            <PageTransition id="binder">
-              <Binder />
-            </PageTransition>
-          ) : view === "wants" ? (
-            <PageTransition id="wants">
-              <Wants />
-            </PageTransition>
-          ) : view === "alerts" ? (
-            <PageTransition id="alerts">
-              <AlertsFeed
-                onOpenCard={(c) => openCard(c)}
-                onWatchCard={(c) => openWatchSheet(c)}
-              />
-            </PageTransition>
-          ) : view === "deals" ? (
-            <PageTransition id="deals">
-              <Deals onOpenCard={(c) => openCard(c)} />
-            </PageTransition>
-          ) : view === "prices" ? (
-            <PageTransition id="prices">
-              <PriceLookup />
-            </PageTransition>
-          ) : view === "ledger" ? (
-            <PageTransition id="ledger">
-              <SealedLedger />
-            </PageTransition>
-          ) : view === "sealed" ? (
-            <PageTransition id="sealed">
-              <SealedDeals />
-            </PageTransition>
-          ) : view === "catalog" ? (
-            <PageTransition id="catalog">
-              <SealedCatalog />
-            </PageTransition>
-          ) : view === "browse" ? (
-            <PageTransition id="browse">
-              <Browse onSelectCard={(c) => openCard(c)} />
-            </PageTransition>
-          ) : view === "sets" ? (
-            <PageTransition id="sets">
-              <Sets onSelectSet={(id) => openSet(id)} />
-            </PageTransition>
-          ) : view === "shop" ? (
-            <PageTransition id="shop">
-              <ShopAssistant />
-            </PageTransition>
-          ) : (
-            <PageTransition id="more">
-              <More appMode={appMode} onAppModeChange={onAppModeChange} />
-            </PageTransition>
-          )}
-        </AnimatePresence>
+      <div className="app-content" key={selectedCard?.cardId ?? selectedSet ?? view}>
+        {renderView()}
       </div>
 
-      {welcomeOpen && appMode === "key" && view === "scan" && !selectedCard && !selectedSet && (
+      {welcomeOpen && view === "scan" && !selectedCard && !selectedSet && (
         <WelcomeOverlay
           onDismiss={() => {
             writeWelcomeSeen();
@@ -482,24 +348,35 @@ export default function AppShell({ scan, appMode, onAppModeChange }: Props) {
       />
 
       {isDesktop ? (
-        <DesktopNav
-          items={navItems}
-          isActive={isItemActive}
-          unread={unread}
-          onSelect={selectTab}
-        />
+        <aside className="app-sidebar" aria-label="Primary">
+          <p className="app-sidebar-title">Card Scan</p>
+          {NAV_GROUPS.map((g) => (
+            <div className="app-sidebar-group" key={g.id}>
+              {g.views.length > 1 && <h2>{g.label}</h2>}
+              {g.views.map((v) => (
+                <button
+                  key={v.view}
+                  title={v.desc}
+                  aria-current={!selectedCard && view === v.view ? "page" : undefined}
+                  onClick={() => selectTab(v.view)}
+                >
+                  {v.label}
+                </button>
+              ))}
+            </div>
+          ))}
+        </aside>
       ) : (
         <nav className="bottom-nav" aria-label="Primary">
-          {navItems.map((item) => (
-            <TabButton
-              key={item.view}
-              label={item.label}
-              title={item.desc}
-              active={isItemActive(item)}
-              onClick={() => selectTab(item.view)}
-              glyph={item.glyph}
-              badge={item.badge === "unread" ? unread : undefined}
-            />
+          {NAV_GROUPS.map((g) => (
+            <button
+              key={g.id}
+              aria-current={g === group ? "page" : undefined}
+              onClick={() => selectTab(g.views[0].view)}
+            >
+              {GROUP_GLYPHS[g.id]}
+              <span>{g.label}</span>
+            </button>
           ))}
         </nav>
       )}
@@ -507,67 +384,33 @@ export default function AppShell({ scan, appMode, onAppModeChange }: Props) {
   );
 }
 
-function DesktopNav({
-  items,
-  isActive,
-  unread,
+function SubNav({
+  group,
+  view,
   onSelect,
 }: {
-  items: NavItem[];
-  isActive: (item: NavItem) => boolean;
-  unread: number;
+  group: NavGroup;
+  view: TabView;
   onSelect: (tab: TabView) => void;
 }) {
+  // The row scrolls sideways on a phone, so bring the current screen into sight.
+  const current = useCallback((el: HTMLButtonElement | null) => {
+    el?.scrollIntoView?.({ block: "nearest", inline: "center" });
+  }, []);
   return (
-    <aside className="app-sidebar" aria-label="Primary">
-      <div className="app-sidebar-brand">
-        <span className="app-sidebar-mark" aria-hidden="true">✦</span>
-        <span className="app-sidebar-title">Card Scan</span>
-      </div>
-      <nav className="app-sidebar-nav">
-        {items.map((item) => (
-          <TabButton
-            key={item.view}
-            label={item.label}
-            title={item.desc}
-            active={isActive(item)}
-            onClick={() => onSelect(item.view)}
-            glyph={item.glyph}
-            badge={item.badge === "unread" ? unread : undefined}
-          />
-        ))}
-      </nav>
-    </aside>
-  );
-}
-
-function TabButton({
-  label,
-  title,
-  active,
-  onClick,
-  glyph,
-  badge,
-}: {
-  label: string;
-  title?: string;
-  active: boolean;
-  onClick: () => void;
-  glyph: React.ReactNode;
-  badge?: number;
-}) {
-  return (
-    <button aria-current={active} title={title} onClick={onClick}>
-      <span className="nav-glyph-wrap">
-        {glyph}
-        {badge !== undefined && badge > 0 && (
-          <span className="nav-badge" aria-label={`${badge} unread alerts`}>
-            {badge > 99 ? "99+" : badge}
-          </span>
-        )}
-      </span>
-      <span>{label}</span>
-    </button>
+    <nav className="subnav" aria-label={group.label}>
+      {group.views.map((v) => (
+        <button
+          key={v.view}
+          ref={v.view === view ? current : undefined}
+          title={v.desc}
+          aria-current={v.view === view ? "page" : undefined}
+          onClick={() => onSelect(v.view)}
+        >
+          {v.label}
+        </button>
+      ))}
+    </nav>
   );
 }
 
@@ -625,20 +468,16 @@ function ScanPane({
     setNudgeDismissed(true);
   }
 
-  // The single↔bulk toggle. Defaults to single so the existing flow renders
-  // identically until the user opts in. The button's label is the mode it
-  // switches TO, so it always reads as an action ("Bulk" / "Single").
-  const toggleLabel = mode === "single" ? "Bulk" : "Single";
-
   return (
     <>
-      <button
-        className="header-toggle bulk-toggle"
-        aria-pressed={mode === "bulk"}
-        onClick={() => onToggleMode(mode === "single" ? "bulk" : "single")}
-      >
-        {toggleLabel} mode
-      </button>
+      <div className="segmented" role="group" aria-label="What to scan">
+        <button aria-pressed={mode === "single"} onClick={() => onToggleMode("single")}>
+          One card
+        </button>
+        <button aria-pressed={mode === "bulk"} onClick={() => onToggleMode("bulk")}>
+          Whole page
+        </button>
+      </div>
 
       {mode === "bulk" && bulk ? (
         <BulkPane bulk={bulk} />
@@ -647,7 +486,7 @@ function ScanPane({
           {!result && <CameraCapture onCapture={scan.onCapture} busy={busy} />}
           {!result && !firstScanDone && (
             <p className="muted small scan-first-hint">
-              Point at a card and tap to capture — we'll identify it and add it to your Vault.
+              Line the card up in the frame. You get its name and price, then choose whether to add it.
             </p>
           )}
 
@@ -684,13 +523,13 @@ function ScanPane({
                   className="link watch-scan-link"
                   onClick={() => onViewCard(card.id)}
                 >
-                  View card details
+                  Open the full card page
                 </button>
               )}
               {showNudge && card && (
                 <div className="watch-nudge" role="status">
                   <p className="muted small">
-                    Want a ping when {card.name} restocks or hits your price?
+                    Want an alert when {card.name} is back in stock or hits your price?
                   </p>
                   <button
                     className="link"
@@ -784,7 +623,7 @@ function BulkPane({ bulk }: { bulk: BulkFlow }) {
                 </label>
                 {logStatus[i] && (
                   <span className={`bulk-log-status ${logStatus[i]}`}>
-                    {logStatus[i] === "saved" ? "saved" : "save failed"}
+                    {logStatus[i] === "saved" ? "Scan saved" : "Scan not saved"}
                   </span>
                 )}
               </div>
@@ -792,7 +631,7 @@ function BulkPane({ bulk }: { bulk: BulkFlow }) {
           </div>
           {hasConfident && (
             <button className="primary bulk-add-all" onClick={onAddAll} disabled={busy}>
-              Add all to collection
+              Add all to my cards
             </button>
           )}
         </>
@@ -801,181 +640,62 @@ function BulkPane({ bulk }: { bulk: BulkFlow }) {
   );
 }
 
-// Inline tab glyphs — same viewBox idiom as the prior two-tab nav, kept
-// stroke-based so the active color flows from `currentColor`.
-function HomeGlyph() {
+// Glyphs are stroke-based so the active colour flows from currentColor.
+function Glyph({ children }: { children: React.ReactNode }) {
   return (
-    <svg className="nav-glyph" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path d="M4 11l8-6 8 6" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
-      <path d="M6 10v9h12v-9" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
-      <path d="M10 19v-5h4v5" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
-    </svg>
-  );
-}
-function ScanGlyph() {
-  return (
-    <svg className="nav-glyph" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <rect x="3" y="6" width="18" height="14" rx="2" stroke="currentColor" strokeWidth="1.8" />
-      <path d="M8 6l1.5-2h5L16 6" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
-      <circle cx="12" cy="13" r="3.2" stroke="currentColor" strokeWidth="1.8" />
-    </svg>
-  );
-}
-function VaultGlyph() {
-  return (
-    <svg className="nav-glyph" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <rect x="3.5" y="4.5" width="17" height="6" rx="1.5" stroke="currentColor" strokeWidth="1.8" />
-      <rect x="3.5" y="13.5" width="17" height="6" rx="1.5" stroke="currentColor" strokeWidth="1.8" />
-    </svg>
-  );
-}
-// A binder page — a card sleeve / sleeve-pocket, distinct from the Vault stack
-// (the binder is a curated subset you show off, not the whole collection).
-function BinderGlyph() {
-  return (
-    <svg className="nav-glyph" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <rect x="4" y="3" width="16" height="18" rx="2" stroke="currentColor" strokeWidth="1.8" />
-      <rect x="7" y="6.5" width="10" height="11" rx="1.2" stroke="currentColor" strokeWidth="1.6" />
-      <circle cx="12" cy="5.5" r="0.9" fill="currentColor" />
-    </svg>
-  );
-}
-// A hunting / target reticle — the Wants tab's glyph (the want list / hunt list:
-// cards you're looking to acquire, with an optional target price). Distinct from
-// the Binder sleeve (you don't own these yet) and from the Bell (alerts watch
-// listing conditions; wants is a planning surface).
-function WantsGlyph() {
-  return (
-    <svg className="nav-glyph" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <circle cx="12" cy="12" r="8" stroke="currentColor" strokeWidth="1.8" />
-      <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="1.8" />
-      <path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    <svg
+      className="nav-glyph"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {children}
     </svg>
   );
 }
 function BellGlyph() {
   return (
-    <svg className="nav-glyph" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path
-        d="M6 9a6 6 0 1 1 12 0c0 5 2 6 2 6H4s2-1 2-6z"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinejoin="round"
-      />
-      <path d="M10 19a2 2 0 0 0 4 0" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-    </svg>
+    <Glyph>
+      <path d="M6 9a6 6 0 1 1 12 0c0 5 2 6 2 6H4s2-1 2-6z" />
+      <path d="M10 19a2 2 0 0 0 4 0" />
+    </Glyph>
   );
 }
 function SearchGlyph() {
   return (
-    <svg className="nav-glyph" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <circle cx="11" cy="11" r="6" stroke="currentColor" strokeWidth="1.8" />
-      <path d="M16 16l4 4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-    </svg>
+    <Glyph>
+      <circle cx="11" cy="11" r="6" />
+      <path d="M16 16l4 4" />
+    </Glyph>
   );
 }
-// A stacked set list with a partial progress bar — the Sets tab's glyph
-// (per-set completion optimizer).
-function SetsGlyph() {
-  return (
-    <svg className="nav-glyph" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <rect x="3" y="4" width="18" height="4" rx="1" stroke="currentColor" strokeWidth="1.6" />
-      <rect x="3" y="11" width="18" height="4" rx="1" stroke="currentColor" strokeWidth="1.6" />
-      <rect x="3" y="18" width="11" height="3" rx="1" stroke="currentColor" strokeWidth="1.6" />
-    </svg>
-  );
-}
-function TagGlyph() {
-  return (
-    <svg className="nav-glyph" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path
-        d="M4 12l7-7 8 8-7 7-8-8z"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinejoin="round"
-      />
-      <circle cx="9.5" cy="9.5" r="1.6" stroke="currentColor" strokeWidth="1.8" />
-    </svg>
-  );
-}
-// A sealed booster box — the Sealed tab's glyph (query-keyed flip-edge deals).
-function BoxGlyph() {
-  return (
-    <svg className="nav-glyph" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path
-        d="M4 8l8-4 8 4-8 4-8-4z"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M4 8v8l8 4 8-4V8"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinejoin="round"
-      />
-      <path d="M12 12v8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-    </svg>
-  );
-}
-// A ledger book — the Ledger tab's glyph (sealed-purchase purchase log).
-function LedgerGlyph() {
-  return (
-    <svg className="nav-glyph" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <rect x="4" y="3" width="16" height="18" rx="2" stroke="currentColor" strokeWidth="1.8" />
-      <path d="M8 7h8M8 11h8M8 15h5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-    </svg>
-  );
-}
-function MoreGlyph() {
-  return (
-    <svg className="nav-glyph" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <circle cx="5" cy="12" r="1.8" fill="currentColor" />
-      <circle cx="12" cy="12" r="1.8" fill="currentColor" />
-      <circle cx="19" cy="12" r="1.8" fill="currentColor" />
-    </svg>
-  );
-}
-// A price tag with a dollar sign — the Prices tab's glyph (card name -> price lookup).
-function PriceGlyph() {
-  return (
-    <svg className="nav-glyph" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path
-        d="M12 3v18"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-      />
-      <path
-        d="M15 7.5C15 6 13.657 5.5 12 5.5c-1.657 0-3 .75-3 2.25S10.343 10 12 10s3 .75 3 2.25-1.343 2.25-3 2.25c-1.657 0-3-.5-3-2"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-// A stacked catalog/grid — the Catalog tab's glyph (sealed-product reference catalog).
-function CatalogGlyph() {
-  return (
-    <svg className="nav-glyph" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <rect x="4" y="4" width="6" height="6" rx="1" stroke="currentColor" strokeWidth="1.8" />
-      <rect x="14" y="4" width="6" height="6" rx="1" stroke="currentColor" strokeWidth="1.8" />
-      <rect x="4" y="14" width="6" height="6" rx="1" stroke="currentColor" strokeWidth="1.8" />
-      <rect x="14" y="14" width="6" height="6" rx="1" stroke="currentColor" strokeWidth="1.8" />
-    </svg>
-  );
-}
-// A shopping bag with a checkmark — the Shop tab's glyph (paste-a-listing-URL
-// assessment: deal / worth / authenticity read). Distinct from the Deals tag
-// glyph (a price-tag) so the two deal surfaces stay visually separate.
-function ShopGlyph() {
-  return (
-    <svg className="nav-glyph" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path d="M5 8h14l-1 12H6L5 8z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
-      <path d="M9 8V6a3 3 0 0 1 6 0v2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-      <path d="M9.5 14l1.8 1.8L15 12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
+const GROUP_GLYPHS: Record<NavGroup["id"], React.ReactNode> = {
+  scan: (
+    <Glyph>
+      <path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3" />
+      <rect x="8.5" y="7.5" width="7" height="9" rx="1" />
+    </Glyph>
+  ),
+  // A nine-pocket binder page.
+  cards: (
+    <Glyph>
+      <rect x="4" y="3" width="16" height="18" rx="2" />
+      <path d="M9.3 3v18M14.7 3v18M4 9h16M4 15h16" />
+    </Glyph>
+  ),
+  money: (
+    <Glyph>
+      <path d="M4 12.5V4h8.5l7.5 7.5-8.5 8.5L4 12.5z" />
+      <circle cx="8.5" cy="8.5" r="1.3" />
+    </Glyph>
+  ),
+  more: (
+    <Glyph>
+      <path d="M4 7h16M4 12h16M4 17h16" />
+    </Glyph>
+  ),
+};

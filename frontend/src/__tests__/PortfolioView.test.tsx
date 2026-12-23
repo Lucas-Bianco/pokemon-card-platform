@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, waitFor } from "@testing-library/react";
 
 import type { Portfolio, PortfolioItem, PriceHistory } from "../api/types";
@@ -195,13 +195,21 @@ function stubFetch(body: Portfolio, history?: PriceHistory) {
   return spy;
 }
 
+/** The table is the List layout; the binder pages are the default. */
+async function showList(container: HTMLElement) {
+  await waitFor(() => expect(container.querySelector(".binder-sheet .pocket")).not.toBeNull());
+  const list = [...container.querySelectorAll("button")].find((b) => b.textContent === "List");
+  fireEvent.click(list as HTMLButtonElement);
+}
+
+beforeEach(() => localStorage.clear());
 afterEach(() => vi.unstubAllGlobals());
 
 describe("PortfolioView", () => {
   it("renders the summary grid with market value, cost basis, and unrealised P/L", async () => {
     stubFetch(portfolio());
 
-    const { container } = render(<PortfolioView onBack={() => {}} />);
+    const { container } = render(<PortfolioView />);
 
     await waitFor(() => {
       expect(container.textContent ?? "").toContain("$250.00");
@@ -231,10 +239,10 @@ describe("PortfolioView", () => {
       }),
     );
 
-    const { container } = render(<PortfolioView onBack={() => {}} />);
+    const { container } = render(<PortfolioView />);
 
     await waitFor(() => {
-      expect(container.textContent ?? "").toMatch(/no purchase prices recorded/i);
+      expect(container.textContent ?? "").toMatch(/add what you paid/i);
     });
     expect(container.querySelector(".valuation .unknown")).not.toBeNull();
   });
@@ -242,7 +250,8 @@ describe("PortfolioView", () => {
   it("shows per-item market price and unrealised P/L in the holdings table", async () => {
     stubFetch(portfolio());
 
-    const { container } = render(<PortfolioView onBack={() => {}} />);
+    const { container } = render(<PortfolioView />);
+    await showList(container);
 
     await waitFor(() => {
       expect(container.querySelector(".portfolio-table")).not.toBeNull();
@@ -252,16 +261,17 @@ describe("PortfolioView", () => {
     expect(text).toContain("$250.00"); // market price for the priced item
   });
 
-  it("renders an em dash and 'no market price' for an unpriced item, not $0.00", async () => {
+  it("renders an 'No price yet' for an unpriced item, not $0.00", async () => {
     stubFetch(portfolio());
 
-    const { container } = render(<PortfolioView onBack={() => {}} />);
+    const { container } = render(<PortfolioView />);
+    await showList(container);
 
     await waitFor(() => {
       expect(container.textContent ?? "").toContain("Gyarados");
     });
     const text = container.textContent ?? "";
-    expect(text).toMatch(/no market price/i);
+    expect(text).toMatch(/no price yet/i);
     // The unpriced row's market cell is an em dash, not a dressed-up zero.
     expect(container.querySelectorAll(".portfolio-table .unpriced").length).toBeGreaterThan(0);
   });
@@ -269,7 +279,8 @@ describe("PortfolioView", () => {
   it("renders a History button per holding row", async () => {
     stubFetch(portfolio());
 
-    const { container } = render(<PortfolioView onBack={() => {}} />);
+    const { container } = render(<PortfolioView />);
+    await showList(container);
 
     await waitFor(() => {
       expect(container.querySelector(".portfolio-table")).not.toBeNull();
@@ -303,7 +314,8 @@ describe("PortfolioView", () => {
     };
     stubFetch(portfolio(), history);
 
-    const { container } = render(<PortfolioView onBack={() => {}} />);
+    const { container } = render(<PortfolioView />);
+    await showList(container);
 
     await waitFor(() => {
       expect(container.querySelector(".portfolio-table")).not.toBeNull();
@@ -329,7 +341,8 @@ describe("PortfolioView", () => {
     // DOM tree.
     stubFetch(portfolio());
 
-    const { container } = render(<PortfolioView onBack={() => {}} />);
+    const { container } = render(<PortfolioView />);
+    await showList(container);
 
     await waitFor(() => {
       expect(container.querySelector(".portfolio-table")).not.toBeNull();
@@ -344,7 +357,7 @@ describe("PortfolioView", () => {
     expect(labelled.length).toBe(8);
     const labels = [...labelled].map((cell) => cell.getAttribute("data-label"));
     expect(labels).toEqual(
-      expect.arrayContaining(["Qty", "Card", "Variant", "Set", "Paid", "Market", "Unrealised", "Actions"]),
+      expect.arrayContaining(["Copies", "Card", "Finish", "Set", "Paid", "Worth", "Gain", "Actions"]),
     );
 
     // The wrapper provides the overflow-x fallback guard.
@@ -380,71 +393,104 @@ describe("PortfolioView", () => {
     expect(container.querySelector(".valuation")).toBeNull();
     const text = container.textContent ?? "";
     expect(text).not.toContain("$0.00");
-    expect(text).not.toMatch(/market value/i);
-    expect(text).not.toMatch(/cost basis/i);
+    expect(text).not.toMatch(/worth now/i);
+    expect(container.querySelector(".valuation-note")).toBeNull();
   });
 
   // The shell header already reads "Vault", so the surface orients with a
   // one-line intro instead of a redundant heading — naming value/holdings/
   // analytics and the tools loop so the dense layout is scannable. Shown only
   // when there are holdings; the empty state above already orients.
-  it("shows a one-line intro orienting the Vault when there are holdings", async () => {
-    stubFetch(
-      portfolio({
-        summary: {
-          market_value: 100.0,
-          cost_basis: 80.0,
-          unrealized: 20.0,
-          unpriced_items: 0,
-          priced_items: 1,
-          allocation: [],
-          top_gainers: [],
-          top_losers: [],
-        },
-        items: [unpricedItem()],
-      }),
-    );
-
-    const { container } = render(<PortfolioView />);
-
-    await waitFor(() => {
-      expect(container.querySelector(".valuation")).not.toBeNull();
-    });
-    const intro = container.querySelector(".vault-intro");
-    expect(intro).not.toBeNull();
-    const text = intro?.textContent ?? "";
-    expect(text).toMatch(/analytics/i);
-    expect(text).toMatch(/export|log a sale/i);
-  });
-
   // The flip side: a GENUINE zero must still be reported. Holdings that are
   // all unpriced really are worth $0.00 so far, and the caveat says why.
   // Suppressing that would be its own dishonesty.
-  it("still reports a genuine $0.00 market value when real holdings are all unpriced", async () => {
+
+  const unpricedOnly = () =>
+    portfolio({
+      summary: {
+        market_value: 0,
+        cost_basis: 200.0,
+        unrealized: 0,
+        unpriced_items: 1,
+        priced_items: 0,
+        allocation: [],
+        top_gainers: [],
+        top_losers: [],
+      },
+      items: [unpricedItem({ acquired_price: 200 })],
+    });
+
+  it("says there are no prices yet when every card is unpriced, never $0.00", async () => {
+    stubFetch(unpricedOnly());
+    const { container } = render(<PortfolioView />);
+    await waitFor(() => expect(container.querySelector(".valuation")).not.toBeNull());
+    const text = container.querySelector(".valuation")?.textContent ?? "";
+    expect(text).toContain("No prices yet");
+    expect(text).not.toContain("$0.00");
+    expect(container.querySelector(".valuation-note")?.textContent).toMatch(/left out of the total/i);
+  });
+
+  it("says how many cards the gain covers when some have no price paid", async () => {
+    stubFetch(portfolio());
+    const { container } = render(<PortfolioView />);
+    await waitFor(() => expect(container.querySelector(".valuation")).not.toBeNull());
+    expect(container.querySelector(".valuation-note")?.textContent).toMatch(/covers the one card/i);
+  });
+
+  it("fills a sheet to nine pockets and starts a new sheet for the tenth card", async () => {
+    const items = Array.from({ length: 10 }, (_, i) => pricedItem({ id: i + 1, card_id: `base1-${i}` }));
+    stubFetch(portfolio({ items }));
+    const { container } = render(<PortfolioView />);
+    await waitFor(() => expect(container.querySelectorAll(".binder-sheet").length).toBe(2));
+    const [first, second] = container.querySelectorAll(".binder-sheet");
+    expect(first.querySelectorAll("button.pocket").length).toBe(9);
+    expect(second.querySelectorAll("button.pocket").length).toBe(1);
+    expect(second.querySelectorAll(".pocket-empty").length).toBe(8);
+  });
+
+  it("sorts by price with unpriced cards last", async () => {
     stubFetch(
       portfolio({
-        summary: {
-          market_value: 0,
-          cost_basis: 200.0,
-          unrealized: -200.0,
-          unpriced_items: 1,
-          priced_items: 0,
-          allocation: [],
-          top_gainers: [],
-          top_losers: [],
-        },
-        items: [unpricedItem()],
+        items: [
+          unpricedItem({ id: 1, card_name: "Unknown" }),
+          pricedItem({ id: 2, card_name: "Cheap", market_price: 1 }),
+          pricedItem({ id: 3, card_name: "Dear", market_price: 90 }),
+        ],
       }),
     );
-
     const { container } = render(<PortfolioView />);
+    await waitFor(() => expect(container.querySelector(".sort select")).not.toBeNull());
+    fireEvent.change(container.querySelector(".sort select") as HTMLSelectElement, { target: { value: "value" } });
+    const names = [...container.querySelectorAll("button.pocket")].map((b) => b.getAttribute("aria-label")?.split(",")[0]);
+    expect(names).toEqual(["Dear", "Cheap", "Unknown"]);
+  });
 
-    await waitFor(() => {
-      expect(container.querySelector(".valuation")).not.toBeNull();
-    });
-    const text = container.textContent ?? "";
-    expect(text).toMatch(/market value/i);
-    expect(text).toContain("$0.00");
-    expect(text).toMatch(/count as zero — never guessed/i);
+  it("opens a card from its pocket with its price source and date, and Escape puts it back", async () => {
+    stubFetch(portfolio());
+    const onOpenCard = vi.fn();
+    const { container } = render(<PortfolioView onOpenCard={onOpenCard} />);
+    await waitFor(() => expect(container.querySelector("button.pocket")).not.toBeNull());
+    fireEvent.click(container.querySelector('button.pocket[aria-label^="Charizard"]') as HTMLElement);
+    const tray = container.querySelector(".tray") as HTMLElement;
+    expect(tray.textContent).toContain("$250.00");
+    expect(tray.textContent).toContain("TCGplayer market reference, as of 2026/07/29");
+    fireEvent.click([...tray.querySelectorAll("button")].find((b) => b.textContent === "Open card page") as HTMLElement);
+    expect(onOpenCard).toHaveBeenCalledWith({ cardId: "base1-4", variant: "holofoil" });
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(container.querySelector(".tray")).toBeNull();
+  });
+
+  it("asks before removing a card", async () => {
+    const spy = stubFetch(portfolio());
+    const { container } = render(<PortfolioView />);
+    await waitFor(() => expect(container.querySelector("button.pocket")).not.toBeNull());
+    fireEvent.click(container.querySelector("button.pocket") as HTMLElement);
+    const button = (t: string) =>
+      [...container.querySelectorAll(".tray button")].find((b) => b.textContent === t) as HTMLElement;
+    const deletes = () => spy.mock.calls.filter((c) => (c[1] as RequestInit | undefined)?.method === "DELETE").length;
+    fireEvent.click(button("Remove"));
+    expect(deletes()).toBe(0);
+    fireEvent.click(button("Yes, remove it"));
+    await waitFor(() => expect(deletes()).toBe(1));
   });
 });

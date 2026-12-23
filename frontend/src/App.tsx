@@ -10,7 +10,6 @@ import {
 } from "./api/client";
 import type { RecognizeResponse } from "./api/types";
 import AppShell from "./components/AppShell";
-import { readAppMode, writeAppMode, type AppMode } from "./lib/appMode";
 import { useToast } from "./components/Toast";
 
 const VARIANT = "normal";
@@ -25,21 +24,9 @@ const BULK_VARIANTS = ["normal", "holofoil", "reverseHolofoil"];
 const BULK_MAX_CARDS = 9;
 
 // App owns the recognition state + scan-log callbacks (the project's only
-// source of real-photo ground truth); the 5-tab chrome lives in AppShell. The
-// prior 2-view toggle + standalone bottom-nav gating is gone — 5 surfaces need
-// a persistent bottom nav in-browser and PWA alike.
+// source of real-photo ground truth); navigation lives in AppShell.
 export default function App() {
   const { toast } = useToast();
-  // The two faces of the app (curated "key" vs all-tabs "full") are owned here
-  // so the nav restructure in AppShell and the toggle in More read one source.
-  // Read synchronously at init so the first render already shows the right nav
-  // — no flash of the wrong tab set. The setter persists to localStorage so the
-  // choice survives a reload; the in-memory state still drives the UI either way.
-  const [appMode, setAppMode] = useState<AppMode>(() => readAppMode());
-  const changeAppMode = useCallback((m: AppMode) => {
-    setAppMode(m);
-    writeAppMode(m);
-  }, []);
   const [result, setResult] = useState<RecognizeResponse | null>(null);
   const [scanId, setScanId] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -108,8 +95,8 @@ export default function App() {
     async (acquiredPrice: number | null) => {
       if (result?.card) {
         await addToCollection(result.card.id, VARIANT, acquiredPrice).catch(() => null);
-        setNote(`Added ${result.card.name} to your collection.`);
-        toast("Added to collection", "success");
+        setNote(`Added ${result.card.name} to your cards.`);
+        toast("Added to your cards", "success");
       }
       if (scanId !== null) await confirmScan(scanId).catch(() => null);
     },
@@ -120,7 +107,7 @@ export default function App() {
     async (cardId: string, acquiredPrice: number | null) => {
       await addToCollection(cardId, VARIANT, acquiredPrice).catch(() => null);
       if (scanId !== null) await correctScan(scanId, cardId).catch(() => null);
-      setNote("Thanks — that correction helps the next scan.");
+      setNote("Added. Your correction is saved with the scan.");
     },
     [scanId],
   );
@@ -235,7 +222,7 @@ export default function App() {
       const variant = bulkVariants[i] ?? VARIANT;
       if (res?.card) {
         await addToCollection(res.card.id, variant, acquiredPrice).catch(() => null);
-        setBulkNote(`Added ${res.card.name} to your collection.`);
+        setBulkNote(`Added ${res.card.name} to your cards.`);
       }
       const scanId = bulkScanIds[i];
       if (scanId !== null && scanId !== undefined) {
@@ -253,13 +240,13 @@ export default function App() {
       if (scanId !== null && scanId !== undefined) {
         await correctScan(scanId, cardId).catch(() => null);
       }
-      setBulkNote("Thanks — that correction helps the next scan.");
+      setBulkNote("Added. Your correction is saved with the scan.");
     },
     [bulkVariants, bulkScanIds],
   );
 
   const handleBulkReject = useCallback((i: number) => {
-    setBulkNote(`Cell ${i + 1} marked wrong. Scan it again, or try a darker background.`);
+    setBulkNote(`Card ${i + 1} marked wrong. Scan it again, or try a darker background.`);
   }, []);
 
   // Per-cell rescan is not feasible without per-cell crops, so a per-cell
@@ -299,8 +286,8 @@ export default function App() {
       await addToCollection(res.card.id, variant, null).catch(() => null);
     }
     const added = seen.size;
-    setBulkNote(added > 0 ? `Added ${added} card${added === 1 ? "" : "s"} to your collection.` : "No confident cards to add.");
-    if (added > 0) toast(`Added ${added} card${added === 1 ? "" : "s"} to your collection.`, "success");
+    setBulkNote(added > 0 ? `Added ${added} card${added === 1 ? "" : "s"} to your cards.` : "No confident cards to add.");
+    if (added > 0) toast(`Added ${added} card${added === 1 ? "" : "s"} to your cards.`, "success");
   }, [bulkResults, bulkVariants, toast]);
 
   const canAdjust =
@@ -308,8 +295,6 @@ export default function App() {
 
   return (
     <AppShell
-      appMode={appMode}
-      onAppModeChange={changeAppMode}
       scan={{
         result,
         variant: VARIANT,

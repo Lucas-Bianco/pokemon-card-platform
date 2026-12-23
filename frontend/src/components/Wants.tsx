@@ -161,11 +161,10 @@ export default function Wants() {
   if (list.length === 0) {
     return (
       <section className="wants">
+        <h2>Your wish list is empty</h2>
         <p className="muted">
-          Your want list is empty. Add cards from any card detail (the “Hunt this card”
-          button) to track cards you’re looking for — each slot carries an optional
-          target price and is compared to the same proven market price the rest of the
-          app uses, never a fabricated figure.
+          Open a card you are looking for and tap <strong>Add to wish list</strong>. You can set
+          the most you would pay and see it next to the current price.
         </p>
       </section>
     );

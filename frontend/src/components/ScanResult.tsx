@@ -5,6 +5,7 @@ import type { Grader, GradingLabel, RecognizeResponse } from "../api/types";
 import { statusLabel } from "../lib/format";
 import AuthenticityPanel from "./AuthenticityPanel";
 import CandidatePicker from "./CandidatePicker";
+import CardArt from "./CardArt";
 import CenteringPanel from "./CenteringPanel";
 import GradingStudio from "./GradingStudio";
 import GradingUpside from "./GradingUpside";
@@ -131,25 +132,25 @@ export default function ScanResult({
 
   return (
     <section className="result">
-      <header className={`result-status ${status}`}>
-        <span>{statusLabel(status)}</span>
-        <span className="confidence">{(result.confidence * 100).toFixed(0)}%</span>
-      </header>
+      {!card && (
+        <p className={`result-status ${status}`} role="status">
+          {statusLabel(status)}
+        </p>
+      )}
 
       {card && (
-        <div className="card-detail">
-          {card.image_small && <img src={card.image_small} alt={card.name} />}
-          <div className="card-detail-text">
+        <div className="found">
+          <CardArt src={card.image_large ?? card.image_small} name={card.name} />
+          <div className="found-text">
+            <p className={`result-status ${status}`} role="status">
+              {statusLabel(status)}
+              <span className="confidence"> {(result.confidence * 100).toFixed(0)}% match</span>
+            </p>
             <h2>{card.name}</h2>
             <p className="card-meta">
-              {card.set_name} · #{card.number}
-              {card.rarity ? ` · ${card.rarity}` : ""}
+              {card.set_name}, number {card.number}
             </p>
             <PriceLine cardId={card.id} variant={variant} initial={result.price} />
-            {/* Proven sales right under the price — the headline surface: scan a
-                card and see the market estimate *and* the actual eBay sales that
-                back it. Card-gated (this block is inside `card &&`). */}
-            <ProofOfSales fetcher={fetchProofOfSales} />
           </div>
         </div>
       )}
@@ -177,7 +178,7 @@ export default function ScanResult({
       {status === "confident" && (
         <div className="actions">
           <button className="primary" onClick={() => onConfirm(acquiredPrice)}>
-            Correct — add to collection
+            Add to my cards
           </button>
           <button onClick={onReject}>Wrong card</button>
         </div>
@@ -193,19 +194,16 @@ export default function ScanResult({
 
       {status === "not_found" && (
         <p className="muted">
-          No card detected. Try a darker background, and leave a margin around the card.
+          Try again on a darker background, with a little space around the card.
         </p>
       )}
 
-      {/* Deep grading & analysis — the honest grading upside, centering,
-          Grading Studio, trade-up simulator, authenticity guide, and the OCR
-          read. Collapsible so the confirm above stays the primary action; default
-          open so the rich analysis is still visible without an extra tap.
-          Card-gated (no card → nothing to analyse); CenteringPanel also needs
-          result.centering; AuthenticityPanel needs a logged scanId. */}
+      {/* Everything past "what is it, what is it worth, add it" waits behind one tap:
+          sales that back the price, grading, authenticity and recording a grade. */}
       {card && (
-        <details className="result-section result-analysis" open>
-          <summary>Grading &amp; analysis</summary>
+        <details className="result-section result-analysis">
+          <summary>Take a closer look</summary>
+          <ProofOfSales fetcher={fetchProofOfSales} />
           {/* The grading spread only makes sense once a card is identified — it is
               keyed on card_id. Hidden for not_found, where there is no card to price. */}
           <GradingUpside cardId={card.id} variant={variant} />
@@ -235,13 +233,8 @@ export default function ScanResult({
           {result.collector_number_read && (
             <p className="ocr-note">Read card number: {result.collector_number_read}</p>
           )}
-        </details>
-      )}
-
-      {/* Record a grade — the project's only labelled-data contribution. A deeper
-          action than the confirm above, so it sits after the analysis; kept
-          outside the collapsible so it stays visible (the project wants these). */}
-      {card && scanId !== null && (
+      {/* Record a grade — the project's only labelled-data contribution. */}
+      {scanId !== null && (
         <div className="grading-label-section">
           {labelError && <p className="error">{labelError}</p>}
           {labelLoading && <p className="muted small">Checking for a recorded grade…</p>}
@@ -250,8 +243,8 @@ export default function ScanResult({
               <h4>Recorded grade</h4>
               <p className="muted small">
                 {existing.grader} {existing.grade}
-                {existing.cert_number ? ` · cert ${existing.cert_number}` : ""}
-                {existing.notes ? ` · ${existing.notes}` : ""}
+                {existing.cert_number ? `, cert ${existing.cert_number}` : ""}
+                {existing.notes ? `. ${existing.notes}` : ""}
               </p>
             </div>
           )}
@@ -259,8 +252,7 @@ export default function ScanResult({
             <form className="grading-label-form" onSubmit={handleSubmit}>
               <h4>Record this card's grade</h4>
               <p className="muted small">
-                Got it back from PSA/CGC/BGS? Enter the grade — this is the project's only honest
-                labelled dataset.
+                Got it back from PSA, CGC or BGS? Save the grade with this scan.
               </p>
               <label>
                 <span>Grader</span>
@@ -302,13 +294,15 @@ export default function ScanResult({
                 />
               </label>
               {submitError && <p className="error">{submitError}</p>}
-              {recorded && <p className="muted small">Grade recorded — thanks.</p>}
+              {recorded && <p className="muted small">Grade saved.</p>}
               <button type="submit" className="primary" disabled={!canSubmit}>
                 {submitting ? "Recording…" : "Record grade"}
               </button>
             </form>
           )}
         </div>
+      )}
+        </details>
       )}
 
       <button className="rescan" onClick={onRescan}>

@@ -1,6 +1,6 @@
 // First-run welcome-overlay gate. A single localStorage flag so the onboarding
 // overlay (the scan → value → vault/binder loop) shows exactly once per device,
-// and can be re-shown from the More tab. Mirrors lib/appMode.ts: the read/write
+// and can be re-shown from the More tab. Mirrors lib/theme.ts: the read/write
 // helpers guard localStorage access so a disabled or quota-exceeded store
 // degrades to "show once" / "no-op" rather than throwing the app out.
 

@@ -32,8 +32,8 @@ never leave the device unless you push the repo yourself.
   assessor, a want/hunt list, pull-not-push price & restock alerts, and a sealed
   purchase ledger.
 
-Two app modes: **Key** (a curated 7-tab collector loop, the default) and
-**Full** (all 15 tabs). Toggle in **More**; the choice persists.
+The screens sit in four places: **Scan**, **My cards**, **Money** and **More**, with
+alerts under the bell. Light and dark follow the phone, or pick one in **More**.
 
 ## Stack
 

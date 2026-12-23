@@ -260,7 +260,6 @@ export default function AlertsFeed({ onOpenCard, onWatchCard }: Props) {
             <motion.li
               key={ev.id}
               variants={staggerItem}
-              whileHover={reduced ? undefined : { y: -4 }}
               whileTap={reduced ? undefined : { scale: 0.985 }}
               transition={{ duration: 0.16 }}
             >

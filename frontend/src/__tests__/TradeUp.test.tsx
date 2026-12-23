@@ -75,7 +75,7 @@ describe("TradeUp", () => {
       expect(container.textContent ?? "").toContain("$103.53"); // raw net
     });
     const text = container.textContent ?? "";
-    expect(text).toContain("$1019.00"); // grade net
+    expect(text).toContain("$1,019.00"); // grade net
     expect(text).toContain("$300.00"); // market reference (ask)
     expect(text).toMatch(/tcgplayer/i);
     expect(text).toContain("pkmnprices");
@@ -111,7 +111,7 @@ describe("TradeUp", () => {
     const { container } = render(<TradeUp cardId="base1-4" variant="holofoil" />);
 
     await waitFor(() => {
-      expect(container.textContent ?? "").toContain("$1019.00");
+      expect(container.textContent ?? "").toContain("$1,019.00");
     });
     // The raw leg shows an em dash + "no estimate", never a fabricated $0.00.
     const rawLeg = container.querySelectorAll(".tradeup-leg")[0];
@@ -162,7 +162,7 @@ describe("TradeUp", () => {
     const { container } = render(<TradeUp cardId="base1-4" variant="holofoil" />);
 
     await waitFor(() => {
-      expect(container.textContent ?? "").toContain("$1019.00");
+      expect(container.textContent ?? "").toContain("$1,019.00");
     });
     for (const c of a.caveats) {
       expect(container.textContent ?? "").toContain(c);

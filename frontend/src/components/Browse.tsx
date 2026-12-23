@@ -103,7 +103,6 @@ export default function Browse({ onSelectCard }: Props) {
             <motion.li
               key={r.id}
               variants={staggerItem}
-              whileHover={reduced ? undefined : { y: -4 }}
               whileTap={reduced ? undefined : { scale: 0.985 }}
               transition={{ duration: 0.16 }}
             >

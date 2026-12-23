@@ -185,7 +185,7 @@ describe("Bulk scan mode", () => {
     // Land on the Scan tab (AppShell defaults to Alerts).
     fireEvent.click(screen.getByRole("button", { name: "Scan" }));
 
-    expect(screen.getByRole("button", { name: /bulk/i })).toBeDefined();
+    expect(screen.getByRole("button", { name: /whole page/i })).toBeDefined();
   });
 
   it("renders N result cells for a batch of N", async () => {
@@ -194,7 +194,7 @@ describe("Bulk scan mode", () => {
     const { container } = render(<App />);
 
     fireEvent.click(screen.getByRole("button", { name: "Scan" }));
-    fireEvent.click(screen.getByRole("button", { name: /bulk/i }));
+    fireEvent.click(screen.getByRole("button", { name: /whole page/i }));
 
     await driveBulkCapture(container);
 
@@ -213,7 +213,7 @@ describe("Bulk scan mode", () => {
     const { container } = render(<App />);
 
     fireEvent.click(screen.getByRole("button", { name: "Scan" }));
-    fireEvent.click(screen.getByRole("button", { name: /bulk/i }));
+    fireEvent.click(screen.getByRole("button", { name: /whole page/i }));
 
     await driveBulkCapture(container);
 
@@ -230,12 +230,12 @@ describe("Bulk scan mode", () => {
     const { container } = render(<App />);
 
     fireEvent.click(screen.getByRole("button", { name: "Scan" }));
-    fireEvent.click(screen.getByRole("button", { name: /bulk/i }));
+    fireEvent.click(screen.getByRole("button", { name: /whole page/i }));
 
     await driveBulkCapture(container);
     await waitFor(() => expect(screen.getByText("Charizard")).toBeDefined());
 
-    const addAll = screen.getByRole("button", { name: /add all to collection/i });
+    const addAll = screen.getByRole("button", { name: /add all to my cards/i });
     fireEvent.click(addAll);
 
     await waitFor(() => {

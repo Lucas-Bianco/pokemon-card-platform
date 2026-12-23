@@ -14,8 +14,8 @@ describe("WelcomeOverlay", () => {
     const text = container.textContent ?? "";
     expect(text).toContain("Welcome to Card Scan");
     expect(text).toContain("Scan a card");
-    expect(text).toContain("See its value, grade, and proven sales");
-    expect(text).toContain("Find it in your Vault, build your Binder");
+    expect(text).toContain("See what it is and what it sells for.");
+    expect(text).toContain("Add it to My cards.");
   });
 
   it("dismisses via the primary 'Start scanning' button", () => {
