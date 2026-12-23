@@ -119,6 +119,16 @@ def test_a_place_survives_export_and_import(client):
     assert _import_row_from_dict(1, row).location == PAGE
 
 
+@pytest.mark.parametrize("text", ["=1+1", "+1", "-1", "@x", "'=1", "'plain", "plain"])
+def test_exported_text_is_never_a_formula_and_comes_back_the_same(client, text):
+    client.post("/collection", json={"card_id": "sv9-19", "location": text, "notes": text, "condition": text})
+    out = client.get("/collection/export", params={"format": "csv"}).text
+    row = next(r for r in csv.DictReader(io.StringIO(out)) if r.get("card_id") == "sv9-19")
+    assert row["location"][0] not in "=+-@"
+    back = _import_row_from_dict(1, row)
+    assert (back.location, back.notes, back.condition) == (text, text, text)
+
+
 def _card(x, y):
     return np.array([[x, y], [x + 60, y], [x + 60, y + 84], [x, y + 84]], dtype="float32")
 

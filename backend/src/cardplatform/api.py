@@ -8,6 +8,7 @@ import io
 import json
 import logging
 import math
+import re
 import uuid
 from datetime import datetime, timezone
 from typing import Annotated, Iterator, Literal
@@ -1899,13 +1900,13 @@ def create_app() -> FastAPI:
             writer.writerow(
                 [
                     row["id"],
-                    row["card_name"],
-                    row["set_name"],
-                    row["set_id"],
-                    row["card_id"],
-                    row["variant"],
+                    _csv_text(row["card_name"]),
+                    _csv_text(row["set_name"]),
+                    _csv_text(row["set_id"]),
+                    _csv_text(row["card_id"]),
+                    _csv_text(row["variant"]),
                     row["quantity"],
-                    row["condition"] or "",
+                    _csv_text(row["condition"]),
                     _fmt_money(row["acquired_price"]),
                     acquired_at.isoformat() if acquired_at else "",
                     _fmt_money(row["market_price"]),
@@ -1913,9 +1914,9 @@ def create_app() -> FastAPI:
                     row["market_source_updated_at"] or "",
                     _fmt_money(row["unrealized"]),
                     "yes" if row["priced"] else "no",
-                    row["notes"] or "",
+                    _csv_text(row["notes"]),
                     _fmt_money(row["own_value"]),
-                    row["location"] or "",
+                    _csv_text(row["location"]),
                 ]
             )
         return Response(
@@ -3133,6 +3134,16 @@ _EXPORT_CAVEAT = (
 )
 
 
+_FORMULA = re.compile(r"'*[=+\-@\t\r]")
+
+
+def _csv_text(value: str | None) -> str:
+    """Text for a CSV cell. A spreadsheet runs a cell starting with "=" and the like as a
+    formula, so those get a leading quote, which `_import_cell` takes off again."""
+    text = value or ""
+    return f"'{text}" if _FORMULA.match(text) else text
+
+
 def _fmt_money(value: float | None) -> str:
     """Render a money field for CSV: two decimals, or an empty cell when there
     is no value. An empty cell is an honest blank, never a dressed-up $0.00."""
@@ -3159,6 +3170,8 @@ def _import_cell(raw: dict, field: str) -> str | None:
             if value is None:
                 return None
             text = str(value).strip()
+            if text.startswith("'") and _FORMULA.match(text):
+                text = text[1:]
             return text or None
     return None
 
