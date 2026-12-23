@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import type { BatchRecognizeResponse, RecognizeResponse } from "../api/types";
 import App from "../App";
+import { nextPlace } from "../lib/place";
 
 // Mirrors the real test pattern (ScanResultGrading.test.tsx, PortfolioView.test.tsx):
 // stub global.fetch and route by URL substring. The client module is NOT mocked
@@ -247,4 +248,83 @@ describe("Bulk scan mode", () => {
       ).toBe(true);
     });
   });
+
+  // Opens a scanned page and types where it is.
+  async function openPage(place: string, results: RecognizeResponse[]) {
+    const spy = stubFetch();
+    const answers = spy.getMockImplementation()!;
+    const sent: { url: string; body: Record<string, unknown> }[] = [];
+    let owned = 1;
+    spy.mockImplementation(async (url: string, init?: RequestInit) => {
+      const u = String(url);
+      if (init?.method === "POST" && /\/collection(\/locate)?$/.test(u)) {
+        const body = JSON.parse(String(init.body));
+        sent.push({ url: u, body });
+        if (u.endsWith("/locate")) {
+          const ids = body.card_ids as string[];
+          const json = ids.map((card_id, n) => ({
+            card_id, status: n < owned ? "saved" : "not_owned", moved_from: null,
+          }));
+          return { ok: true, status: 200, json: async () => json };
+        }
+        const item = { id: 7, card_name: "Charizard", location: body.location ?? null };
+        return { ok: true, status: 201, json: async () => item };
+      }
+      return answers(url);
+    });
+    setBatch(results);
+    const view = render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Scan" }));
+    fireEvent.click(screen.getByRole("button", { name: /whole page/i }));
+    await driveBulkCapture(view.container);
+    await waitFor(() => screen.getByLabelText(/where is this page/i));
+    if (place) fireEvent.change(screen.getByLabelText(/where is this page/i), { target: { value: place } });
+    return { sent, own: (n: number) => (owned = n) };
+  }
+
+  it("saves where owned cards are without adding any, and says which are not owned", async () => {
+    localStorage.clear();
+    const { sent } = await openPage("", [CONFIDENT, CONFIDENT]);
+    fireEvent.click(screen.getByRole("button", { name: "Already in my cards" }));
+    const wait = screen.getByRole("button", { name: /type where this page is first/i });
+    expect((wait as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText(/where is this page/i), { target: { value: " Red binder,  page 4" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save where these are" }));
+    await waitFor(() => screen.getByText(/saved the place of charizard/i));
+    screen.getByText(/not in your collection yet/i);
+    expect(sent).toEqual([
+      { url: "/api/collection/locate", body: { card_ids: ["base1-4", "base1-4"], location: "Red binder, page 4" } },
+    ]);
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+    // The next page is suggested.
+    fireEvent.click(screen.getByRole("button", { name: /scan another page/i }));
+    await waitFor(() => screen.getByLabelText(/choose a photo/i));
+    expect(localStorage.getItem("card-place")).toBe("Red binder, page 4");
+  });
+
+  it("counts a second equal card as a second copy", async () => {
+    const { sent, own } = await openPage("Box 1", [CONFIDENT, CONFIDENT]);
+    own(2);
+    fireEvent.click(screen.getByRole("button", { name: "Already in my cards" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Save its place" })[0]);
+    await waitFor(() => screen.getByText(/saved the place of charizard/i));
+    fireEvent.click(screen.getByRole("button", { name: "Save its place" }));
+    await waitFor(() => expect(screen.getAllByText(/saved the place of charizard/i)).toHaveLength(2));
+    expect(sent.map((s) => s.body.card_ids)).toEqual([["base1-4"], ["base1-4", "base1-4"]]);
+  });
+
+  it("saves the place with new cards", async () => {
+    const { sent } = await openPage("Box 1", [CONFIDENT]);
+    fireEvent.click(screen.getByRole("button", { name: /add all to my cards/i }));
+    await waitFor(() => screen.getByText("Box 1"));
+    expect(sent[0].body).toMatchObject({ card_id: "base1-4", location: "Box 1" });
+  });
+});
+
+describe("the next page", () => {
+  it.each([
+    ["Red binder, page 4", "Red binder, page 5"],
+    ["Binder 2 page 9 (back)", "Binder 2 page 10 (back)"],
+    ["Shoe box", "Shoe box"],
+  ])("%s then %s", (now, next) => expect(nextPlace(now)).toBe(next));
 });

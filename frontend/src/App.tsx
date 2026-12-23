@@ -1,10 +1,11 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import {
   addToCollection,
   batchRecognize,
   confirmScan,
   correctScan,
+  locateCards,
   recognize,
   recordScan,
   removeHolding,
@@ -13,13 +14,26 @@ import type { CollectionItem, RecognizeResponse } from "./api/types";
 import AppShell from "./components/AppShell";
 import type { AddedCard } from "./components/ScanResult";
 import { useToast } from "./components/Toast";
+import { cleanPlace, nextPlace, readPlace, rememberPlace } from "./lib/place";
 
 const VARIANT = "normal";
 
 const NOT_ADDED = "That card was not added. Check that your computer is on, then try again.";
 
 function asAdded(item: CollectionItem, quantity: number): AddedCard {
-  return { itemId: item.id, name: item.card_name, quantity };
+  return { itemId: item.id, name: item.card_name, quantity, place: item.location ?? undefined };
+}
+
+const NOT_PLACED = {
+  not_owned: "This card is not in your collection yet. Choose New cards above to add it.",
+  unsure:
+    "You own different copies of this card, and a photo cannot say which one this is. Open the card under My cards to set its place.",
+};
+
+/** The name of the card the user settled on, which may be one of the lookalikes. */
+function nameOf(result: RecognizeResponse | undefined, cardId: string): string {
+  if (result?.card?.id === cardId) return result.card.name;
+  return result?.candidates.find((c) => c.card_id === cardId)?.name ?? "this card";
 }
 
 // The variant picker offered per bulk cell. Bulk repeats the same option set so a per-cell override is
@@ -65,6 +79,12 @@ export default function App() {
   const [bulkError, setBulkError] = useState<string | null>(null);
   const [bulkNote, setBulkNote] = useState<string | null>(null);
   const [bulkAdded, setBulkAdded] = useState<(AddedCard | null)[]>([]);
+  const [bulkPlace, setBulkPlace] = useState(readPlace);
+  const [bulkOwned, setBulkOwned] = useState(false);
+  const [bulkCellNotes, setBulkCellNotes] = useState<(string | null)[]>([]);
+  // What this page already put where. Sent again with each save, so that the second of
+  // two equal cards counts as a second copy.
+  const settled = useRef(new Map<number, { cardId: string; place: string; copies: number }>());
 
   // Shared by the initial capture and the corner re-submission, so a corner-adjusted
   // scan is logged exactly like any other — the scan log is the project's only source
@@ -184,7 +204,9 @@ export default function App() {
         setBulkBatchId(null);
         setBulkScanIds([]);
         setBulkVariants([]);
-    setBulkAdded([]);
+        setBulkAdded([]);
+        setBulkCellNotes([]);
+        settled.current.clear();
         setBulkLogStatus([]);
         setBulkError(null);
         setBulkNote(null);
@@ -207,6 +229,8 @@ export default function App() {
     setBulkScanIds([]);
     setBulkVariants([]);
     setBulkAdded([]);
+    setBulkCellNotes([]);
+    settled.current.clear();
     setBulkLogStatus([]);
     setBulkBatchId(null);
     try {
@@ -265,20 +289,74 @@ export default function App() {
     setBulkAdded((prev) => prev.map((a, at) => (at === i ? value : a)));
   }, []);
 
+  /** Save where cards that are already owned are. Resolves to how many were saved. */
+  const savePlaces = useCallback(
+    async (cells: { i: number; cardId: string }[]) => {
+      const place = cleanPlace(bulkPlace);
+      if (!place) {
+        setBulkError("Type where this page is first.");
+        return 0;
+      }
+      setBulkError(null);
+      setBulkNote(null);
+      const before = [...settled.current.values()]
+        .filter((s) => s.place === place)
+        .flatMap((s) => Array<string>(s.copies).fill(s.cardId));
+      try {
+        const answers = await locateCards([...before, ...cells.map((c) => c.cardId)], place);
+        rememberPlace(place);
+        let saved = 0;
+        cells.forEach(({ i, cardId }, at) => {
+          const { status, moved_from } = answers[before.length + at];
+          if (status === "saved") {
+            saved += 1;
+            settled.current.set(i, { cardId, place, copies: 1 });
+            const name = nameOf(bulkResults[i], cardId);
+            setCellAdded(i, { itemId: 0, name, quantity: 1, place, movedFrom: moved_from, owned: true });
+          }
+          setBulkCellNotes((prev) => {
+            const next = [...prev];
+            next[i] = status === "saved" ? null : NOT_PLACED[status];
+            return next;
+          });
+        });
+        return saved;
+      } catch {
+        setBulkError("That was not saved. Check that your computer is on, then try again.");
+        return 0;
+      }
+    },
+    [bulkPlace, bulkResults, setCellAdded],
+  );
+
+  const bulkSave = useCallback(
+    async (i: number, cardId: string, acquiredPrice: number | null, quantity: number) => {
+      const place = cleanPlace(bulkPlace);
+      const variant = bulkVariants[i] ?? VARIANT;
+      const item = await addToCollection(cardId, variant, acquiredPrice, quantity, place || null);
+      if (place) {
+        rememberPlace(place);
+        settled.current.set(i, { cardId, place, copies: quantity });
+      }
+      setCellAdded(i, asAdded(item, quantity));
+    },
+    [bulkPlace, bulkVariants, setCellAdded],
+  );
+
   const bulkAdd = useCallback(
     async (i: number, cardId: string, acquiredPrice: number | null, quantity: number) => {
+      if (bulkOwned) return (await savePlaces([{ i, cardId }])) === 1;
       setBulkError(null);
       setBulkNote(null);
       try {
-        const item = await addToCollection(cardId, bulkVariants[i] ?? VARIANT, acquiredPrice, quantity);
-        setCellAdded(i, asAdded(item, quantity));
+        await bulkSave(i, cardId, acquiredPrice, quantity);
         return true;
       } catch {
         setBulkError(NOT_ADDED);
         return false;
       }
     },
-    [bulkVariants, setCellAdded],
+    [bulkOwned, savePlaces, bulkSave],
   );
 
   const handleBulkConfirm = useCallback(
@@ -308,6 +386,7 @@ export default function App() {
       if (!cell) return;
       try {
         await removeHolding(cell.itemId, cell.quantity);
+        settled.current.delete(i);
         setCellAdded(i, null);
         setBulkNote(null);
       } catch {
@@ -323,6 +402,10 @@ export default function App() {
   // "Scan another" resets the whole batch — the user re-shoots the page. This
   // matches the cell's "Scan another" affordance honestly rather than no-op'ing.
   const handleBulkRescan = useCallback(() => {
+    // The next photo is usually the next page.
+    if (settled.current.size > 0) setBulkPlace((place) => nextPlace(cleanPlace(place)));
+    settled.current.clear();
+    setBulkCellNotes([]);
     setBulkResults([]);
     setBulkBatchId(null);
     setBulkScanIds([]);
@@ -347,26 +430,35 @@ export default function App() {
     setBulkBusy(true);
     setBulkError(null);
     setBulkNote(null);
+    const cards = (n: number) => `${n} card${n === 1 ? "" : "s"}`;
+    if (bulkOwned) {
+      const cells = bulkResults.flatMap(({ status, card }, i) =>
+        status === "confident" && card && !bulkAdded[i] ? [{ i, cardId: card.id }] : [],
+      );
+      const saved = await savePlaces(cells);
+      if (saved > 0) toast(`Saved the place of ${cards(saved)}.`, "success");
+      setBulkBusy(false);
+      return;
+    }
     let done = 0;
     let failed = 0;
     for (let i = 0; i < bulkResults.length; i++) {
       const { status, card } = bulkResults[i];
       if (status !== "confident" || !card || bulkAdded[i]) continue;
       try {
-        setCellAdded(i, asAdded(await addToCollection(card.id, bulkVariants[i] ?? VARIANT, null), 1));
+        await bulkSave(i, card.id, null, 1);
         done += 1;
       } catch {
         failed += 1;
       }
     }
     setBulkBusy(false);
-    const cards = (n: number) => `${n} card${n === 1 ? "" : "s"}`;
     if (done > 0) {
       setBulkNote(`Added ${cards(done)} to your cards.`);
       toast(`Added ${cards(done)} to your cards.`, "success");
     }
     if (failed > 0) setBulkError(`${cards(failed)} could not be added. Try again.`);
-  }, [bulkResults, bulkVariants, bulkAdded, setCellAdded, toast]);
+  }, [bulkResults, bulkAdded, bulkOwned, savePlaces, bulkSave, toast]);
 
   const canAdjust =
     lastImage !== null && (result?.status === "not_found" || result?.status === "ambiguous");
@@ -419,6 +511,11 @@ export default function App() {
               onRescan: handleBulkRescan,
               onVariantChange: handleBulkVariantChange,
               onAddAll: handleBulkAddAll,
+              place: bulkPlace,
+              onPlaceChange: setBulkPlace,
+              owned: bulkOwned,
+              onOwnedChange: setBulkOwned,
+              cellNotes: bulkCellNotes,
             }
           : null,
       }}

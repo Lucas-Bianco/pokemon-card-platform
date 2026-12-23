@@ -12,7 +12,7 @@ const item = (id: number, over: object = {}) => ({
   unrealized: null, priced: true, image_small: null, printing: "normal", own_value: null, ...over,
 });
 const ITEMS = [
-  item(1, { card_name: "Flabébé", market_price: 2, quantity: 2, notes: "gift", acquired_price: 1 }),
+  item(1, { card_name: "Flabébé", market_price: 2, quantity: 2, notes: "gift", acquired_price: 1, location: "Red binder, page 4" }),
   item(2, { card_name: "Charizard", set_name: "Base", condition: "PSA 9", market_price: 950 }),
   item(3, { card_name: "Nymble", market_price: null, market_source: null, priced: false }),
 ];
@@ -56,7 +56,7 @@ describe("finding a card you own", () => {
     await open();
     for (const [query, want] of [
       ["flabebe", ["Flabébé"]], ["base chari", ["Charizard"]], ["psa 9", ["Charizard"]],
-      ["GIFT", ["Flabébé"]], ["journey 3", ["Nymble"]], ["zzz", []],
+      ["GIFT", ["Flabébé"]], ["journey 3", ["Nymble"]], ["red page 4", ["Flabébé"]], ["zzz", []],
     ] as [string, string[]][]) {
       search(query);
       expect(pockets(), query).toEqual(want);
@@ -64,6 +64,16 @@ describe("finding a card you own", () => {
     expect(screen.getByText(/None of your cards match/)).toBeDefined();
     fireEvent.click(screen.getByText("Show all"));
     expect(pockets()).toHaveLength(3);
+  });
+
+  it("shows and changes where a card is kept", async () => {
+    await open("Flabébé");
+    screen.getByText("Kept in: Red binder, page 4");
+    fireEvent.click(screen.getByText("Condition, value and place"));
+    fireEvent.change(screen.getByLabelText("Where it is"), { target: { value: "" } });
+    fireEvent.click(screen.getByText("Save"));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0].body).toMatchObject({ location: null });
   });
 
   it("filters, says what the shown cards are worth, and never prices an unpriced one", async () => {
@@ -89,7 +99,7 @@ describe("condition and value", () => {
   it("warns that a graded card has an ungraded price, and saves your value", async () => {
     await open("Charizard");
     expect(screen.getByText(/This is an ungraded price/)).toBeDefined();
-    fireEvent.click(screen.getByText("Condition and value"));
+    fireEvent.click(screen.getByText("Condition, value and place"));
     expect((screen.getByLabelText("Condition") as HTMLSelectElement).value).toBe("PSA");
     const link = screen.getByText(/sold for on eBay/) as HTMLAnchorElement;
     expect(new URL(link.href).searchParams.get("_nkw")).toBe("Charizard 2 Base PSA 9");
@@ -107,7 +117,7 @@ describe("condition and value", () => {
 
   it("can describe just one of several copies, and leaves an unset value alone", async () => {
     await open("Flabébé");
-    fireEvent.click(screen.getByText("Condition and value"));
+    fireEvent.click(screen.getByText("Condition, value and place"));
     fireEvent.change(screen.getByLabelText("Condition"), { target: { value: "LP" } });
     fireEvent.change(screen.getByLabelText("How many"), { target: { value: "1" } });
     fireEvent.click(screen.getByText("Save"));

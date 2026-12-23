@@ -10,13 +10,13 @@ import logging
 import math
 import uuid
 from datetime import datetime, timezone
-from typing import Iterator, Literal
+from typing import Annotated, Iterator, Literal
 
 from fastapi import Body, Depends, FastAPI, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from PIL import Image, UnidentifiedImageError
-from pydantic import BaseModel, ConfigDict, Field, computed_field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, computed_field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -480,6 +480,14 @@ class AuthenticityOut(BaseModel):
     checklist: list[ChecklistItemOut]
 
 
+def _clean_place(value: str | None) -> str | None:
+    """One spelling per place: "Red binder,  page 4 " is "Red binder, page 4"."""
+    return " ".join(value.split()) or None if value is not None else None
+
+
+Place = Annotated[str | None, Field(max_length=60), AfterValidator(_clean_place)]
+
+
 class CollectionItemIn(BaseModel):
     card_id: str
     variant: str = "normal"
@@ -490,6 +498,7 @@ class CollectionItemIn(BaseModel):
     # So that undoing a removal puts back exactly what was there.
     acquired_at: datetime | None = None
     own_value: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    location: Place = None
 
 
 class CollectionItemOut(BaseModel):
@@ -501,6 +510,29 @@ class CollectionItemOut(BaseModel):
     acquired_price: float | None
     condition: str | None
     own_value: float | None = None
+    location: str | None = None
+
+
+class LocateIn(BaseModel):
+    """Every card seen at one place, a card once per copy."""
+
+    card_ids: list[str] = Field(min_length=1, max_length=50)
+    location: Place
+
+    @field_validator("location")
+    @classmethod
+    def _named(cls, value: str | None) -> str:
+        if not value:
+            raise ValueError("Say where the cards are.")
+        return value
+
+
+class PlacedOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    card_id: str
+    status: Literal["saved", "not_owned", "unsure"]
+    moved_from: str | None = None
 
 
 class CollectionItemUpdate(BaseModel):
@@ -512,6 +544,7 @@ class CollectionItemUpdate(BaseModel):
     condition: str | None = Field(default=None, max_length=40)
     notes: str | None = Field(default=None, max_length=2000)
     own_value: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    location: Place = None
     copies: int | None = Field(default=None, ge=1)
 
 
@@ -563,6 +596,7 @@ class PortfolioItemOut(BaseModel):
     image_small: str | None = None
     printing: str | None = None
     own_value: float | None = None
+    location: str | None = None
     printing_unsure: bool = False
 
 
@@ -1651,6 +1685,8 @@ def create_app() -> FastAPI:
             return BatchRecognizeOut(batch_id=uuid.uuid4().hex, count=0, results=[])
         # detect_all_quads returns largest-area first; clamp to the cap.
         quads = quads[:max_cards]
+        # Then in the order of the page, so the results can be checked against it.
+        quads = [quads[i] for i in detectors.reading_order([q for _, q in quads])]
         recognized = service.recognize_many(image, [q for _, q in quads])
         price_service = PriceService(session)
         out_results: list[RecognizeOut] = []
@@ -1696,12 +1732,18 @@ def create_app() -> FastAPI:
                 notes=payload.notes,
                 acquired_at=payload.acquired_at,
                 own_value=payload.own_value,
+                location=payload.location,
             )
         except ValueError as exc:
             # An id the catalog has never heard of is a client mistake, not a server
             # fault; without this it would surface as an opaque 500.
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         return _item_out(item)
+
+    @app.post("/collection/locate", response_model=list[PlacedOut])
+    def locate_cards(payload: LocateIn, session: Session = Depends(get_session)):
+        """Save where cards you already own are. Answers per card, in the order sent."""
+        return CollectionStore(session).locate(payload.card_ids, payload.location)
 
     @app.get("/collection", response_model=list[CollectionItemOut])
     def list_collection(session: Session = Depends(get_session)) -> list[CollectionItemOut]:
@@ -1873,6 +1915,7 @@ def create_app() -> FastAPI:
                     "yes" if row["priced"] else "no",
                     row["notes"] or "",
                     _fmt_money(row["own_value"]),
+                    row["location"] or "",
                 ]
             )
         return Response(
@@ -3003,6 +3046,7 @@ def _item_out(item: CollectionItem) -> CollectionItemOut:
         acquired_price=item.acquired_price,
         condition=item.condition,
         own_value=item.own_value,
+        location=item.location,
     )
 
 
@@ -3027,6 +3071,7 @@ def _portfolio_item_out(item: PortfolioItem) -> PortfolioItemOut:
         image_small=item.image_small,
         printing=item.printing,
         own_value=item.own_value,
+        location=item.location,
         printing_unsure=item.printing_unsure,
     )
 
@@ -3075,6 +3120,7 @@ _EXPORT_COLUMNS = [
     "priced",
     "notes",
     "own_value",
+    "location",
 ]
 
 _EXPORT_CAVEAT = (
@@ -3179,6 +3225,7 @@ def _import_row_from_dict(row_number: int, raw: dict) -> ImportRow:
         condition=_import_cell(raw, "condition"),
         notes=_import_cell(raw, "notes"),
         own_value=_import_parse_number(_import_cell(raw, "own_value")) or None,
+        location=_clean_place((_import_cell(raw, "location") or "")[:60]),
     )
 
 

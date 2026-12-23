@@ -1,5 +1,6 @@
 import type {
   Backup,
+  Placed,
   PortfolioItem,
   AlertCheckResult,
   AlertEvent,
@@ -214,6 +215,7 @@ export async function addToCollection(
   variant: string,
   acquiredPrice?: number | null,
   quantity = 1,
+  location: string | null = null,
 ): Promise<CollectionItem> {
   // acquired_price is what makes profit/loss possible later. Omitted rather than sent
   // as 0 when unknown: a literal 0 would claim the card was free.
@@ -221,14 +223,28 @@ export async function addToCollection(
   if (acquiredPrice !== undefined && acquiredPrice !== null && !Number.isNaN(acquiredPrice)) {
     body.acquired_price = acquiredPrice;
   }
+  if (location) body.location = location;
   return postCollection(body);
+}
+
+/** Save where cards you already own are. Send every card seen at that place, once per
+ *  copy; the answers come back in the same order. Never adds a copy. */
+export async function locateCards(cardIds: string[], location: string): Promise<Placed[]> {
+  return expectJsonOrDetail<Placed[]>(
+    await fetch(`${BASE}/collection/locate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ card_ids: cardIds, location }),
+    }),
+  );
 }
 
 /** Put a removed holding back exactly as it was. */
 export async function restoreToCollection(item: PortfolioItem, quantity: number): Promise<CollectionItem> {
-  const { card_id, variant, acquired_price, acquired_at, condition, notes, own_value } = item;
+  const { card_id, variant, acquired_price, acquired_at, condition, notes, own_value, location } = item;
   return postCollection({
     card_id, variant, quantity, acquired_price, acquired_at, condition, notes, own_value,
+    location,
   });
 }
 
@@ -418,6 +434,7 @@ export async function patchCollectionItem(
     condition?: string | null;
     notes?: string | null;
     own_value?: number | null;
+    location?: string | null;
     /** Change only this many copies; they get their own entry. */
     copies?: number;
   },

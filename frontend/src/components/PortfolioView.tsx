@@ -83,6 +83,7 @@ function matches(item: PortfolioItem, query: string, show: Show): boolean {
       finishLabel(item.printing ?? item.variant),
       item.condition ? `${item.condition} ${conditionLabel(item.condition)}` : "",
       item.notes ?? "",
+      item.location ?? "",
     ].join(" "),
   );
   return plain(query)
@@ -316,7 +317,7 @@ export default function PortfolioView({ onOpenCard, onScan, onCheckPrintings }: 
         </button>
         {openId === item.id && (
           <button className="link" onClick={() => setDetailsFor(item.id)}>
-            Condition and value
+            Condition, value and place
           </button>
         )}
         <button
@@ -444,7 +445,7 @@ export default function PortfolioView({ onOpenCard, onScan, onCheckPrintings }: 
               type="search"
               value={query}
               onChange={(e) => changeView({ query: e.target.value })}
-              placeholder="Search your cards"
+              placeholder="Name, set, number or place"
               aria-label="Search your cards"
               autoComplete="off"
             />
@@ -625,7 +626,7 @@ export default function PortfolioView({ onOpenCard, onScan, onCheckPrintings }: 
               {isGraded(openItem.condition) && openItem.own_value == null && detailsFor !== openItem.id && (
                 <p className="small tray-warning">
                   {openItem.market_price === null ? "There is no" : "This is an ungraded"} price. Tap
-                  Condition and value to say what your {openItem.condition} is worth.
+                  Condition, value and place to say what your {openItem.condition} is worth.
                 </p>
               )}
               {detailsFor === openItem.id ? (
@@ -751,6 +752,7 @@ function Tray({
             {item.condition ? `, ${isGraded(item.condition) ? item.condition : conditionLabel(item.condition).toLowerCase()}` : ""}
             {item.quantity > 1 ? `, ${item.quantity} copies` : ""}
           </p>
+          {item.location && <p className="small tray-place">Kept in: {item.location}</p>}
           {item.notes && <p className="muted small">{item.notes}</p>}
         </div>
         <button className="tray-close" onClick={onClose} aria-label="Close">

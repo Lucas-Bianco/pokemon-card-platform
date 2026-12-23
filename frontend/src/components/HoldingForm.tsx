@@ -32,6 +32,7 @@ export default function HoldingForm({
   const [grade, setGrade] = useState(wasGrade);
   const [value, setValue] = useState(item.own_value != null ? String(item.own_value) : "");
   const [notes, setNotes] = useState(item.notes ?? "");
+  const [place, setPlace] = useState(item.location ?? "");
   const [copies, setCopies] = useState(item.quantity);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -57,6 +58,7 @@ export default function HoldingForm({
       await patchCollectionItem(item.id, {
         condition: isGrader ? `${kind} ${n}` : condition,
         notes: notes.trim() || null,
+        ...(place.trim() !== (item.location ?? "") && { location: place.trim() || null }),
         // Only when changed: sending it again would reset the date you set it.
         ...(own !== (item.own_value ?? null) && { own_value: own }),
         ...(copies < item.quantity && { copies }),
@@ -123,6 +125,16 @@ export default function HoldingForm({
           placeholder="Use the market price"
           value={value}
           onChange={(e) => setValue(e.target.value)}
+        />
+      </label>
+      <label className="wide">
+        <span>Where it is</span>
+        <input
+          type="text"
+          maxLength={60}
+          placeholder="Red binder, page 4"
+          value={place}
+          onChange={(e) => setPlace(e.target.value)}
         />
       </label>
       <label className="wide">

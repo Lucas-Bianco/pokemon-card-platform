@@ -265,6 +265,22 @@ def _nms(quads: list[np.ndarray], threshold: float = _NMS_IOU_THRESHOLD) -> list
     return kept
 
 
+def reading_order(quads: list[np.ndarray]) -> list[int]:
+    """Indexes of the quads row by row, left to right, as on a binder page."""
+    if not quads:
+        return []
+    centres = [np.asarray(q, dtype=float).mean(axis=0) for q in quads]
+    height = float(np.median([np.ptp(np.asarray(q, dtype=float)[:, 1]) for q in quads]))
+    rows: list[list[int]] = []
+    for i in sorted(range(len(quads)), key=lambda i: centres[i][1]):
+        # A tilted page puts one row's cards at slightly different heights.
+        if rows and centres[i][1] - np.mean([centres[j][1] for j in rows[-1]]) < height / 2:
+            rows[-1].append(i)
+        else:
+            rows.append([i])
+    return [i for row in rows for i in sorted(row, key=lambda i: centres[i][0])]
+
+
 def detect_all_quads(image: Image.Image) -> list[tuple[str, np.ndarray]]:
     """Every card-shaped quad across all strategies + polarities, NMS-deduped.
 

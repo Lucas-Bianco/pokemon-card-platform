@@ -128,6 +128,8 @@ class CollectionItem(Base):
     # When the owner said which printing these copies are. Until then "normal" is only
     # what every card is saved as.
     printing_checked_at: Mapped[datetime | None] = mapped_column(UtcDateTime, default=None)
+    # Where the copies physically are, in the owner's words: "Red binder, page 4".
+    location: Mapped[str | None] = mapped_column(String, default=None)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=_utcnow)
 
     card: Mapped[Card] = relationship()

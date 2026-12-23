@@ -60,6 +60,7 @@ class ImportRow:
     notes: str | None = None
     own_value: float | None = None
     own_value_at: datetime | None = None
+    location: str | None = None
 
 
 @dataclass(frozen=True)
@@ -128,6 +129,7 @@ def import_holdings(session: Session, rows: list[ImportRow]) -> ImportReport:
             notes=row.notes,
             own_value=row.own_value,
             own_value_at=row.own_value_at,
+            location=row.location,
         )
         session.add(item)
         added += 1

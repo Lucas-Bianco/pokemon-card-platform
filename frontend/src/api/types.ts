@@ -83,6 +83,14 @@ export interface CollectionItem {
   acquired_price: number | null;
   condition?: string | null;
   own_value?: number | null;
+  location?: string | null;
+}
+
+/** What came of saving where one card is. Only "saved" changed anything. */
+export interface Placed {
+  card_id: string;
+  status: "saved" | "not_owned" | "unsure";
+  moved_from: string | null;
 }
 
 export interface Valuation {
@@ -134,6 +142,8 @@ export interface PortfolioItem {
   printing?: string | null;
   /** What the owner says one copy is worth; market_price already uses it. */
   own_value?: number | null;
+  /** Where it is kept, in the owner's words. */
+  location?: string | null;
   /** Comes in more than one printing, and nobody has said which this is. */
   printing_unsure?: boolean;
 }

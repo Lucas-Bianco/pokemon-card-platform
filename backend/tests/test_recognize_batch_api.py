@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 from datetime import datetime, timezone
 
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
@@ -13,6 +14,10 @@ from cardplatform.db.models import Card, CardSet, PriceSnapshot
 from cardplatform.recognition import service as svc
 
 NOW = datetime(2026, 7, 29, 12, 0, tzinfo=timezone.utc)
+
+
+def _quad(x=0, y=0):
+    return np.array([[x, y], [x + 60, y], [x + 60, y + 84], [x, y + 84]], dtype="float32")
 
 
 def _png_bytes() -> bytes:
@@ -70,11 +75,15 @@ def client(seeded):
 def test_recognize_batch_returns_n_results(client, monkeypatch):
     from cardplatform.recognition.types import RecognitionResult, OcrReading
 
-    fake_quads = [object(), object()]
+    # Largest first, as the detector returns them: the right-hand card, then the left.
+    fake_quads = [_quad(x=100), _quad(x=0)]
     monkeypatch.setattr("cardplatform.recognition.detectors.detect_all_quads",
                         lambda img: [("otsu_rect", q) for q in fake_quads])
 
+    seen = []
+
     def fake_many(self, img, quads):
+        seen.extend(q[0][0] for q in quads)
         return [(q, RecognitionResult(card_id="base1-4", confidence=0.9, status="confident",
                                       candidates=(), ocr=OcrReading(), visual_margin=0.1,
                                       rectified_path="rectified/a.png"), None) for q in quads]
@@ -86,6 +95,7 @@ def test_recognize_batch_returns_n_results(client, monkeypatch):
     assert resp.status_code == 200
     body = resp.json()
     assert body["count"] == 2
+    assert seen == [0, 100]  # the order of the page
     assert len(body["results"]) == 2
     assert all(r["status"] == "confident" for r in body["results"])
     assert "batch_id" in body and body["batch_id"]
@@ -95,7 +105,7 @@ def test_recognize_batch_honest_none_price_for_not_found(client, monkeypatch):
     from cardplatform.recognition.types import RecognitionResult, OcrReading
 
     monkeypatch.setattr("cardplatform.recognition.detectors.detect_all_quads",
-                        lambda img: [("otsu_rect", object())])
+                        lambda img: [("otsu_rect", _quad())])
     monkeypatch.setattr(svc.RecognitionService, "recognize_many",
                         lambda self, img, quads: [(q, RecognitionResult(
                             card_id=None, confidence=0.0, status="not_found", candidates=(),
@@ -113,7 +123,7 @@ def test_recognize_batch_max_cards_clamp(client, monkeypatch):
     from cardplatform.recognition.types import RecognitionResult, OcrReading
 
     monkeypatch.setattr("cardplatform.recognition.detectors.detect_all_quads",
-                        lambda img: [("otsu_rect", object()) for _ in range(5)])
+                        lambda img: [("otsu_rect", _quad()) for _ in range(5)])
     monkeypatch.setattr(svc.RecognitionService, "recognize_many",
                         lambda self, img, quads: [(q, RecognitionResult(
                             card_id="base1-4", confidence=0.9, status="confident", candidates=(),

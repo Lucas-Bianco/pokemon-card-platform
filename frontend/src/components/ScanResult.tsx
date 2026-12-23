@@ -20,6 +20,11 @@ export interface AddedCard {
   itemId: number;
   name: string;
   quantity: number;
+  /** Where it was saved, when a place was given. */
+  place?: string;
+  movedFrom?: string | null;
+  /** Already owned: only its place was saved, nothing was added. */
+  owned?: boolean;
 }
 
 const PRINTINGS = ["normal", "holofoil", "reverseHolofoil"];
@@ -41,6 +46,8 @@ interface Props {
   onVariantChange?: (variant: string) => void;
   added?: AddedCard | null;
   onUndo?: () => void;
+  /** The card is already in the collection: say which card it is, and add nothing. */
+  owned?: boolean;
 }
 
 // A grade must be a real number 1–10 in half-steps (PSA/CGC/BGS all use 0.5
@@ -68,6 +75,7 @@ export default function ScanResult({
   onVariantChange,
   added = null,
   onUndo,
+  owned = false,
 }: Props) {
   const { card, status } = result;
   const reason = scanReason(result);
@@ -227,17 +235,24 @@ export default function ScanResult({
         <div className="added" role="status">
           <p>
             <strong>
-              Added {added.quantity > 1 ? `${added.quantity} × ` : ""}
+              {added.owned ? "Saved the place of " : "Added "}
+              {added.quantity > 1 ? `${added.quantity} × ` : ""}
               {added.name}
             </strong>
           </p>
+          {added.place && (
+            <p className="added-place">
+              {added.place}
+              {added.movedFrom ? `, moved from ${added.movedFrom}` : ""}
+            </p>
+          )}
           <div className="actions">
             {onRescan && (
               <button className="primary" onClick={onRescan}>
                 Scan next card
               </button>
             )}
-            {onUndo && (
+            {onUndo && !added.owned && (
               <button className="link" onClick={onUndo}>
                 Undo
               </button>
@@ -254,7 +269,7 @@ export default function ScanResult({
           )}
           {status === "ambiguous" && !searching && reason && <p className="scan-reason">{reason}</p>}
 
-          <div className="add-form">
+          <div className="add-form" hidden={owned}>
             {onVariantChange && (
               <label>
                 <span>Printing</span>
@@ -311,7 +326,7 @@ export default function ScanResult({
                 disabled={saving}
                 onClick={() => void save(() => onConfirm(acquiredPrice, quantity))}
               >
-                {saving ? "Adding…" : "Add to my cards"}
+                {owned ? (saving ? "Saving…" : "Save its place") : saving ? "Adding…" : "Add to my cards"}
               </button>
               <button onClick={reject} disabled={saving}>
                 Wrong card

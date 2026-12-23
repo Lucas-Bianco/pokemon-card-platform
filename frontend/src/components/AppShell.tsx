@@ -17,6 +17,7 @@ import Browse from "./Browse";
 import Dashboard from "./Dashboard";
 import Deals from "./Deals";
 import { finishLabel } from "../lib/format";
+import { PLACE_MAX } from "../lib/place";
 import More from "./More";
 import PrintingCheck from "./PrintingCheck";
 import ReviewScans from "./ReviewScans";
@@ -61,6 +62,13 @@ export interface BulkFlow {
   onRescan: (i: number) => void;
   onVariantChange: (i: number, variant: string) => void;
   onAddAll: () => void;
+  /** Where this page is kept, and whether its cards are already in the collection. */
+  place: string;
+  onPlaceChange: (place: string) => void;
+  owned: boolean;
+  onOwnedChange: (owned: boolean) => void;
+  /** Why a card's place was not saved, per cell. */
+  cellNotes: (string | null)[];
 }
 
 export interface ScanFlow {
@@ -617,7 +625,13 @@ function BulkPane({ bulk }: { bulk: BulkFlow }) {
     onAddAll,
     onUndo,
     added = [],
+    place,
+    onPlaceChange,
+    owned,
+    onOwnedChange,
+    cellNotes,
   } = bulk;
+  const needsPlace = owned && place.trim() === "";
 
   const hasConfident = results.some((r, i) => r.status === "confident" && r.card && !added[i]);
 
@@ -630,6 +644,31 @@ function BulkPane({ bulk }: { bulk: BulkFlow }) {
 
       {results.length > 0 && (
         <>
+          <div className="page-place">
+            <div className="segmented" role="group" aria-label="Are these cards new?">
+              <button aria-pressed={!owned} onClick={() => onOwnedChange(false)} disabled={busy}>
+                New cards
+              </button>
+              <button aria-pressed={owned} onClick={() => onOwnedChange(true)} disabled={busy}>
+                Already in my cards
+              </button>
+            </div>
+            <label>
+              <span>{owned ? "Where is this page?" : "Where is this page? (optional)"}</span>
+              <input
+                type="text"
+                maxLength={PLACE_MAX}
+                placeholder="Red binder, page 4"
+                value={place}
+                onChange={(e) => onPlaceChange(e.target.value)}
+              />
+            </label>
+            <p className="muted small">
+              {owned
+                ? "Saves where each card is, so you can find it later. Nothing is added."
+                : "Saved with every card you add from this page, so you can find it later."}
+            </p>
+          </div>
           <div className="bulk-grid">
             {results.map((r, i) => (
               <div className="bulk-cell" key={i}>
@@ -642,8 +681,14 @@ function BulkPane({ bulk }: { bulk: BulkFlow }) {
                   onReject={() => onReject(i)}
                   added={added[i]}
                   onUndo={() => onUndo?.(i)}
+                  owned={owned}
                 />
-                <label className="bulk-variant" hidden={!!added[i]}>
+                {cellNotes[i] && !added[i] && (
+                  <p className="cell-note" role="status">
+                    {cellNotes[i]}
+                  </p>
+                )}
+                <label className="bulk-variant" hidden={!!added[i] || owned}>
                   <span>Printing</span>
                   <select
                     value={variants[i] ?? "normal"}
@@ -665,8 +710,16 @@ function BulkPane({ bulk }: { bulk: BulkFlow }) {
             ))}
           </div>
           {hasConfident && (
-            <button className="primary bulk-add-all" onClick={onAddAll} disabled={busy}>
-              {busy ? "Adding…" : "Add all to my cards"}
+            <button className="primary bulk-add-all" onClick={onAddAll} disabled={busy || needsPlace}>
+              {owned
+                ? busy
+                  ? "Saving…"
+                  : needsPlace
+                    ? "Type where this page is first"
+                    : "Save where these are"
+                : busy
+                  ? "Adding…"
+                  : "Add all to my cards"}
             </button>
           )}
           <button className="rescan" onClick={() => onRescan(0)} disabled={busy}>

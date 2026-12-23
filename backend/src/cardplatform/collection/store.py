@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from bisect import bisect_right
+from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from typing import Literal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -64,6 +66,17 @@ class PortfolioItem:
     # The card exists in more than one printing and nobody has said which this is.
     printing_unsure: bool = False
     own_value: float | None = None
+    location: str | None = None
+
+
+@dataclass(frozen=True)
+class Placed:
+    """What came of saving where one card is. `unsure` means the copies differ and
+    nothing says which one it is; nothing was changed for `unsure` and `not_owned`."""
+
+    card_id: str
+    status: Literal["saved", "not_owned", "unsure"]
+    moved_from: str | None = None
 
 
 @dataclass(frozen=True)
@@ -414,15 +427,16 @@ class CollectionStore:
         notes: str | None = None,
         acquired_at: datetime | None = None,
         own_value: float | None = None,
+        location: str | None = None,
     ) -> CollectionItem:
-        """Add copies of a card. They join a row of the same printing only when price paid
-        and condition agree and it has no value of its own; otherwise they get a row, so a
-        second copy never takes on the first one's cost, grade or value."""
+        """Add copies of a card. They join a row of the same printing only when price paid,
+        condition and place agree and it has no value of its own; otherwise they get a row,
+        so a second copy never takes on the first one's cost, grade, value or place."""
         if self.session.get(Card, card_id) is None:
             raise ValueError(f"unknown card: {card_id!r}")
 
         now = datetime.now(timezone.utc)
-        item = self._twin(card_id, variant, acquired_price, condition, own_value)
+        item = self._twin(card_id, variant, acquired_price, condition, own_value, location)
         if item is None:
             item = CollectionItem(
                 card_id=card_id,
@@ -434,6 +448,7 @@ class CollectionStore:
                 acquired_at=acquired_at or now,
                 own_value=own_value,
                 own_value_at=now if own_value is not None else None,
+                location=location,
             )
             self.session.add(item)
         else:
@@ -482,6 +497,63 @@ class CollectionStore:
             )
         self.session.commit()
         return item
+
+    def locate(self, card_ids: list[str], location: str) -> list[Placed]:
+        """Save that these cards, all of them together, are at `location`. Never adds a
+        copy. Send every card seen there: a card listed twice means two copies, and ones
+        already saved there count, so scanning a page again changes nothing."""
+        needed = Counter(card_ids)
+        placed: dict[str, list[Placed]] = {}
+        for card_id, wanted in needed.items():
+            rows = list(
+                self.session.scalars(
+                    select(CollectionItem)
+                    .where(CollectionItem.card_id == card_id)
+                    .order_by(CollectionItem.id)
+                )
+            )
+            here = sum(r.quantity for r in rows if r.location == location)
+            results = [Placed(card_id, "saved")] * min(here, wanted)
+            # Copies with no place yet come first; only then is one moved.
+            for pool in (
+                [r for r in rows if r.location is None],
+                [r for r in rows if r.location not in (None, location)],
+            ):
+                short = wanted - len(results)
+                owned = sum(r.quantity for r in pool)
+                if short == 0 or owned == 0:
+                    continue
+                kinds = {(r.variant, r.condition, r.own_value, r.location) for r in pool}
+                if owned > short and len(kinds) > 1:
+                    results += [Placed(card_id, "unsure")] * short
+                    break
+                for row in pool:
+                    take = min(row.quantity, wanted - len(results))
+                    if take > 0:
+                        results += [Placed(card_id, "saved", row.location)] * take
+                        self._move(row, take, location)
+            placed[card_id] = results + [Placed(card_id, "not_owned")] * (wanted - len(results))
+        self.session.commit()
+        return [placed[card_id].pop(0) for card_id in card_ids]
+
+    def _move(self, item: CollectionItem, copies: int, location: str) -> None:
+        target = self._twin(
+            item.card_id, item.variant, item.acquired_price, item.condition, item.own_value, location
+        )
+        if target is not None:
+            target.quantity += copies
+            _join_notes(target, item.notes)
+            if item.printing_checked_at is None:
+                target.printing_checked_at = None
+        elif copies == item.quantity:
+            item.location = location
+            return
+        else:
+            self._clone(item, item.variant, copies).location = location
+        item.quantity -= copies
+        if item.quantity == 0:
+            self.session.delete(item)
+        self.session.flush()
 
     def list_items(self) -> list[CollectionItem]:
         return list(
@@ -1024,8 +1096,8 @@ class CollectionStore:
         """Say which printing some or all copies of a holding are. Returns the row that
         now holds them. LookupError for an unknown holding.
 
-        Copies join an existing row of that printing only when price paid, condition and
-        own value agree. A row holds one of each, so merging others would lose a figure.
+        Copies join an existing row of that printing only when price paid, condition, own
+        value and place agree. A row holds one of each, so merging others would lose a figure.
         """
         item = self._get(item_id)
         moving = item.quantity if quantity is None else quantity
@@ -1039,7 +1111,7 @@ class CollectionStore:
             return item
 
         target = self._twin(
-            item.card_id, variant, item.acquired_price, item.condition, item.own_value
+            item.card_id, variant, item.acquired_price, item.condition, item.own_value, item.location
         )
         if target is None and moving == item.quantity:
             item.variant = variant
@@ -1102,6 +1174,7 @@ class CollectionStore:
             ),
             image_small=row.card.image_small,
             own_value=row.own_value,
+            location=row.location,
         )
 
     def _summary(self, items: list[PortfolioItem]) -> PortfolioSummary:
@@ -1173,6 +1246,7 @@ class CollectionStore:
             own_value=item.own_value,
             own_value_at=item.own_value_at,
             printing_checked_at=item.printing_checked_at,
+            location=item.location,
         )
         self.session.add(copy)
         return copy
@@ -1184,6 +1258,7 @@ class CollectionStore:
         acquired_price: float | None,
         condition: str | None,
         own_value: float | None,
+        location: str | None,
     ) -> CollectionItem | None:
         """A row these copies are interchangeable with."""
         return self.session.scalars(
@@ -1194,6 +1269,7 @@ class CollectionStore:
                 CollectionItem.acquired_price == acquired_price,
                 CollectionItem.condition == condition,
                 CollectionItem.own_value == own_value,
+                CollectionItem.location == location,
             )
             .order_by(CollectionItem.id)
         ).first()

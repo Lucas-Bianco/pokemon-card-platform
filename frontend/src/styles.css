@@ -3133,3 +3133,13 @@ p.sold-comps { margin: 0; padding: var(--sp-3) var(--sp-4); }
   font-weight: 650;
   text-shadow: none;
 }
+
+/* Where the scanned page is kept */
+.page-place { display: grid; gap: var(--sp-2); max-width: 520px; margin-top: var(--sp-3); }
+.page-place .segmented { justify-self: start; }
+.page-place label { display: grid; gap: 4px; color: var(--fg-dim); font-size: 0.86rem; }
+.page-place input { width: 100%; min-height: 44px; font-size: 1rem; }
+.page-place p, .cell-note, .tray-place { margin: 0; }
+.cell-note { color: var(--warn); font-size: 0.92rem; }
+.added .added-place { color: var(--fg); font-size: 0.95rem; }
+.add-form[hidden] { display: none; }

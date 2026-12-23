@@ -73,6 +73,7 @@ EXPECTED_COLUMNS = [
     "id", "card_name", "set_name", "set_id", "card_id", "variant", "quantity",
     "condition", "acquired_price", "acquired_at", "market_price",
     "market_source", "market_source_updated_at", "unrealized", "priced", "notes", "own_value",
+    "location",
 ]
 
 
