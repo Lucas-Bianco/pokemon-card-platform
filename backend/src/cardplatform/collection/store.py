@@ -14,6 +14,18 @@ from cardplatform.prices.service import PriceService
 
 
 @dataclass(frozen=True)
+class Worth:
+    """What one copy counts as: the owner's own value when set, else the market price.
+    `source` is "own" for the former, so the two are never mistaken for each other."""
+
+    market: float
+    low: float | None
+    high: float | None
+    source: str
+    source_updated_at: str
+
+
+@dataclass(frozen=True)
 class Valuation:
     market_value: float
     cost_basis: float
@@ -49,6 +61,7 @@ class PortfolioItem:
     image_small: str | None = None
     # What `variant` means for this card: "normal" on a holo-only card is the holo.
     printing: str | None = None
+    own_value: float | None = None
 
 
 @dataclass(frozen=True)
@@ -344,7 +357,7 @@ _PORTFOLIO_HISTORY_CAVEAT = (
     "current holdings are valued at the most recent price recorded at or before "
     "that time, using the same TCGplayer-then-Cardmarket resolution the rest of the "
     "app uses. Cards you've since sold or added aren't reflected in past totals, "
-    "and unpriced holdings are excluded (never $0). Depth depends on your "
+    "and unpriced holdings are excluded (never $0). Values you set yourself aren't used here. Depth depends on your "
     "price-refresh cadence — a short line is a young history, not censored data."
 )
 
@@ -379,6 +392,11 @@ _FRESHNESS_BANDS: list[tuple[str, int | None]] = [
 ]
 
 
+def _join_notes(item: CollectionItem, notes: str | None) -> None:
+    if notes and notes != item.notes:
+        item.notes = f"{item.notes}; {notes}" if item.notes else notes
+
+
 class CollectionStore:
     def __init__(self, session: Session) -> None:
         self.session = session
@@ -392,13 +410,17 @@ class CollectionStore:
         acquired_price: float | None = None,
         condition: str | None = None,
         notes: str | None = None,
+        acquired_at: datetime | None = None,
+        own_value: float | None = None,
     ) -> CollectionItem:
-        """Add copies of a card. Re-adding the same (card_id, variant) tops up the
-        existing row so a collection holds one row per printing, not one per purchase."""
+        """Add copies of a card. They join a row of the same printing only when price paid
+        and condition agree and it has no value of its own; otherwise they get a row, so a
+        second copy never takes on the first one's cost, grade or value."""
         if self.session.get(Card, card_id) is None:
             raise ValueError(f"unknown card: {card_id!r}")
 
-        item = self._find(card_id, variant)
+        now = datetime.now(timezone.utc)
+        item = self._twin(card_id, variant, acquired_price, condition, own_value)
         if item is None:
             item = CollectionItem(
                 card_id=card_id,
@@ -407,11 +429,14 @@ class CollectionStore:
                 acquired_price=acquired_price,
                 condition=condition,
                 notes=notes,
-                acquired_at=datetime.now(timezone.utc),
+                acquired_at=acquired_at or now,
+                own_value=own_value,
+                own_value_at=now if own_value is not None else None,
             )
             self.session.add(item)
         else:
             item.quantity += quantity
+            _join_notes(item, notes)
         self.session.commit()
         return item
 
@@ -426,6 +451,33 @@ class CollectionStore:
         if item.quantity <= 0:
             self.session.delete(item)
         self.session.commit()
+
+    def remove_item(self, item_id: int, quantity: int | None = None) -> None:
+        """Remove copies from one row, all of them by default. LookupError if unknown."""
+        item = self._get(item_id)
+        if quantity is None or quantity >= item.quantity:
+            self.session.delete(item)
+        else:
+            item.quantity -= quantity
+        self.session.commit()
+
+    def update(self, item_id: int, changes: dict, copies: int | None = None) -> CollectionItem:
+        """Set the given fields on a row, or on `copies` of it, which then get their own
+        row. Fields not in `changes` are left alone. Returns the changed row."""
+        item = self._get(item_id)
+        if copies is not None and not 1 <= copies <= item.quantity:
+            raise ValueError(f"You have {item.quantity} of these.")
+        if copies is not None and copies < item.quantity:
+            item.quantity -= copies
+            item = self._clone(item, item.variant, copies)
+        for name, value in changes.items():
+            setattr(item, name, value)
+        if "own_value" in changes:
+            item.own_value_at = (
+                datetime.now(timezone.utc) if item.own_value is not None else None
+            )
+        self.session.commit()
+        return item
 
     def list_items(self) -> list[CollectionItem]:
         return list(
@@ -444,7 +496,7 @@ class CollectionStore:
             if item.acquired_price is not None:
                 cost_basis += item.acquired_price * item.quantity
 
-            snapshot = self.prices.latest_price(item.card_id, item.variant)
+            snapshot = self._worth(item)
             if snapshot is None or snapshot.market is None:
                 unpriced_items += 1
                 continue
@@ -479,7 +531,7 @@ class CollectionStore:
         schedule: list[InsuranceLine] = []
 
         for item in self.list_items():
-            snapshot = self.prices.latest_price(item.card_id, item.variant)
+            snapshot = self._worth(item)
             market = snapshot.market if snapshot is not None else None
             low = snapshot.low if snapshot is not None else None
             high = snapshot.high if snapshot is not None else None
@@ -541,7 +593,7 @@ class CollectionStore:
         unpriced_items = 0
         recs: list[tuple[CollectionItem, float | None]] = []
         for row in rows:
-            snapshot = self.prices.latest_price(row.card_id, row.variant)
+            snapshot = self._worth(row)
             market = snapshot.market if snapshot is not None else None
             if market is None:
                 unpriced_items += 1
@@ -968,53 +1020,47 @@ class CollectionStore:
         """Say which printing some or all copies of a holding are. Returns the row that
         now holds them. LookupError for an unknown holding.
 
-        Copies join an existing row of that printing only when the purchase details agree:
-        a row holds one price paid, so merging different ones would lose a figure.
+        Copies join an existing row of that printing only when price paid, condition and
+        own value agree. A row holds one of each, so merging others would lose a figure.
         """
-        item = self.session.get(CollectionItem, item_id)
-        if item is None:
-            raise LookupError(f"unknown item: {item_id!r}")
+        item = self._get(item_id)
         moving = item.quantity if quantity is None else quantity
         if not 1 <= moving <= item.quantity:
             raise ValueError(f"You have {item.quantity} of these.")
         if variant == item.variant:
             return item
 
-        target = self._find(item.card_id, variant)
-        if target is not None and (target.acquired_price, target.condition) != (
-            item.acquired_price,
-            item.condition,
-        ):
-            raise ValueError(
-                "You already have that printing with a different price paid or condition. "
-                "Make them match first, then try again."
-            )
+        target = self._twin(
+            item.card_id, variant, item.acquired_price, item.condition, item.own_value
+        )
         if target is None and moving == item.quantity:
             item.variant = variant
             self.session.commit()
             return item
         if target is None:
-            target = CollectionItem(
-                card_id=item.card_id,
-                variant=variant,
-                quantity=0,
-                condition=item.condition,
-                acquired_price=item.acquired_price,
-                acquired_at=item.acquired_at,
-                notes=item.notes,
-            )
-            self.session.add(target)
-        elif item.notes and item.notes != target.notes:
-            target.notes = f"{target.notes}; {item.notes}" if target.notes else item.notes
-        target.quantity += moving
+            target = self._clone(item, variant, moving)
+        else:
+            target.quantity += moving
+            _join_notes(target, item.notes)
         item.quantity -= moving
         if item.quantity == 0:
             self.session.delete(item)
         self.session.commit()
         return target
 
-    def _portfolio_item(self, row: CollectionItem) -> PortfolioItem:
+    def _worth(self, row: CollectionItem) -> Worth | None:
+        if row.own_value is not None:
+            stamp = f"{row.own_value_at:%Y/%m/%d}" if row.own_value_at else ""
+            return Worth(row.own_value, None, None, "own", stamp)
         snapshot = self.prices.latest_price(row.card_id, row.variant)
+        if snapshot is None or snapshot.market is None:
+            return None
+        return Worth(
+            snapshot.market, snapshot.low, snapshot.high, snapshot.source, snapshot.source_updated_at
+        )
+
+    def _portfolio_item(self, row: CollectionItem) -> PortfolioItem:
+        snapshot = self._worth(row)
         market = snapshot.market if snapshot is not None else None
         priced = market is not None
         if market is not None and row.acquired_price is not None:
@@ -1040,6 +1086,7 @@ class CollectionStore:
             priced=priced,
             printing=self.prices.printing(row.card_id, row.variant),
             image_small=row.card.image_small,
+            own_value=row.own_value,
         )
 
     def _summary(self, items: list[PortfolioItem]) -> PortfolioSummary:
@@ -1092,6 +1139,48 @@ class CollectionStore:
                     existing.item_count + 1,
                 )
         return sorted(by_set.values(), key=lambda a: a.market_value, reverse=True)
+
+    def _get(self, item_id: int) -> CollectionItem:
+        item = self.session.get(CollectionItem, item_id)
+        if item is None:
+            raise LookupError(f"unknown item: {item_id!r}")
+        return item
+
+    def _clone(self, item: CollectionItem, variant: str, quantity: int) -> CollectionItem:
+        copy = CollectionItem(
+            card_id=item.card_id,
+            variant=variant,
+            quantity=quantity,
+            condition=item.condition,
+            acquired_price=item.acquired_price,
+            acquired_at=item.acquired_at,
+            notes=item.notes,
+            own_value=item.own_value,
+            own_value_at=item.own_value_at,
+        )
+        self.session.add(copy)
+        return copy
+
+    def _twin(
+        self,
+        card_id: str,
+        variant: str,
+        acquired_price: float | None,
+        condition: str | None,
+        own_value: float | None,
+    ) -> CollectionItem | None:
+        """A row these copies are interchangeable with."""
+        return self.session.scalars(
+            select(CollectionItem)
+            .where(
+                CollectionItem.card_id == card_id,
+                CollectionItem.variant == variant,
+                CollectionItem.acquired_price == acquired_price,
+                CollectionItem.condition == condition,
+                CollectionItem.own_value == own_value,
+            )
+            .order_by(CollectionItem.id)
+        ).first()
 
     def _find(self, card_id: str, variant: str) -> CollectionItem | None:
         return self.session.scalars(

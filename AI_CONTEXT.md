@@ -68,11 +68,11 @@ Site: https://lucas-bianco.github.io/pokemon-card-platform/
 | 24 | Capture coaching + multi-frame capture — attack the recognition ceiling | Planned — the remaining recognition lever is the photo, not the parser. Measured: 4 of 5 failing promo scans had **nothing legible** in the collector-number band (both the tight 0.88-1.0 and a 0.93-1.0 floor return empty), so no threshold or parser change can reach them. Detect blur/glare on the number strip before the shutter and coach ("move closer", "tilt to kill glare"); when a scan lands ambiguous with silent OCR, ask for one close-up of the corner rather than a full rescan. Cheap variant to test first: capture 3 frames, embed all (2.2 ms each), keep the best |
 | 25 | Show when price sources disagree | ✅ Done 2026-12-22 (Compare prices on the card page; see the last section). Original note, which wrongly called the Cardmarket figure dollars: `GET /cards/{card_id}/prices` returns every source and variant and **no UI calls it**. Real measured case: cardmarket $1531 vs tcgplayer $800 for the same card on the same day. For an app whose identity is calibrated honesty, surfacing "these sources disagree by 90% — treat this number with caution" is the differentiator, not a footnote. Today the app quietly resolves to one source and shows a single confident number |
 | 26 | Binder memory — find the physical card | Planned. Bulk-scan a binder page and remember page + slot, so searching a card tells you where it physically is ("page 4, slot 3"). The natural payoff of bulk mode, and the `batch_id` / `batch_index` grouping it needs was only just repaired — the client had been sending both to `POST /scans` where the endpoint declared neither, so FastAPI discarded them and every bulk scan logged as N unlinked singletons |
-| 27 | Export & backup — let the data leave | Planned. The data store holds 20,391 card images, a 40 MB index, the database and 109 irreplaceable scan photos, all gitignored, with **no backup story and no way to export a collection**. A local-first app earns trust by letting you leave: CSV/JSON collection export, and a documented backup/restore of the store |
+| 27 | Export & backup — let the data leave | Backup done 2026-12-22 (Settings); restoring is by hand. The data store holds 20,391 card images, a 40 MB index, the database and 109 irreplaceable scan photos, all gitignored, with **no backup story and no way to export a collection**. A local-first app earns trust by letting you leave: CSV/JSON collection export, and a documented backup/restore of the store |
 | 28 | On-device scanning — recognise with no backend | Planned, branch decision pending. The PWA is already offline-capable and OCR is already ONNX (rapidocr-onnxruntime), so the remaining pieces are a quantised encoder and shipping the ~40 MB index. Would make the scanner work with no server at all and removes the largest barrier to publishing (row 14). Potentially major; costs a real evaluation of accuracy loss from quantisation, scored against the zero-regression bar like any recognition change |
 | 29 | Physical card sorter — a machine that feeds cards past a camera, recognises each one and drops it in the right bin | ⬜ Idea (Lucas, 2026-12-01), needs a design. **Why (his words):** it's "another thing that allows me to get physical tech create": a hands-on hardware build (mechanics, motors, sensors, electronics), not only software. Builds on Phase 1a recognition + Phase 4 bulk mode: one card at a time under fixed lighting is the easiest possible recognition case. Sketch, not decided: a 3D-printed feeder (Lucas has an X2D and an A1) with a friction roller or a suction arm, a fixed overhead camera, and a servo-driven gate or carousel into bins. Sort rules chosen in the app: by set, by value band (via `PriceService.latest_price`, never ad hoc), by type, or "keep / bulk". The honesty rule still applies: an `ambiguous` card goes to a separate "check me" bin, never guessed. Each sorted card is logged to the collection, which also feeds Binder memory (row 26). Open questions: hardware budget, controller (an Oryx Pi or a microcontroller), sleeves/toploaders, damage risk to cards |
 
-**Tests:** 1009 backend (pytest) + 463 frontend (vitest), 2026-12-22.
+**Tests:** 1022 backend (pytest) + 478 frontend (vitest), 2026-12-22.
 
 ### UI — "Grading Lab" (2026-08-01)
 
@@ -1773,3 +1773,23 @@ These are ungraded prices, also for cards noted as graded.
   a row holds one of each. Every scanned card starts as `normal`, and a photo cannot tell a reverse holo from
   a regular card, so only the owner can set this.
 - Portfolio items carry `printing`: what `normal` means for that card. Show that, not `variant`.
+
+## Adding, finding, describing and backing up cards (2026-12-22)
+
+- **"Added" is only shown after the server saved it.** Adding used to swallow errors and claim success.
+  `App.tsx` holds what was added (`AddedCard`) so Undo removes exactly those copies from that row.
+  "Wrong card" and "No card found" open a name search (`CardSearch.tsx`); picking there also corrects the scan.
+  Whole page: two copies of a card count as two, cards already added are skipped, failures are counted.
+- **One row per set of interchangeable copies, not per printing.** `CollectionStore.add` joins a row only when
+  printing, price paid, condition and own value all agree (`_twin`). So (card_id, variant) is NOT unique:
+  edit and remove by row id (`PATCH` / `DELETE /collection/{id}`). `PATCH` changes only the fields sent;
+  `copies` splits that many off into their own row first.
+- **`own_value`** is what the owner says one copy is worth. It beats the market price in totals, insurance and
+  diversification, with `market_source = "own"`. It is not used in the value-over-time chart. Grades live in
+  `condition` as "PSA 9". A graded card without an own value is still counted at the ungraded price, and says so.
+- **Backups** (`backup.py`, Settings page): `POST /backups` zips the database (SQLite online copy, checked) and
+  `data/scans/` into `data/backups/`. Never deleted by the app. To restore: stop the backend, unzip, and put
+  `cardplatform.sqlite3` and `scans/` back in the data folder. No in-app restore yet.
+- **Gotcha, fixed: page scans were not repeatable.** `recognize_many` used one database session from several OCR
+  threads, and catalog lookups came back empty at random, which dropped the right card. Look everything up before
+  starting workers; never pass a session into a thread. Its test failed about half the time.

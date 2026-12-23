@@ -42,7 +42,8 @@ from cardplatform.collection.store import (
     PortfolioItem,
     PortfolioSummary,
 )
-from cardplatform.config import settings
+from cardplatform.backup import backup_path, create_backup, list_backups
+from cardplatform.config import Settings, settings
 from cardplatform.catalog.api_models import (
     ChecklistEntryOut,
     CompletionSummaryOut,
@@ -123,6 +124,10 @@ log = logging.getLogger(__name__)
 # Alert types the watchlist accepts on POST. Validation lives in the endpoint
 # (not Pydantic) because the required-fields-per-type rule is conditional.
 _ALERT_TYPES = {"restock", "new_listing", "price_target", "auction_ending", "drop_time", "deal"}
+
+
+def get_backup_settings() -> Settings:
+    return _get_database().settings
 
 
 def _get_database() -> Database:
@@ -473,9 +478,12 @@ class CollectionItemIn(BaseModel):
     card_id: str
     variant: str = "normal"
     quantity: int = Field(default=1, ge=1)
-    acquired_price: float | None = None
+    acquired_price: float | None = Field(default=None, ge=0)
     condition: str | None = None
     notes: str | None = None
+    # So that undoing a removal puts back exactly what was there.
+    acquired_at: datetime | None = None
+    own_value: float | None = Field(default=None, gt=0)
 
 
 class CollectionItemOut(BaseModel):
@@ -486,17 +494,27 @@ class CollectionItemOut(BaseModel):
     quantity: int
     acquired_price: float | None
     condition: str | None
+    own_value: float | None = None
 
 
 class CollectionItemUpdate(BaseModel):
-    """Partial update to a holding's purchase details. Every field is optional; a field
-    that is absent (None) is left untouched, except acquired_price which is set
-    unconditionally (pass None to clear a cost basis)."""
+    """Partial update to a holding. A field left out is untouched; null clears it.
+    `copies` applies the change to that many copies, which then get their own row."""
 
-    acquired_price: float | None = None
+    acquired_price: float | None = Field(default=None, ge=0)
     acquired_at: datetime | None = None
-    condition: str | None = None
-    notes: str | None = None
+    condition: str | None = Field(default=None, max_length=40)
+    notes: str | None = Field(default=None, max_length=2000)
+    own_value: float | None = Field(default=None, gt=0)
+    copies: int | None = Field(default=None, ge=1)
+
+
+class BackupOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    name: str
+    created_at: datetime
+    size: int
 
 
 class PrintingChange(BaseModel):
@@ -538,6 +556,7 @@ class PortfolioItemOut(BaseModel):
     priced: bool
     image_small: str | None = None
     printing: str | None = None
+    own_value: float | None = None
 
 
 class AllocationOut(BaseModel):
@@ -1648,6 +1667,8 @@ def create_app() -> FastAPI:
                 acquired_price=payload.acquired_price,
                 condition=payload.condition,
                 notes=payload.notes,
+                acquired_at=payload.acquired_at,
+                own_value=payload.own_value,
             )
         except ValueError as exc:
             # An id the catalog has never heard of is a client mistake, not a server
@@ -1824,6 +1845,7 @@ def create_app() -> FastAPI:
                     _fmt_money(row["unrealized"]),
                     "yes" if row["priced"] else "no",
                     row["notes"] or "",
+                    _fmt_money(row["own_value"]),
                 ]
             )
         return Response(
@@ -1895,21 +1917,46 @@ def create_app() -> FastAPI:
         payload: CollectionItemUpdate,
         session: Session = Depends(get_session),
     ) -> CollectionItemOut:
-        """Backfill or correct a holding's purchase details (cost basis, acquired date,
-        condition, notes) so portfolio P/L can be computed for items added before the
-        scan flow started asking 'what you paid'."""
-        store = CollectionStore(session)
+        """Correct a holding: price paid, date, condition or grade, notes, own value."""
+        changes = payload.model_dump(exclude_unset=True, exclude={"copies"})
         try:
-            item = store.set_cost_basis(
-                item_id,
-                acquired_price=payload.acquired_price,
-                acquired_at=payload.acquired_at,
-                condition=payload.condition,
-                notes=payload.notes,
-            )
-        except ValueError as exc:
+            item = CollectionStore(session).update(item_id, changes, payload.copies)
+        except LookupError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
         return _item_out(item)
+
+    @app.delete("/collection/{item_id}", status_code=204)
+    def delete_collection_row(
+        item_id: int,
+        quantity: int | None = Query(default=None, ge=1),
+        session: Session = Depends(get_session),
+    ) -> Response:
+        """Remove copies of exactly this row, all of them by default."""
+        try:
+            CollectionStore(session).remove_item(item_id, quantity)
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return Response(status_code=204)
+
+    @app.get("/backups", response_model=list[BackupOut])
+    def get_backups(settings: Settings = Depends(get_backup_settings)):
+        return list_backups(settings)
+
+    @app.post("/backups", response_model=BackupOut, status_code=201)
+    def make_backup(settings: Settings = Depends(get_backup_settings)):
+        try:
+            return create_backup(settings)
+        except OSError as exc:
+            raise HTTPException(status_code=507, detail=str(exc)) from exc
+
+    @app.get("/backups/{name}")
+    def download_backup(name: str, settings: Settings = Depends(get_backup_settings)):
+        path = backup_path(settings, name)
+        if path is None:
+            raise HTTPException(status_code=404, detail="no such backup")
+        return FileResponse(path, media_type="application/zip", filename=name)
 
     @app.post("/collection/{item_id}/printing", response_model=CollectionItemOut)
     def change_printing(
@@ -2928,6 +2975,7 @@ def _item_out(item: CollectionItem) -> CollectionItemOut:
         quantity=item.quantity,
         acquired_price=item.acquired_price,
         condition=item.condition,
+        own_value=item.own_value,
     )
 
 
@@ -2951,6 +2999,7 @@ def _portfolio_item_out(item: PortfolioItem) -> PortfolioItemOut:
         priced=item.priced,
         image_small=item.image_small,
         printing=item.printing,
+        own_value=item.own_value,
     )
 
 
@@ -2997,6 +3046,7 @@ _EXPORT_COLUMNS = [
     "unrealized",
     "priced",
     "notes",
+    "own_value",
 ]
 
 _EXPORT_CAVEAT = (
@@ -3097,6 +3147,7 @@ def _import_row_from_dict(row_number: int, raw: dict) -> ImportRow:
         acquired_at=_import_parse_datetime(_import_cell(raw, "acquired_at")),
         condition=_import_cell(raw, "condition"),
         notes=_import_cell(raw, "notes"),
+        own_value=_import_parse_number(_import_cell(raw, "own_value")),
     )
 
 

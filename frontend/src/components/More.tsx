@@ -12,6 +12,7 @@ import type { Watch } from "../api/types";
 import { readTheme, saveTheme, type Theme } from "../lib/theme";
 import { clearWelcomeSeen } from "../lib/welcome";
 import { useInstallPrompt } from "../lib/useInstallPrompt";
+import Backups from "./Backups";
 import InstallCard from "./InstallCard";
 
 // Decode a VAPID public key from base64url to the Uint8Array the Push API
@@ -189,6 +190,8 @@ export default function More() {
           </button>
         ))}
       </div>
+
+      <Backups />
 
       {/* Install the app as a standalone PWA. Chromium captures the prompt;
           iOS gets honest Share-sheet instructions; already-installed hides it. */}

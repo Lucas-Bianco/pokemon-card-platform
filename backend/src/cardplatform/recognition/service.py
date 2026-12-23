@@ -7,6 +7,7 @@ import dataclasses
 import logging
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from queue import SimpleQueue
 
 import numpy as np
 from PIL import Image
@@ -138,29 +139,31 @@ class RecognitionService:
         ]
 
         workers = max(1, min(4, getattr(self.settings, "batch_ocr_workers", 1) or 1))
-        # Each worker gets its own deep-copied reader (RapidOCR is not thread-safe).
-        worker_readers = [copy.deepcopy(self.reader) for _ in range(workers)]
+        # Each worker gets its own deep-copied reader (RapidOCR is not thread-safe), and
+        # takes it from a queue: picking by card number could hand one reader to two
+        # workers at once when a slow card falls behind.
+        readers: SimpleQueue = SimpleQueue()
+        for _ in range(workers):
+            readers.put(copy.deepcopy(self.reader))
+        # Looked up here, not in the workers: a database session belongs to one thread.
+        # Shared, it came back empty now and then, and the right card was dropped.
+        catalog_numbers = self._collector_numbers(
+            list({c.card_id for found in found_per_crop for c in found})
+        )
 
-        results: list[tuple[np.ndarray, RecognitionResult, CenteringResult | None]] = [
-            None  # type: ignore[list-item]
-        ] * len(quads)
+        def _job(i):
+            reader = readers.get()
+            try:
+                return self._fuse_for(crops[i], found_per_crop[i], reader, catalog_numbers)
+            finally:
+                readers.put(reader)
 
         if workers == 1 or len(quads) == 1:
-            for i in range(len(quads)):
-                result, centering = self._fuse_for(
-                    crops[i], found_per_crop[i], reader=worker_readers[0]
-                )
-                results[i] = (quads[i], result, centering)
+            fused = [_job(i) for i in range(len(quads))]
         else:
-            def _job(i):
-                return i, self._fuse_for(
-                    crops[i], found_per_crop[i], reader=worker_readers[i % workers]
-                )
-
             with ThreadPoolExecutor(max_workers=workers) as pool:
-                for i, (result, centering) in pool.map(_job, range(len(quads))):
-                    results[i] = (quads[i], result, centering)
-        return results
+                fused = list(pool.map(_job, range(len(quads))))
+        return [(quad, result, centering) for quad, (result, centering) in zip(quads, fused)]
 
     def _recognize_crop(
         self, crop: Image.Image
@@ -175,8 +178,14 @@ class RecognitionService:
         crop: Image.Image,
         found: tuple,
         reader=None,
+        catalog_numbers: dict[str, str] | None = None,
     ) -> tuple[RecognitionResult, CenteringResult | None]:
-        catalog_numbers = self._collector_numbers([c.card_id for c in found])
+        known = (
+            catalog_numbers
+            if catalog_numbers is not None
+            else self._collector_numbers([c.card_id for c in found])
+        )
+        catalog_numbers = {c.card_id: known[c.card_id] for c in found if c.card_id in known}
         # Drop index entries the catalog no longer knows about.
         candidates = tuple(c for c in found if c.card_id in catalog_numbers)
 

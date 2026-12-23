@@ -21,7 +21,7 @@ import More from "./More";
 import ReviewScans from "./ReviewScans";
 import PortfolioView from "./PortfolioView";
 import PriceLookup from "./PriceLookup";
-import ScanResult from "./ScanResult";
+import ScanResult, { type AddedCard } from "./ScanResult";
 import SealedCatalog from "./SealedCatalog";
 import SetDetail from "./SetDetail";
 import Sets from "./Sets";
@@ -47,8 +47,15 @@ export interface BulkFlow {
   note: string | null;
   variantOptions: string[];
   onCapture: (image: Blob) => void;
-  onConfirm: (i: number, acquiredPrice: number | null) => void;
-  onPick: (i: number, cardId: string, acquiredPrice: number | null) => void;
+  added?: (AddedCard | null)[];
+  onConfirm: (i: number, acquiredPrice: number | null, quantity: number) => void | Promise<unknown>;
+  onPick: (
+    i: number,
+    cardId: string,
+    acquiredPrice: number | null,
+    quantity: number,
+  ) => void | Promise<unknown>;
+  onUndo?: (i: number) => void;
   onReject: (i: number) => void;
   onRescan: (i: number) => void;
   onVariantChange: (i: number, variant: string) => void;
@@ -67,8 +74,14 @@ export interface ScanFlow {
   canAdjust: boolean;
   onCapture: (image: Blob) => void;
   onCorners: (corners: [number, number][]) => void;
-  onConfirm: (acquiredPrice: number | null) => void;
-  onPick: (cardId: string, acquiredPrice: number | null) => void;
+  // Resolve to false when the card was not saved.
+  onConfirm: (acquiredPrice: number | null, quantity: number) => void | Promise<unknown>;
+  onPick: (cardId: string, acquiredPrice: number | null, quantity: number) => void | Promise<unknown>;
+  onVariantChange?: (variant: string) => void;
+  added?: AddedCard | null;
+  /** Cards added since the app was opened. */
+  addedCount?: number;
+  onUndo?: () => void;
   onReject: () => void;
   onRescan: () => void;
   onAdjust: () => void;
@@ -488,6 +501,11 @@ function ScanPane({
       ) : (
         <>
           {!result && <CameraCapture onCapture={scan.onCapture} busy={busy} />}
+          {!result && !!scan.addedCount && (
+            <p className="muted small scan-tally" role="status">
+              {scan.addedCount === 1 ? "1 card" : `${scan.addedCount} cards`} added so far.
+            </p>
+          )}
           {!result && !firstScanDone && (
             <p className="muted small scan-first-hint">
               Line the card up in the frame. You get its name and price, then choose whether to add it.
@@ -511,16 +529,17 @@ function ScanPane({
                 result={result}
                 variant={variant}
                 scanId={scanId}
-                onConfirm={(p) => {
-                  scan.onConfirm(p);
-                  onFirstScan();
+                onConfirm={async (p, q) => {
+                  if ((await scan.onConfirm(p, q)) !== false) onFirstScan();
                 }}
-                onPick={(c, p) => {
-                  scan.onPick(c, p);
-                  onFirstScan();
+                onPick={async (c, p, q) => {
+                  if ((await scan.onPick(c, p, q)) !== false) onFirstScan();
                 }}
                 onReject={scan.onReject}
                 onRescan={scan.onRescan}
+                onVariantChange={scan.onVariantChange}
+                added={scan.added}
+                onUndo={scan.onUndo}
               />
               {card && (
                 <button
@@ -587,9 +606,11 @@ function BulkPane({ bulk }: { bulk: BulkFlow }) {
     onRescan,
     onVariantChange,
     onAddAll,
+    onUndo,
+    added = [],
   } = bulk;
 
-  const hasConfident = results.some((r) => r.status === "confident" && r.card);
+  const hasConfident = results.some((r, i) => r.status === "confident" && r.card && !added[i]);
 
   return (
     <>
@@ -607,12 +628,13 @@ function BulkPane({ bulk }: { bulk: BulkFlow }) {
                   result={r}
                   variant={variants[i] ?? "normal"}
                   scanId={scanIds[i] ?? null}
-                  onConfirm={(p) => onConfirm(i, p)}
-                  onPick={(c, p) => onPick(i, c, p)}
+                  onConfirm={(p, q) => onConfirm(i, p, q)}
+                  onPick={(c, p, q) => onPick(i, c, p, q)}
                   onReject={() => onReject(i)}
-                  onRescan={() => onRescan(i)}
+                  added={added[i]}
+                  onUndo={() => onUndo?.(i)}
                 />
-                <label className="bulk-variant">
+                <label className="bulk-variant" hidden={!!added[i]}>
                   <span>Printing</span>
                   <select
                     value={variants[i] ?? "normal"}
@@ -635,9 +657,12 @@ function BulkPane({ bulk }: { bulk: BulkFlow }) {
           </div>
           {hasConfident && (
             <button className="primary bulk-add-all" onClick={onAddAll} disabled={busy}>
-              Add all to my cards
+              {busy ? "Adding…" : "Add all to my cards"}
             </button>
           )}
+          <button className="rescan" onClick={() => onRescan(0)} disabled={busy}>
+            Scan another page
+          </button>
         </>
       )}
     </>

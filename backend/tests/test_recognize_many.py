@@ -104,3 +104,32 @@ def test_recognize_many_multiple_quads(seeded, tmp_path):
     assert len(results) == 2
     assert all(r.status == "confident" for _, r, _ in results)
     assert all(r.rectified_path is not None for _, r, _ in results)
+
+
+def test_a_page_is_read_the_same_way_every_time(seeded, tmp_path):
+    """Workers never touch the database session, and never share a reader."""
+    import threading
+    import time
+
+    main = threading.get_ident()
+    service = _service(seeded, tmp_path, _FakeIndex())
+    lookup = service._collector_numbers
+
+    def only_here(ids):
+        assert threading.get_ident() == main
+        return lookup(ids)
+
+    service._collector_numbers = only_here
+
+    class _Slow(_FakeReader):
+        def read(self, crop):
+            assert not getattr(self, "busy", False), "one reader used by two workers"
+            self.busy = True
+            time.sleep(0.03 if len(self.read_images) % 2 else 0.001)
+            self.busy = False
+            return super().read(crop)
+
+    service.reader = _Slow()
+    quad = np.array([[0, 0], [600, 0], [600, 825], [0, 825]], dtype="float32")
+    results = service.recognize_many(_crop(), [quad] * 18)
+    assert [r.card_id for _, r, _ in results] == ["base1-4"] * 18

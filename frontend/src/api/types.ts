@@ -79,6 +79,8 @@ export interface CollectionItem {
   variant: string;
   quantity: number;
   acquired_price: number | null;
+  condition?: string | null;
+  own_value?: number | null;
 }
 
 export interface Valuation {
@@ -128,6 +130,14 @@ export interface PortfolioItem {
   priced: boolean;
   image_small?: string | null;
   printing?: string | null;
+  /** What the owner says one copy is worth; market_price already uses it. */
+  own_value?: number | null;
+}
+
+export interface Backup {
+  name: string;
+  created_at: string;
+  size: number;
 }
 
 export interface PriceRefresh {

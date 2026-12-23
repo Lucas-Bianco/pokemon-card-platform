@@ -3073,3 +3073,30 @@ p.sold-comps { margin: 0; padding: var(--sp-3) var(--sp-4); }
 .printing { display: flex; flex-wrap: wrap; align-items: end; gap: var(--sp-3); margin-top: var(--sp-3); }
 .printing label { display: grid; gap: 4px; color: var(--fg-dim); font-size: 0.86rem; }
 .printing .error { flex-basis: 100%; margin: 0; }
+
+/* ----- Adding, finding and describing cards ------------------------------- */
+.add-form, .holding-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--sp-3); align-items: end; margin-top: var(--sp-3); }
+.add-form label, .holding-form label { display: grid; gap: 4px; margin: 0; color: var(--fg-dim); font-size: 0.86rem; }
+.add-form select, .add-form input, .holding-form select, .holding-form input { width: 100%; min-height: 44px; font-size: 1rem; }
+.holding-form .wide { grid-column: 1 / -1; margin: 0; }
+.holding-form a { color: var(--accent); }
+.added { margin-top: var(--sp-3); }
+.added p { margin: 0; color: var(--ok); font-size: 1.05rem; }
+.find-card { display: grid; gap: var(--sp-3); margin-top: var(--sp-3); }
+.collection-search { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin: var(--sp-4) 0 var(--sp-3); }
+.collection-search input { flex: 1 1 200px; min-width: 0; min-height: 44px; font-size: 1rem; }
+.shown-count { margin: 0 0 var(--sp-3); }
+.grade { position: absolute; top: 4px; left: 4px; padding: 2px 6px; border-radius: var(--r-1); background: var(--action); color: var(--on-action); font-size: 0.75rem; font-weight: 700; }
+.tray-warning { color: var(--warn); margin: var(--sp-3) 0 0; }
+.tray-actions[hidden], .bulk-variant[hidden] { display: none; }
+.toast-action { min-height: 44px; padding: 0 12px; border: 0; background: none; color: var(--on-action); font-weight: 700; text-decoration: underline; }
+.backup-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
+.collection-search { flex-wrap: nowrap; }
+.collection-search input { flex-basis: 0; }
+.collection-tools .sort { flex: 1 1 0; min-width: 0; }
+.collection-tools .sort select { flex: 1; min-width: 0; width: 100%; }
+@media (min-width: 720px) { .collection-tools .sort { flex: 0 1 260px; } }
+.add-form { grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.7fr) minmax(0, 1.1fr); max-width: 620px; }
+.bulk-cell .add-form { grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.1fr); }
+.backup-actions a.link { display: inline-flex; align-items: center; }
+@media (max-width: 719px) { .result .found .card-art { max-width: 168px; } }

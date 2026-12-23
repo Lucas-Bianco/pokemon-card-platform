@@ -72,7 +72,7 @@ def _snap(card_id, source, variant, market, fetched_at, source_updated_at=None):
 EXPECTED_COLUMNS = [
     "id", "card_name", "set_name", "set_id", "card_id", "variant", "quantity",
     "condition", "acquired_price", "acquired_at", "market_price",
-    "market_source", "market_source_updated_at", "unrealized", "priced", "notes",
+    "market_source", "market_source_updated_at", "unrealized", "priced", "notes", "own_value",
 ]
 
 

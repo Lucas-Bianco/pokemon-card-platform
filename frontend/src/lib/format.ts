@@ -27,6 +27,23 @@ export function finishLabel(variant: string): string {
   return FINISHES[variant] ?? variant;
 }
 
+const CONDITIONS: Record<string, string> = {
+  NM: "Near mint",
+  LP: "Lightly played",
+  MP: "Moderately played",
+  HP: "Heavily played",
+  DMG: "Damaged",
+};
+
+/** A graded card's condition is stored as the grader and grade, like "PSA 9". */
+export function isGraded(condition: string | null | undefined): boolean {
+  return /^(PSA|CGC|BGS|SGC|TAG)\b/.test(condition ?? "");
+}
+
+export function conditionLabel(condition: string): string {
+  return CONDITIONS[condition] ?? condition;
+}
+
 export function formatStaleness(sourceUpdatedAt: string | null | undefined): string {
   if (!sourceUpdatedAt) return "date unknown";
   return `as of ${sourceUpdatedAt}`;
@@ -50,6 +67,7 @@ export function sourceLabel(source: string | null | undefined): string {
   ) {
     return "TCGplayer market reference";
   }
+  if (s === "own") return "Your own value";
   if (s === "cardmarket") return "Cardmarket aggregate";
   if (s === "ebay_sold" || s === "ebay") return "eBay sold comps";
   return source;

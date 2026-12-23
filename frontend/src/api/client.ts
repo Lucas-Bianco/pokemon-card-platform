@@ -1,4 +1,6 @@
 import type {
+  Backup,
+  PortfolioItem,
   AlertCheckResult,
   AlertEvent,
   AlertType,
@@ -211,22 +213,52 @@ export async function addToCollection(
   cardId: string,
   variant: string,
   acquiredPrice?: number | null,
-): Promise<void> {
+  quantity = 1,
+): Promise<CollectionItem> {
   // acquired_price is what makes profit/loss possible later. Omitted rather than sent
-  // as 0 when unknown: the backend counts an item with no cost basis as contributing
-  // nothing to cost, whereas a literal 0 would claim the card was free.
-  const body: Record<string, unknown> = { card_id: cardId, variant, quantity: 1 };
+  // as 0 when unknown: a literal 0 would claim the card was free.
+  const body: Record<string, unknown> = { card_id: cardId, variant, quantity };
   if (acquiredPrice !== undefined && acquiredPrice !== null && !Number.isNaN(acquiredPrice)) {
     body.acquired_price = acquiredPrice;
   }
-  const response = await fetch(`${BASE}/collection`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
+  return postCollection(body);
+}
+
+/** Put a removed holding back exactly as it was. */
+export async function restoreToCollection(item: PortfolioItem, quantity: number): Promise<CollectionItem> {
+  const { card_id, variant, acquired_price, acquired_at, condition, notes, own_value } = item;
+  return postCollection({
+    card_id, variant, quantity, acquired_price, acquired_at, condition, notes, own_value,
   });
-  if (!response.ok) {
-    throw new Error(`request failed: ${response.status}`);
-  }
+}
+
+async function postCollection(body: Record<string, unknown>): Promise<CollectionItem> {
+  return expectJsonOrDetail<CollectionItem>(
+    await fetch(`${BASE}/collection`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  );
+}
+
+/** Remove copies of one holding, all of them when no quantity is given. */
+export async function removeHolding(id: number, quantity?: number): Promise<void> {
+  const q = quantity === undefined ? "" : `?quantity=${quantity}`;
+  const response = await fetch(`${BASE}/collection/${id}${q}`, { method: "DELETE" });
+  if (!response.ok) throw new Error(`request failed: ${response.status}`);
+}
+
+export async function getBackups(): Promise<Backup[]> {
+  return expectJson<Backup[]>(await fetch(`${BASE}/backups`));
+}
+
+export async function createBackup(): Promise<Backup> {
+  return expectJsonOrDetail<Backup>(await fetch(`${BASE}/backups`, { method: "POST" }));
+}
+
+export function backupUrl(name: string): string {
+  return `${BASE}/backups/${encodeURIComponent(name)}`;
 }
 
 export async function getPortfolio(): Promise<Portfolio> {
@@ -379,17 +411,18 @@ export async function patchCollectionItem(
     acquired_at?: string | null;
     condition?: string | null;
     notes?: string | null;
+    own_value?: number | null;
+    /** Change only this many copies; they get their own entry. */
+    copies?: number;
   },
 ): Promise<CollectionItem> {
-  const response = await fetch(`${BASE}/collection/${id}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(update),
-  });
-  if (!response.ok) {
-    throw new Error(`request failed: ${response.status}`);
-  }
-  return (await response.json()) as CollectionItem;
+  return expectJsonOrDetail<CollectionItem>(
+    await fetch(`${BASE}/collection/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(update),
+    }),
+  );
 }
 
 export async function removeFromCollection(

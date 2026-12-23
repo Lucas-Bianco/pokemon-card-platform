@@ -121,6 +121,10 @@ class CollectionItem(Base):
     acquired_price: Mapped[float | None] = mapped_column(Float, default=None)
     acquired_at: Mapped[datetime | None] = mapped_column(UtcDateTime, default=None)
     notes: Mapped[str | None] = mapped_column(String, default=None)
+    # What the owner says one copy is worth, and when they said so. For copies the market
+    # price does not describe, such as graded cards. Beats the market price when set.
+    own_value: Mapped[float | None] = mapped_column(Float, default=None)
+    own_value_at: Mapped[datetime | None] = mapped_column(UtcDateTime, default=None)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=_utcnow)
 
     card: Mapped[Card] = relationship()

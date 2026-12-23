@@ -7,15 +7,22 @@ import {
   correctScan,
   recognize,
   recordScan,
+  removeHolding,
 } from "./api/client";
-import type { RecognizeResponse } from "./api/types";
+import type { CollectionItem, RecognizeResponse } from "./api/types";
 import AppShell from "./components/AppShell";
+import type { AddedCard } from "./components/ScanResult";
 import { useToast } from "./components/Toast";
 
 const VARIANT = "normal";
 
-// The variant picker offered per bulk cell. The single-card path hardcodes
-// VARIANT="normal"; bulk repeats the same option set so a per-cell override is
+const NOT_ADDED = "That card was not added. Check that your computer is on, then try again.";
+
+function asAdded(item: CollectionItem, quantity: number): AddedCard {
+  return { itemId: item.id, name: item.card_name, quantity };
+}
+
+// The variant picker offered per bulk cell. Bulk repeats the same option set so a per-cell override is
 // always one of the strings the price/grading endpoints accept. Kept small —
 // these are the three TCGplayer variants the backend resolves.
 const BULK_VARIANTS = ["normal", "holofoil", "reverseHolofoil"];
@@ -36,6 +43,10 @@ export default function App() {
   // than making the user take the photo again.
   const [lastImage, setLastImage] = useState<Blob | null>(null);
   const [adjusting, setAdjusting] = useState(false);
+  const [variant, setVariant] = useState(VARIANT);
+  // What this result put in the collection; null until it is saved, and after an undo.
+  const [added, setAdded] = useState<AddedCard | null>(null);
+  const [addedCount, setAddedCount] = useState(0);
 
   // --- Bulk mode (Phase 4) --------------------------------------------------
   // Additive: the single-card state above is untouched. `mode` defaults to
@@ -53,6 +64,7 @@ export default function App() {
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkError, setBulkError] = useState<string | null>(null);
   const [bulkNote, setBulkNote] = useState<string | null>(null);
+  const [bulkAdded, setBulkAdded] = useState<(AddedCard | null)[]>([]);
 
   // Shared by the initial capture and the corner re-submission, so a corner-adjusted
   // scan is logged exactly like any other — the scan log is the project's only source
@@ -64,6 +76,8 @@ export default function App() {
     try {
       const response = await recognize(image, { rectify: true, variant: VARIANT, corners });
       setResult(response);
+      setVariant(VARIANT);
+      setAdded(null);
       // Log every scan, including failures — the not_found cases are the ones worth
       // studying, and this is the project's only source of real-photo ground truth.
       const scan = await recordScan(image, response).catch(() => null);
@@ -91,30 +105,55 @@ export default function App() {
     [lastImage, runRecognition],
   );
 
-  const handleConfirm = useCallback(
-    async (acquiredPrice: number | null) => {
-      if (result?.card) {
-        await addToCollection(result.card.id, VARIANT, acquiredPrice).catch(() => null);
-        setNote(`Added ${result.card.name} to your cards.`);
-        toast("Added to your cards", "success");
+  // Says "added" only once the server has saved it. Resolves to whether it was.
+  const add = useCallback(
+    async (cardId: string, acquiredPrice: number | null, quantity: number) => {
+      setError(null);
+      setNote(null);
+      try {
+        const item = await addToCollection(cardId, variant, acquiredPrice, quantity);
+        setAdded(asAdded(item, quantity));
+        setAddedCount((n) => n + quantity);
+        return true;
+      } catch {
+        setError(NOT_ADDED);
+        return false;
       }
-      if (scanId !== null) await confirmScan(scanId).catch(() => null);
     },
-    [result, scanId, toast],
+    [variant],
+  );
+
+  const handleConfirm = useCallback(
+    async (acquiredPrice: number | null, quantity: number) => {
+      if (!result?.card || !(await add(result.card.id, acquiredPrice, quantity))) return false;
+      if (scanId !== null) await confirmScan(scanId).catch(() => null);
+      return true;
+    },
+    [result, scanId, add],
   );
 
   const handlePick = useCallback(
-    async (cardId: string, acquiredPrice: number | null) => {
-      await addToCollection(cardId, VARIANT, acquiredPrice).catch(() => null);
+    async (cardId: string, acquiredPrice: number | null, quantity: number) => {
+      if (!(await add(cardId, acquiredPrice, quantity))) return false;
       if (scanId !== null) await correctScan(scanId, cardId).catch(() => null);
-      setNote("Added. Your correction is saved with the scan.");
+      return true;
     },
-    [scanId],
+    [scanId, add],
   );
 
-  const handleReject = useCallback(() => {
-    setNote("Marked as wrong. Scan it again, or try a darker background.");
-  }, []);
+  const handleUndo = useCallback(async () => {
+    if (!added) return;
+    try {
+      await removeHolding(added.itemId, added.quantity);
+      setAdded(null);
+      setAddedCount((n) => n - added.quantity);
+      setError(null);
+    } catch {
+      setError("That was not undone. You can remove the card under My cards.");
+    }
+  }, [added]);
+
+  const handleReject = useCallback(() => setError(null), []);
 
   const handleRescan = useCallback(() => {
     setResult(null);
@@ -123,6 +162,8 @@ export default function App() {
     setError(null);
     setLastImage(null);
     setAdjusting(false);
+    setVariant(VARIANT);
+    setAdded(null);
   }, []);
 
   // Switching modes clears the other mode's state so a stale single-card result
@@ -137,11 +178,13 @@ export default function App() {
         setError(null);
         setLastImage(null);
         setAdjusting(false);
+        setAdded(null);
       } else {
         setBulkResults([]);
         setBulkBatchId(null);
         setBulkScanIds([]);
         setBulkVariants([]);
+    setBulkAdded([]);
         setBulkLogStatus([]);
         setBulkError(null);
         setBulkNote(null);
@@ -163,6 +206,7 @@ export default function App() {
     setBulkResults([]);
     setBulkScanIds([]);
     setBulkVariants([]);
+    setBulkAdded([]);
     setBulkLogStatus([]);
     setBulkBatchId(null);
     try {
@@ -172,6 +216,7 @@ export default function App() {
       setBulkBatchId(response.batch_id);
       setBulkScanIds(new Array(n).fill(null));
       setBulkVariants(new Array(n).fill(VARIANT));
+      setBulkAdded(new Array(n).fill(null));
       setBulkLogStatus(new Array(n).fill(null));
       // Log each card in parallel; settle each cell's status independently so
       // one slow/failed POST never blocks the others or the grid render.
@@ -216,38 +261,63 @@ export default function App() {
     [runBulkRecognition],
   );
 
-  const handleBulkConfirm = useCallback(
-    async (i: number, acquiredPrice: number | null) => {
-      const res = bulkResults[i];
-      const variant = bulkVariants[i] ?? VARIANT;
-      if (res?.card) {
-        await addToCollection(res.card.id, variant, acquiredPrice).catch(() => null);
-        setBulkNote(`Added ${res.card.name} to your cards.`);
-      }
-      const scanId = bulkScanIds[i];
-      if (scanId !== null && scanId !== undefined) {
-        await confirmScan(scanId).catch(() => null);
+  const setCellAdded = useCallback((i: number, value: AddedCard | null) => {
+    setBulkAdded((prev) => prev.map((a, at) => (at === i ? value : a)));
+  }, []);
+
+  const bulkAdd = useCallback(
+    async (i: number, cardId: string, acquiredPrice: number | null, quantity: number) => {
+      setBulkError(null);
+      setBulkNote(null);
+      try {
+        const item = await addToCollection(cardId, bulkVariants[i] ?? VARIANT, acquiredPrice, quantity);
+        setCellAdded(i, asAdded(item, quantity));
+        return true;
+      } catch {
+        setBulkError(NOT_ADDED);
+        return false;
       }
     },
-    [bulkResults, bulkVariants, bulkScanIds],
+    [bulkVariants, setCellAdded],
+  );
+
+  const handleBulkConfirm = useCallback(
+    async (i: number, acquiredPrice: number | null, quantity: number) => {
+      const card = bulkResults[i]?.card;
+      if (!card || !(await bulkAdd(i, card.id, acquiredPrice, quantity))) return false;
+      const scanId = bulkScanIds[i] ?? null;
+      if (scanId !== null) await confirmScan(scanId).catch(() => null);
+      return true;
+    },
+    [bulkResults, bulkScanIds, bulkAdd],
   );
 
   const handleBulkPick = useCallback(
-    async (i: number, cardId: string, acquiredPrice: number | null) => {
-      const variant = bulkVariants[i] ?? VARIANT;
-      await addToCollection(cardId, variant, acquiredPrice).catch(() => null);
-      const scanId = bulkScanIds[i];
-      if (scanId !== null && scanId !== undefined) {
-        await correctScan(scanId, cardId).catch(() => null);
-      }
-      setBulkNote("Added. Your correction is saved with the scan.");
+    async (i: number, cardId: string, acquiredPrice: number | null, quantity: number) => {
+      if (!(await bulkAdd(i, cardId, acquiredPrice, quantity))) return false;
+      const scanId = bulkScanIds[i] ?? null;
+      if (scanId !== null) await correctScan(scanId, cardId).catch(() => null);
+      return true;
     },
-    [bulkVariants, bulkScanIds],
+    [bulkScanIds, bulkAdd],
   );
 
-  const handleBulkReject = useCallback((i: number) => {
-    setBulkNote(`Card ${i + 1} marked wrong. Scan it again, or try a darker background.`);
-  }, []);
+  const handleBulkUndo = useCallback(
+    async (i: number) => {
+      const cell = bulkAdded[i];
+      if (!cell) return;
+      try {
+        await removeHolding(cell.itemId, cell.quantity);
+        setCellAdded(i, null);
+        setBulkNote(null);
+      } catch {
+        setBulkError("That was not undone. You can remove the card under My cards.");
+      }
+    },
+    [bulkAdded, setCellAdded],
+  );
+
+  const handleBulkReject = useCallback(() => setBulkError(null), []);
 
   // Per-cell rescan is not feasible without per-cell crops, so a per-cell
   // "Scan another" resets the whole batch — the user re-shoots the page. This
@@ -257,6 +327,7 @@ export default function App() {
     setBulkBatchId(null);
     setBulkScanIds([]);
     setBulkVariants([]);
+    setBulkAdded([]);
     setBulkLogStatus([]);
     setBulkError(null);
     setBulkNote(null);
@@ -270,25 +341,32 @@ export default function App() {
     });
   }, []);
 
-  // Bulk-add: one call per distinct (card_id, variant) among confident results.
-  // The store merges duplicates on its side. No acquired price is fabricated —
-  // the per-cell "add to collection" affordance collects one when known; bulk-add
-  // is the quick path for a fresh binder page and leaves the cost basis null.
+  // Every sure result that is not in the collection yet, one at a time so two copies of
+  // a card count as two. A failure stops nothing and is counted, never reported as added.
   const handleBulkAddAll = useCallback(async () => {
-    const seen = new Set<string>();
+    setBulkBusy(true);
+    setBulkError(null);
+    setBulkNote(null);
+    let done = 0;
+    let failed = 0;
     for (let i = 0; i < bulkResults.length; i++) {
-      const res = bulkResults[i];
-      if (res.status !== "confident" || !res.card) continue;
-      const variant = bulkVariants[i] ?? VARIANT;
-      const key = `${res.card.id}|${variant}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      await addToCollection(res.card.id, variant, null).catch(() => null);
+      const { status, card } = bulkResults[i];
+      if (status !== "confident" || !card || bulkAdded[i]) continue;
+      try {
+        setCellAdded(i, asAdded(await addToCollection(card.id, bulkVariants[i] ?? VARIANT, null), 1));
+        done += 1;
+      } catch {
+        failed += 1;
+      }
     }
-    const added = seen.size;
-    setBulkNote(added > 0 ? `Added ${added} card${added === 1 ? "" : "s"} to your cards.` : "No confident cards to add.");
-    if (added > 0) toast(`Added ${added} card${added === 1 ? "" : "s"} to your cards.`, "success");
-  }, [bulkResults, bulkVariants, toast]);
+    setBulkBusy(false);
+    const cards = (n: number) => `${n} card${n === 1 ? "" : "s"}`;
+    if (done > 0) {
+      setBulkNote(`Added ${cards(done)} to your cards.`);
+      toast(`Added ${cards(done)} to your cards.`, "success");
+    }
+    if (failed > 0) setBulkError(`${cards(failed)} could not be added. Try again.`);
+  }, [bulkResults, bulkVariants, bulkAdded, setCellAdded, toast]);
 
   const canAdjust =
     lastImage !== null && (result?.status === "not_found" || result?.status === "ambiguous");
@@ -297,8 +375,12 @@ export default function App() {
     <AppShell
       scan={{
         result,
-        variant: VARIANT,
+        variant,
         scanId,
+        added,
+        addedCount,
+        onUndo: handleUndo,
+        onVariantChange: setVariant,
         busy,
         error,
         note,
@@ -327,6 +409,8 @@ export default function App() {
               busy: bulkBusy,
               error: bulkError,
               note: bulkNote,
+              added: bulkAdded,
+              onUndo: handleBulkUndo,
               variantOptions: BULK_VARIANTS,
               onCapture: handleBulkCapture,
               onConfirm: handleBulkConfirm,

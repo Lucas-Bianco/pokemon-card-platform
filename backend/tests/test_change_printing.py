@@ -51,9 +51,42 @@ def test_rows_with_different_prices_paid_are_never_merged(client, store):
     item = store.add("sv9-19", acquired_price=1.0)
     store.add("sv9-19", variant="reverseHolofoil", acquired_price=9.0)
     response = client.post(f"/collection/{item.id}/printing", json={"variant": "reverseHolofoil"})
-    assert response.status_code == 409
-    assert "different price paid" in response.json()["detail"]
-    assert rows(store) == [("normal", 1, 1.0), ("reverseHolofoil", 1, 9.0)]
+    assert response.status_code == 200
+    assert rows(store) == [("reverseHolofoil", 1, 1.0), ("reverseHolofoil", 1, 9.0)]
+
+
+def test_patch_changes_only_what_was_sent(client, store):
+    item = store.add("sv9-19", quantity=2, acquired_price=1.5, notes="gift")
+    url = f"/collection/{item.id}"
+    assert client.patch(url, json={"condition": "LP"}).json()["acquired_price"] == 1.5
+    assert client.patch(url, json={"acquired_price": None}).json()["condition"] == "LP"
+    for bad in ({"own_value": 0}, {"own_value": -1}, {"acquired_price": -1}, {"copies": 0}):
+        assert client.patch(url, json=bad).status_code == 422
+    assert client.patch(url, json={"own_value": 5, "copies": 3}).status_code == 409
+    assert rows(store) == [("normal", 2, None)]
+
+
+def test_delete_touches_only_the_named_row(client, store):
+    store.add("sv9-19", quantity=2, acquired_price=1.0)
+    second = store.add("sv9-19", quantity=2, acquired_price=2.0)
+    assert client.delete(f"/collection/{second.id}?quantity=1").status_code == 204
+    assert rows(store) == [("normal", 2, 1.0), ("normal", 1, 2.0)]
+    assert client.delete(f"/collection/{second.id}").status_code == 204
+    assert client.delete(f"/collection/{second.id}").status_code == 404
+    assert rows(store) == [("normal", 2, 1.0)]
+
+
+def test_putting_a_removed_card_back_restores_all_of_it(client, store):
+    body = {
+        "card_id": "sv9-19", "variant": "holofoil", "quantity": 2, "acquired_price": 3.0,
+        "condition": "PSA 9", "notes": "gift", "acquired_at": "2025-01-02T00:00:00Z", "own_value": 40.0,
+    }
+    client.post("/collection", json=body)
+    row = client.get("/collection/portfolio").json()["items"][0]
+    assert row["acquired_at"].startswith("2025-01-02")
+    assert {k: row[k] for k in body if k != "acquired_at"} == {
+        k: v for k, v in body.items() if k != "acquired_at"
+    }
 
 
 def test_bad_requests_change_nothing(client, store):

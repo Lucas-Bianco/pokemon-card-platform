@@ -4,11 +4,21 @@ import {
   getPriceHistory,
   getPortfolio,
   patchCollectionItem,
-  removeFromCollection,
+  removeHolding,
+  restoreToCollection,
 } from "../api/client";
 import type { Portfolio, PortfolioItem, PricePoint } from "../api/types";
-import { finishLabel, formatMoney, formatStaleness, sourceLabel } from "../lib/format";
+import {
+  conditionLabel,
+  finishLabel,
+  formatMoney,
+  formatStaleness,
+  isGraded,
+  sourceLabel,
+} from "../lib/format";
 import CardArt from "./CardArt";
+import HoldingForm from "./HoldingForm";
+import { useToast } from "./Toast";
 import InsuranceValue from "./InsuranceValue";
 import Diversification from "./Diversification";
 import PortfolioHistoryChart from "./PortfolioHistoryChart";
@@ -29,6 +39,7 @@ interface Props {
 
 type Sort = "newest" | "value" | "name" | "set";
 type Layout = "pages" | "list";
+type Show = "all" | "unpriced" | "doubles" | "graded";
 
 const LAYOUT_KEY = "cardplatform_collection_layout";
 const POCKETS = 9;
@@ -39,6 +50,43 @@ function readLayout(): Layout {
   } catch {
     return "pages";
   }
+}
+
+const VIEW_KEY = "cardplatform_collection_view";
+const FRESH_VIEW: { query: string; show: Show; sort: Sort } = { query: "", show: "all", sort: "newest" };
+
+/** The search, filter and order last used, so opening a card and coming back keeps them. */
+function readView(): typeof FRESH_VIEW {
+  try {
+    return { ...FRESH_VIEW, ...JSON.parse(sessionStorage.getItem(VIEW_KEY) ?? "{}") };
+  } catch {
+    return FRESH_VIEW;
+  }
+}
+
+/** Lower case without accents, so "flabebe" finds Flabébé. */
+function plain(text: string): string {
+  return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
+/** Every word typed has to appear somewhere on the card: "charizard base", "151 holo". */
+function matches(item: PortfolioItem, query: string, show: Show): boolean {
+  if (show === "unpriced" && item.market_price !== null) return false;
+  if (show === "doubles" && item.quantity < 2) return false;
+  if (show === "graded" && !isGraded(item.condition)) return false;
+  const text = plain(
+    [
+      item.card_name,
+      item.set_name,
+      item.card_id.slice(item.card_id.lastIndexOf("-") + 1),
+      finishLabel(item.printing ?? item.variant),
+      item.condition ? `${item.condition} ${conditionLabel(item.condition)}` : "",
+      item.notes ?? "",
+    ].join(" "),
+  );
+  return plain(query)
+    .split(/\s+/)
+    .every((word) => text.includes(word));
 }
 
 function sortItems(items: PortfolioItem[], sort: Sort): PortfolioItem[] {
@@ -69,7 +117,21 @@ export default function PortfolioView({ onOpenCard, onScan }: Props) {
   // Prefill for the sold-lot "Log a sale" form, handed down from a holding
   // row's "Log sale" button. Cleared once the SoldLedger consumes it.
   const [layout, setLayout] = useState<Layout>(readLayout);
-  const [sort, setSort] = useState<Sort>("newest");
+  const [view, setView] = useState(readView);
+  const { query, show, sort } = view;
+  const [detailsFor, setDetailsFor] = useState<number | null>(null);
+  const { toast } = useToast();
+
+  function changeView(change: Partial<typeof FRESH_VIEW>) {
+    const next = { ...view, ...change };
+    setView(next);
+    setOpenId(null);
+    try {
+      sessionStorage.setItem(VIEW_KEY, JSON.stringify(next));
+    } catch {
+      /* It still holds while this page is open. */
+    }
+  }
   // The card taken out of its pocket: its details show in the tray.
   const [openId, setOpenId] = useState<number | null>(null);
   const [salePrefill, setSalePrefill] = useState<SoldPrefill | null>(null);
@@ -100,15 +162,23 @@ export default function PortfolioView({ onOpenCard, onScan }: Props) {
   }, []);
 
   const handleRemove = useCallback(
-    async (item: PortfolioItem) => {
+    async (item: PortfolioItem, quantity: number) => {
       try {
-        await removeFromCollection(item.card_id, item.variant, item.quantity);
-        await load();
+        await removeHolding(item.id, quantity);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Could not remove the card.");
+        return;
       }
+      toast(`Removed ${quantity > 1 ? `${quantity} × ` : ""}${item.card_name}`, "info", {
+        label: "Undo",
+        run: () =>
+          void restoreToCollection(item, quantity)
+            .then(load)
+            .catch(() => setError(`${item.card_name} was not put back. Scan or search for it to add it again.`)),
+      });
+      await load();
     },
-    [load],
+    [load, toast],
   );
 
   const startEdit = useCallback((item: PortfolioItem) => {
@@ -142,11 +212,14 @@ export default function PortfolioView({ onOpenCard, onScan }: Props) {
   // state a value for a collection that does not exist, so the figures wait for a card.
   const hasHoldings = (portfolio?.items?.length ?? 0) > 0;
   const items = useMemo(() => sortItems(portfolio?.items ?? [], sort), [portfolio, sort]);
+  const shown = useMemo(() => items.filter((i) => matches(i, query, show)), [items, query, show]);
+  const narrowed = query.trim() !== "" || show !== "all";
+  const shownWorth = shown.reduce((sum, i) => sum + (i.market_price ?? 0) * i.quantity, 0);
   const pages = useMemo(() => {
     const out: PortfolioItem[][] = [];
-    for (let i = 0; i < items.length; i += POCKETS) out.push(items.slice(i, i + POCKETS));
+    for (let i = 0; i < shown.length; i += POCKETS) out.push(shown.slice(i, i + POCKETS));
     return out;
-  }, [items]);
+  }, [shown]);
   const oldPrices = items.filter((i) => isOld(i.market_source_updated_at)).length;
   const gainCards = items.filter((i) => i.unrealized !== null).length;
   const copies = items.reduce((n, i) => n + i.quantity, 0);
@@ -159,6 +232,7 @@ export default function PortfolioView({ onOpenCard, onScan }: Props) {
     });
     setEditing(null);
     setHistoryFor(null);
+    setDetailsFor(null);
   }, []);
 
   useEffect(() => {
@@ -238,6 +312,11 @@ export default function PortfolioView({ onOpenCard, onScan }: Props) {
         <button className="link" onClick={() => startEdit(item)}>
           Edit price paid
         </button>
+        {openId === item.id && (
+          <button className="link" onClick={() => setDetailsFor(item.id)}>
+            Condition and value
+          </button>
+        )}
         <button
           className="link"
           onClick={() => {
@@ -252,7 +331,7 @@ export default function PortfolioView({ onOpenCard, onScan }: Props) {
         >
           Log a sale
         </button>
-        <RemoveButton item={item} onRemove={() => void handleRemove(item)} />
+        <RemoveButton item={item} onRemove={(n) => void handleRemove(item, n)} />
       </>
     );
   }
@@ -348,7 +427,15 @@ export default function PortfolioView({ onOpenCard, onScan }: Props) {
           </p>
           <PriceUpdater onUpdated={load} />
 
-          <div className="collection-tools">
+          <div className="collection-search">
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => changeView({ query: e.target.value })}
+              placeholder="Search your cards"
+              aria-label="Search your cards"
+              autoComplete="off"
+            />
             <div className="segmented" role="group" aria-label="Layout">
               <button aria-pressed={layout === "pages"} onClick={() => chooseLayout("pages")}>
                 Pages
@@ -357,9 +444,21 @@ export default function PortfolioView({ onOpenCard, onScan }: Props) {
                 List
               </button>
             </div>
+          </div>
+
+          <div className="collection-tools">
+            <label className="sort">
+              <span>Show</span>
+              <select value={show} onChange={(e) => changeView({ show: e.target.value as Show })}>
+                <option value="all">All cards</option>
+                <option value="unpriced">No price yet</option>
+                <option value="doubles">More than one copy</option>
+                <option value="graded">Graded</option>
+              </select>
+            </label>
             <label className="sort">
               <span>Sort</span>
-              <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+              <select value={sort} onChange={(e) => changeView({ sort: e.target.value as Sort })}>
                 <option value="newest">Newest first</option>
                 <option value="value">Highest price</option>
                 <option value="name">Name</option>
@@ -368,7 +467,20 @@ export default function PortfolioView({ onOpenCard, onScan }: Props) {
             </label>
           </div>
 
-          {layout === "pages" ? (
+          {narrowed && (
+            <p className="muted small shown-count" role="status">
+              {shown.length === 0
+                ? "None of your cards match."
+                : `${plural(shown.reduce((n, i) => n + i.quantity, 0), "card")}${
+                    shown.some((i) => i.priced) ? `, worth ${formatMoney(shownWorth)}` : ""
+                  }.`}{" "}
+              <button className="link" onClick={() => changeView({ query: "", show: "all" })}>
+                Show all
+              </button>
+            </p>
+          )}
+
+          {shown.length === 0 ? null : layout === "pages" ? (
             <div className="binder-pages">
               {pages.map((page, p) => (
                 <div className="binder-sheet" key={p} role="group" aria-label={`Page ${p + 1} of ${pages.length}`}>
@@ -378,19 +490,21 @@ export default function PortfolioView({ onOpenCard, onScan }: Props) {
                       id={`pocket-${item.id}`}
                       className="pocket"
                       aria-pressed={openId === item.id}
-                      aria-label={`${item.card_name}, ${item.set_name}, ${item.quantity === 1 ? "1 copy" : `${item.quantity} copies`}, ${item.market_price === null ? "no price yet" : formatMoney(item.market_price)}`}
+                      aria-label={`${item.card_name}, ${item.set_name}, ${item.quantity === 1 ? "1 copy" : `${item.quantity} copies`}${isGraded(item.condition) ? `, ${item.condition}` : ""}, ${item.market_price === null ? "no price yet" : formatMoney(item.market_price)}`}
                       onClick={() => {
                         if (openId === item.id) {
                           closeTray();
                         } else {
                           setEditing(null);
                           setHistoryFor(null);
+                          setDetailsFor(null);
                           setOpenId(item.id);
                         }
                       }}
                     >
                       <span className="sleeve">
                         <CardArt src={item.image_small} name={item.card_name} />
+                        {isGraded(item.condition) && <span className="grade">{item.condition}</span>}
                         {item.quantity > 1 && <span className="copies">×{item.quantity}</span>}
                       </span>
                       <span className="pocket-price">
@@ -424,7 +538,7 @@ export default function PortfolioView({ onOpenCard, onScan }: Props) {
                   </tr>
                 </thead>
                 <tbody>
-                  {items.map((item) => (
+                  {shown.map((item) => (
                     <Fragment key={item.id}>
                       <tr className="holding-row">
                         <td data-label="Copies">{item.quantity}</td>
@@ -496,9 +610,26 @@ export default function PortfolioView({ onOpenCard, onScan }: Props) {
                   {sourceLabel(openItem.market_source)}, {formatStaleness(openItem.market_source_updated_at)}
                 </p>
               )}
-              <PrintingPicker item={openItem} onChanged={load} />
+              {isGraded(openItem.condition) && openItem.own_value == null && detailsFor !== openItem.id && (
+                <p className="small tray-warning">
+                  {openItem.market_price === null ? "There is no" : "This is an ungraded"} price. Tap
+                  Condition and value to say what your {openItem.condition} is worth.
+                </p>
+              )}
+              {detailsFor === openItem.id ? (
+                <HoldingForm
+                  item={openItem}
+                  onCancel={() => setDetailsFor(null)}
+                  onSaved={async () => {
+                    setDetailsFor(null);
+                    await load();
+                  }}
+                />
+              ) : (
+                <PrintingPicker item={openItem} onChanged={load} />
+              )}
               {renderHistory(openItem)}
-              <div className="tray-actions">
+              <div className="tray-actions" hidden={detailsFor === openItem.id}>
                 {onOpenCard && editing !== openItem.id && (
                   <button
                     className="primary"
@@ -605,8 +736,10 @@ function Tray({
           </h2>
           <p className="muted small">
             {item.set_name}, {finishLabel(item.printing ?? item.variant).toLowerCase()}
+            {item.condition ? `, ${isGraded(item.condition) ? item.condition : conditionLabel(item.condition).toLowerCase()}` : ""}
             {item.quantity > 1 ? `, ${item.quantity} copies` : ""}
           </p>
+          {item.notes && <p className="muted small">{item.notes}</p>}
         </div>
         <button className="tray-close" onClick={onClose} aria-label="Close">
           ×
@@ -617,8 +750,8 @@ function Tray({
   );
 }
 
-/** Asks once more before a card leaves the collection; there is no undo. */
-function RemoveButton({ item, onRemove }: { item: PortfolioItem; onRemove: () => void }) {
+/** Asks once more before a card leaves the collection, and how many when there are several. */
+function RemoveButton({ item, onRemove }: { item: PortfolioItem; onRemove: (quantity: number) => void }) {
   const [asking, setAsking] = useState(false);
   if (!asking) {
     return (
@@ -629,7 +762,18 @@ function RemoveButton({ item, onRemove }: { item: PortfolioItem; onRemove: () =>
   }
   return (
     <span className="confirm" role="group" aria-label={`Remove ${item.card_name}?`}>
-      <button className="link danger" onClick={onRemove}>
+      {item.quantity > 1 && (
+        <button
+          className="link danger"
+          onClick={() => {
+            setAsking(false);
+            onRemove(1);
+          }}
+        >
+          Just one
+        </button>
+      )}
+      <button className="link danger" onClick={() => onRemove(item.quantity)}>
         {item.quantity > 1 ? `Yes, remove all ${item.quantity}` : "Yes, remove it"}
       </button>
       <button className="link" onClick={() => setAsking(false)}>

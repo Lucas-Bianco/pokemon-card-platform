@@ -270,14 +270,46 @@ def test_add_now_stamps_acquired_at_on_new_rows(store):
     assert item.acquired_at >= before
 
 
-def test_add_merge_does_not_overwrite_existing_acquired_at(store):
-    """A top-up is not a new purchase: the original acquisition date stays, and the new
-    acquired_price is ignored on merge (the per-(card, variant) row keeps its cost basis)."""
-    item = store.add("base1-4", variant="holofoil", quantity=1, acquired_price=10.0)
-    first_at = item.acquired_at
+def test_a_copy_bought_at_another_price_gets_its_own_row(store):
+    """Neither price is dropped, and an unknown price is not given the first one's cost."""
+    for paid in (10.0, 99.0, None, 10.0):
+        store.add("base1-4", variant="holofoil", acquired_price=paid)
+    assert [(i.quantity, i.acquired_price) for i in store.list_items()] == [
+        (2, 10.0), (1, 99.0), (1, None),
+    ]
 
-    store.add("base1-4", variant="holofoil", quantity=1, acquired_price=99.0)
 
-    refreshed = store.list_items()[0]
-    assert refreshed.acquired_at == first_at
-    assert refreshed.acquired_price == 10.0
+def test_topping_up_keeps_the_first_date_and_both_notes(store):
+    first_at = store.add("base1-4", notes="gift").acquired_at
+    item = store.add("base1-4", notes="trade")
+    assert (item.quantity, item.acquired_at, item.notes) == (2, first_at, "gift; trade")
+
+
+def test_own_value_beats_the_market_price_and_says_so(seeded, store):
+    snapshot(seeded, "base1-4", "tcgplayer", "holofoil", market=100.0)
+    item = store.add("base1-4", variant="holofoil", quantity=2, acquired_price=60.0)
+    graded = store.update(item.id, {"condition": "PSA 9", "own_value": 3000.0}, copies=1)
+    raw, slab = store.portfolio().items
+    assert (raw.quantity, raw.own_value, raw.market_source) == (1, None, "tcgplayer")
+    assert (slab.id, slab.quantity, slab.condition) == (graded.id, 1, "PSA 9")
+    assert (slab.market_price, slab.market_source, slab.unrealized) == (3000.0, "own", 2940.0)
+    assert slab.market_source_updated_at
+    total = raw.market_price + 3000.0
+    assert store.total_value().market_value == total
+    assert store.insurance_value().median == total
+    assert store.diversification().priced_total == total
+
+    # A raw copy scanned later must not become a second PSA 9.
+    store.add("base1-4", variant="holofoil", acquired_price=60.0)
+    assert [(i.quantity, i.condition) for i in store.list_items()] == [(2, None), (1, "PSA 9")]
+
+    store.update(graded.id, {"own_value": None})
+    assert store.list_items()[1].own_value_at is None
+    assert store.total_value().market_value == raw.market_price * 3
+
+
+def test_own_value_gives_an_unpriced_card_a_worth(store):
+    item = store.add("base1-58")
+    assert store.total_value().unpriced_items == 1
+    store.update(item.id, {"own_value": 5.0})
+    assert (store.total_value().unpriced_items, store.total_value().market_value) == (0, 5.0)
