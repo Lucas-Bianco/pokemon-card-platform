@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from cardplatform.config import Settings, settings as default_settings
 from cardplatform.db.models import Card
 from cardplatform.grading.centering import CenteringResult, measure_centering
+from cardplatform.recognition.advice import photo_problem
 from cardplatform.recognition.detectors import detect_candidates
 from cardplatform.recognition.fusion import FusionConfig, fuse
 from cardplatform.recognition.rectify import rectify_from_corners
@@ -84,6 +85,7 @@ class RecognitionService:
                     candidates=(),
                     ocr=OcrReading(),
                     visual_margin=0.0,
+                    photo_problem=photo_problem(image, is_card=False),
                 ),
                 None,
             )
@@ -217,7 +219,11 @@ class RecognitionService:
             if self.persist_crops and result.status != "not_found"
             else None
         )
-        result = dataclasses.replace(result, rectified_path=rectified_path)
+        result = dataclasses.replace(
+            result,
+            rectified_path=rectified_path,
+            photo_problem=None if result.status == "confident" else photo_problem(crop),
+        )
         # Measured once, on the winning crop only — the losing proposals were never
         # the card, so measuring them would be pure waste.
         return result, measure_centering(crop)

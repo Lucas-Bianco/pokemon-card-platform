@@ -59,6 +59,8 @@ export interface RecognizeResponse {
   // to POST /scans and record it on the scan_logs row. Optional on the TS side
   // only to keep existing mock literals compiling; the backend always sends it.
   rectified_path?: string | null;
+  /** Why it is unsure, when something measured explains it. */
+  reason?: "lookalikes" | "blurry" | "dark" | null;
 }
 
 // Phase 4 bulk cataloger: one binder-page photo → N independent scan verdicts.
@@ -132,6 +134,8 @@ export interface PortfolioItem {
   printing?: string | null;
   /** What the owner says one copy is worth; market_price already uses it. */
   own_value?: number | null;
+  /** Comes in more than one printing, and nobody has said which this is. */
+  printing_unsure?: boolean;
 }
 
 export interface Backup {

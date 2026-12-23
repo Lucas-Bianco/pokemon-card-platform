@@ -54,6 +54,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     label: "More",
     views: [
       { view: "more", label: "Settings", desc: "Appearance, notifications and watched cards" },
+      { view: "printings", label: "Check printings", desc: "Say which of your cards are reverse holos" },
       { view: "review", label: "Check old scans", desc: "Tell the app which card was in each old photo" },
     ],
   },

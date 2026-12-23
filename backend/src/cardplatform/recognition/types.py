@@ -54,3 +54,5 @@ class RecognitionResult:
     # or None when no crop was produced (not_found) or persistence failed. Optional so
     # existing callers that construct a result without it stay compatible.
     rectified_path: str | None = None
+    # "blurry" or "dark" when the photo itself explains a result that is not confident.
+    photo_problem: str | None = None

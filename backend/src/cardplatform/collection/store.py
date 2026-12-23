@@ -61,6 +61,8 @@ class PortfolioItem:
     image_small: str | None = None
     # What `variant` means for this card: "normal" on a holo-only card is the holo.
     printing: str | None = None
+    # The card exists in more than one printing and nobody has said which this is.
+    printing_unsure: bool = False
     own_value: float | None = None
 
 
@@ -437,6 +439,8 @@ class CollectionStore:
         else:
             item.quantity += quantity
             _join_notes(item, notes)
+            if variant == "normal":
+                item.printing_checked_at = None  # nobody has looked at the new copies
         self.session.commit()
         return item
 
@@ -1027,7 +1031,11 @@ class CollectionStore:
         moving = item.quantity if quantity is None else quantity
         if not 1 <= moving <= item.quantity:
             raise ValueError(f"You have {item.quantity} of these.")
+        now = datetime.now(timezone.utc)
         if variant == item.variant:
+            if moving == item.quantity:
+                item.printing_checked_at = now
+                self.session.commit()
             return item
 
         target = self._twin(
@@ -1035,10 +1043,12 @@ class CollectionStore:
         )
         if target is None and moving == item.quantity:
             item.variant = variant
+            item.printing_checked_at = now
             self.session.commit()
             return item
         if target is None:
             target = self._clone(item, variant, moving)
+            target.printing_checked_at = now
         else:
             target.quantity += moving
             _join_notes(target, item.notes)
@@ -1085,6 +1095,11 @@ class CollectionStore:
             unrealized=unrealized,
             priced=priced,
             printing=self.prices.printing(row.card_id, row.variant),
+            printing_unsure=(
+                row.variant == "normal"
+                and row.printing_checked_at is None
+                and len(self.prices.printings(row.card_id)) > 1
+            ),
             image_small=row.card.image_small,
             own_value=row.own_value,
         )
@@ -1157,6 +1172,7 @@ class CollectionStore:
             notes=item.notes,
             own_value=item.own_value,
             own_value_at=item.own_value_at,
+            printing_checked_at=item.printing_checked_at,
         )
         self.session.add(copy)
         return copy

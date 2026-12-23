@@ -58,6 +58,16 @@ class PriceService:
         """
         return self._newest(card_id, "tcgplayer", self.printing(card_id, variant))
 
+    def printings(self, card_id: str) -> set[str]:
+        """Every printing TCGplayer lists for this card. Empty when it has none on file."""
+        return set(
+            self.session.scalars(
+                select(PriceSnapshot.variant)
+                .where(PriceSnapshot.card_id == card_id, PriceSnapshot.source == "tcgplayer")
+                .distinct()
+            ).all()
+        )
+
     def printing(self, card_id: str, variant: str) -> str:
         """The TCGplayer printing that `variant` means for this card.
 
@@ -68,13 +78,7 @@ class PriceService:
         """
         if variant != "normal":
             return variant
-        listed = set(
-            self.session.scalars(
-                select(PriceSnapshot.variant)
-                .where(PriceSnapshot.card_id == card_id, PriceSnapshot.source == "tcgplayer")
-                .distinct()
-            ).all()
-        )
+        listed = self.printings(card_id)
         standard = [v for v in listed if "reverse" not in v.lower()]
         return standard[0] if "normal" not in listed and len(standard) == 1 else variant
 

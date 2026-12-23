@@ -18,6 +18,7 @@ import Dashboard from "./Dashboard";
 import Deals from "./Deals";
 import { finishLabel } from "../lib/format";
 import More from "./More";
+import PrintingCheck from "./PrintingCheck";
 import ReviewScans from "./ReviewScans";
 import PortfolioView from "./PortfolioView";
 import PriceLookup from "./PriceLookup";
@@ -266,7 +267,15 @@ export default function AppShell({ scan }: Props) {
           />
         );
       case "vault":
-        return <PortfolioView onOpenCard={openCard} onScan={() => selectTab("scan")} />;
+        return (
+          <PortfolioView
+            onOpenCard={openCard}
+            onScan={() => selectTab("scan")}
+            onCheckPrintings={() => selectTab("printings")}
+          />
+        );
+      case "printings":
+        return <PrintingCheck onDone={() => selectTab("vault")} />;
       case "binder":
         return <Binder />;
       case "wants":

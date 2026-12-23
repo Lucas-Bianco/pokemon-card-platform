@@ -386,8 +386,14 @@ export async function removeSoldLot(lotId: number): Promise<void> {
   }
 }
 
-export async function changePrinting(id: number, variant: string, quantity: number): Promise<void> {
-  await expectJsonOrDetail<CollectionItem>(
+/** Returns the holding the copies are in now. Sending the printing it already has
+ *  records that you checked it. */
+export async function changePrinting(
+  id: number,
+  variant: string,
+  quantity: number,
+): Promise<CollectionItem> {
+  return expectJsonOrDetail<CollectionItem>(
     await fetch(`${BASE}/collection/${id}/printing`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },

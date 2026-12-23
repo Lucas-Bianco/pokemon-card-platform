@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { getCardPrices, getGradeLabel, getSoldComps, postGradeLabel } from "../api/client";
 import type { Grader, GradingLabel, Price, RecognizeResponse } from "../api/types";
 import { finishLabel, formatPrice, statusLabel } from "../lib/format";
+import { scanReason } from "../lib/scanReason";
 import AuthenticityPanel from "./AuthenticityPanel";
 import CandidatePicker from "./CandidatePicker";
 import CardArt from "./CardArt";
@@ -69,6 +70,7 @@ export default function ScanResult({
   onUndo,
 }: Props) {
   const { card, status } = result;
+  const reason = scanReason(result);
   // Optional. Without a cost basis there is no profit/loss to compute later, but
   // guessing one would be worse than leaving it unknown.
   const [paid, setPaid] = useState("");
@@ -246,10 +248,11 @@ export default function ScanResult({
         <>
           {status === "not_found" && (
             <p className="muted">
-              Try again on a darker background, with a little space around the card. Or type its
-              name below.
+              {reason ?? "Try again on a darker background, with a little space around the card."} Or
+              type its name below.
             </p>
           )}
+          {status === "ambiguous" && !searching && reason && <p className="scan-reason">{reason}</p>}
 
           <div className="add-form">
             {onVariantChange && (

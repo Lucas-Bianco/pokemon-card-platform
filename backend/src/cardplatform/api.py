@@ -75,6 +75,7 @@ from cardplatform.prices.ebay_listings import EbayListingsProvider, parse_ebay_i
 from cardplatform.prices.listings_service import ListingsService
 from cardplatform.prices.refresher import PriceRefresher
 from cardplatform.prices.service import PriceService
+from cardplatform.recognition.advice import explain
 from cardplatform.recognition import detectors
 from cardplatform.scans.store import ScanStore
 from cardplatform.sealed.api_models import (
@@ -351,6 +352,9 @@ class RecognizeOut(BaseModel):
     # Phase 3b: the persisted rectified crop's relative path, surfaced so the
     # frontend can pass it back to /scans and record it on the scan_logs row.
     rectified_path: str | None = None
+    # Why it is unsure: "lookalikes", "blurry", "dark", or None when nothing measured
+    # explains it.
+    reason: str | None = None
 
 
 class BatchRecognizeOut(BaseModel):
@@ -559,6 +563,7 @@ class PortfolioItemOut(BaseModel):
     image_small: str | None = None
     printing: str | None = None
     own_value: float | None = None
+    printing_unsure: bool = False
 
 
 class AllocationOut(BaseModel):
@@ -1613,10 +1618,11 @@ def create_app() -> FastAPI:
             visual_margin=result.visual_margin,
             card=CardOut.from_card(card) if card is not None else None,
             price=_price_out(price) if price else None,
-            candidates=_candidates_out(session, result.candidates),
+            candidates=(candidates := _candidates_out(session, result.candidates)),
             collector_number_read=result.ocr.collector_number,
             centering=_centering_out(centering) if centering is not None else None,
             rectified_path=result.rectified_path,
+            reason=explain(result.status, result.photo_problem, [c.name for c in candidates]),
         )
 
     @app.post("/recognize/batch", response_model=BatchRecognizeOut)
@@ -1662,10 +1668,13 @@ def create_app() -> FastAPI:
                     visual_margin=result.visual_margin,
                     card=CardOut.from_card(card) if card is not None else None,
                     price=_price_out(price) if price else None,
-                    candidates=_candidates_out(session, result.candidates),
+                    candidates=(candidates := _candidates_out(session, result.candidates)),
                     collector_number_read=result.ocr.collector_number,
                     centering=_centering_out(centering) if centering is not None else None,
                     rectified_path=result.rectified_path,
+                    reason=explain(
+                        result.status, result.photo_problem, [c.name for c in candidates]
+                    ),
                 )
             )
         return BatchRecognizeOut(
@@ -3018,6 +3027,7 @@ def _portfolio_item_out(item: PortfolioItem) -> PortfolioItemOut:
         image_small=item.image_small,
         printing=item.printing,
         own_value=item.own_value,
+        printing_unsure=item.printing_unsure,
     )
 
 

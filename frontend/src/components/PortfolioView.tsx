@@ -35,6 +35,7 @@ import PriceChart from "./PriceChart";
 interface Props {
   onOpenCard?: (card: { cardId: string; variant?: string }) => void;
   onScan?: () => void;
+  onCheckPrintings?: () => void;
 }
 
 type Sort = "newest" | "value" | "name" | "set";
@@ -104,7 +105,7 @@ function plural(n: number, one: string): string {
   return `${n} ${one}${n === 1 ? "" : "s"}`;
 }
 
-export default function PortfolioView({ onOpenCard, onScan }: Props) {
+export default function PortfolioView({ onOpenCard, onScan, onCheckPrintings }: Props) {
   const [portfolio, setPortfolio] = useState<Portfolio | null>(null);
   const [error, setError] = useState<string | null>(null);
   // The card whose price history is showing is open, plus its fetched points.
@@ -221,6 +222,7 @@ export default function PortfolioView({ onOpenCard, onScan }: Props) {
     return out;
   }, [shown]);
   const oldPrices = items.filter((i) => isOld(i.market_source_updated_at)).length;
+  const unsure = items.filter((i) => i.printing_unsure).length;
   const gainCards = items.filter((i) => i.unrealized !== null).length;
   const copies = items.reduce((n, i) => n + i.quantity, 0);
   const openItem = items.find((i) => i.id === openId) ?? null;
@@ -426,6 +428,16 @@ export default function PortfolioView({ onOpenCard, onScan }: Props) {
                 ` Gain or loss covers the ${gainCards === 1 ? "one card" : `${gainCards} cards`} with a price you paid.`}
           </p>
           <PriceUpdater onUpdated={load} />
+          {unsure > 0 && onCheckPrintings && (
+            <div className="printing-notice">
+              <p>
+                {unsure === 1 ? "1 card comes" : `${unsure} cards come`} in more than one printing.
+                Until you say which you have, {unsure === 1 ? "it is" : "they are"} priced as the
+                standard one.
+              </p>
+              <button className="link" onClick={onCheckPrintings}>Check printings</button>
+            </div>
+          )}
 
           <div className="collection-search">
             <input

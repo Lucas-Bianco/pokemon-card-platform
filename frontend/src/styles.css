@@ -3100,3 +3100,20 @@ p.sold-comps { margin: 0; padding: var(--sp-3) var(--sp-4); }
 .bulk-cell .add-form { grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.1fr); }
 .backup-actions a.link { display: inline-flex; align-items: center; }
 @media (max-width: 719px) { .result .found .card-art { max-width: 168px; } }
+
+/* Which printing do you own, one card at a time */
+.printing-notice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
+.printing-notice p { margin: 0; flex: 1 1 240px; }
+.printing-card { display: grid; justify-items: center; }
+.printing-card .card-art { max-width: 200px; box-shadow: var(--shadow-2); }
+.printing-options { display: grid; gap: var(--sp-2); }
+.printing-options button { display: flex; justify-content: space-between; align-items: center; min-height: 56px; width: 100%; font-variant-numeric: tabular-nums; }
+.printing-counts { display: grid; gap: var(--sp-2); }
+.printing-counts label { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-3); }
+.printing-counts select { width: auto; min-width: 72px; }
+.printing-last { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-3); }
+.review-done { display: grid; gap: var(--sp-3); }
+.scan-reason { margin: 0 0 var(--sp-3); max-width: 60ch; }
+.printing-options button { padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--fg); font: inherit; cursor: pointer; }
+.printing-options button:active { border-color: var(--accent); }
+.printing-options button:disabled { opacity: 0.6; cursor: default; }

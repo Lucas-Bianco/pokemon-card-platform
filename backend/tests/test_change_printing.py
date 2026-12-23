@@ -105,3 +105,50 @@ def test_portfolio_says_which_printing_normal_means(client, store):
     store.add("sv9-19")
     item = client.get("/collection/portfolio").json()["items"][0]
     assert (item["variant"], item["printing"], item["market_price"]) == ("normal", "holofoil", 2.0)
+
+
+def price(store, *variants):
+    for v in variants:
+        store.session.add(
+            PriceSnapshot(
+                card_id="sv9-19", source="tcgplayer", variant=v, market=1.0,
+                source_updated_at="2026/10/15",
+            )
+        )
+    store.session.commit()
+
+
+def unsure(client):
+    return [
+        (i["variant"], i["quantity"])
+        for i in client.get("/collection/portfolio").json()["items"]
+        if i["printing_unsure"]
+    ]
+
+
+def test_only_cards_with_a_choice_are_asked_about(client, store):
+    store.add("sv9-19")
+    assert unsure(client) == []  # nothing on file to choose from
+    price(store, "normal")
+    assert unsure(client) == []
+    price(store, "reverseHolofoil")
+    assert unsure(client) == [("normal", 1)]
+
+
+def test_saying_it_is_the_regular_one_is_remembered_until_more_are_added(client, store):
+    price(store, "normal", "reverseHolofoil")
+    item = store.add("sv9-19", quantity=2)
+    client.post(f"/collection/{item.id}/printing", json={"variant": "normal"})
+    assert unsure(client) == []
+    store.add("sv9-19")
+    assert unsure(client) == [("normal", 3)]
+
+
+def test_changing_some_copies_still_asks_about_the_rest(client, store):
+    price(store, "normal", "reverseHolofoil")
+    item = store.add("sv9-19", quantity=3)
+    url = f"/collection/{item.id}/printing"
+    client.post(url, json={"variant": "reverseHolofoil", "quantity": 1})
+    assert unsure(client) == [("normal", 2)]
+    client.post(url, json={"variant": "normal", "quantity": 2})
+    assert unsure(client) == []

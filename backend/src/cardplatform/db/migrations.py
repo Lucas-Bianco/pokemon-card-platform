@@ -42,6 +42,7 @@ _ADDITIVE_COLUMNS: tuple[tuple[str, str, str], ...] = (
     ("scan_logs", "batch_index", "INTEGER"),
     ("collection_items", "own_value", "FLOAT"),
     ("collection_items", "own_value_at", "DATETIME"),
+    ("collection_items", "printing_checked_at", "DATETIME"),
 )
 
 
