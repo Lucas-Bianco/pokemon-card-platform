@@ -3117,3 +3117,19 @@ p.sold-comps { margin: 0; padding: var(--sp-3) var(--sp-4); }
 .printing-options button { padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--fg); font: inherit; cursor: pointer; }
 .printing-options button:active { border-color: var(--accent); }
 .printing-options button:disabled { opacity: 0.6; cursor: default; }
+
+/* Live camera advice: a solid pill, because it has to read over any picture. */
+.guide-hint.is-warning {
+  left: 50%;
+  right: auto;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  transform: translateX(-50%);
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: #ffd84d;
+  color: #1c1600;
+  font-size: 0.9375rem;
+  font-weight: 650;
+  text-shadow: none;
+}

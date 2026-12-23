@@ -2,6 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
 
 import { guideCropRect } from "../lib/cameraCrop";
+import type { CropRect } from "../lib/cameraCrop";
+import { MEASURE_WIDTH, frameProblem, measureFrame } from "../lib/frameQuality";
+import type { FrameProblem, FrameQuality } from "../lib/frameQuality";
 
 interface Props {
   onCapture: (image: Blob) => void;
@@ -11,6 +14,65 @@ interface Props {
 // A real card is 2.5 x 3.5in. The guide matches that ratio so a card lined up inside
 // it arrives at the server already close to the shape rectification expects.
 const CARD_ASPECT = 2.5 / 3.5;
+
+const CHECK_EVERY_MS = 400;
+// One tap takes a few frames and keeps the sharpest: the tap itself shakes the phone.
+const BURST_FRAMES = 4;
+const BURST_GAP_MS = 70;
+
+const HINTS = {
+  dark: "Too dark. Move to better light.",
+  blurry: "Blurry. Hold still, or move back a little.",
+};
+
+/** The part of the video inside the on-screen guide, or the whole frame when the
+ *  layout cannot be measured. */
+function guideArea(video: HTMLVideoElement, frame: HTMLElement | null, guide: HTMLElement | null): CropRect {
+  const whole = { sx: 0, sy: 0, sw: video.videoWidth, sh: video.videoHeight };
+  if (!frame || !guide) return whole;
+  const frameRect = frame.getBoundingClientRect();
+  const guideRect = guide.getBoundingClientRect();
+  if (frameRect.width <= 0 || guideRect.width <= 0) return whole;
+  const crop = guideCropRect(
+    { width: frameRect.width, height: frameRect.height },
+    {
+      left: guideRect.left - frameRect.left,
+      top: guideRect.top - frameRect.top,
+      width: guideRect.width,
+      height: guideRect.height,
+    },
+    video.videoWidth,
+    video.videoHeight,
+  );
+  return crop.sw > 0 && crop.sh > 0 ? crop : whole;
+}
+
+function draw(video: HTMLVideoElement, area: CropRect): HTMLCanvasElement | null {
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(area.sw);
+  canvas.height = Math.round(area.sh);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.drawImage(video, area.sx, area.sy, area.sw, area.sh, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
+/** Null when the browser will not hand over the pixels; a scan must still work then. */
+function quality(source: CanvasImageSource, area: CropRect, scratch: HTMLCanvasElement): FrameQuality | null {
+  const width = MEASURE_WIDTH;
+  const height = Math.round((width * area.sh) / area.sw);
+  if (scratch.width !== width) scratch.width = width;
+  if (scratch.height !== height) scratch.height = height;
+  const ctx = scratch.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return null;
+  try {
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(source, area.sx, area.sy, area.sw, area.sh, 0, 0, width, height);
+    return measureFrame(ctx.getImageData(0, 0, width, height).data, width, height);
+  } catch {
+    return null;
+  }
+}
 
 export default function CameraCapture({ onCapture, busy }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -25,9 +87,14 @@ export default function CameraCapture({ onCapture, busy }: Props) {
   // no-ops because capture() bailed on the zero-dimension guard.
   const [ready, setReady] = useState(false);
   const [flash, setFlash] = useState(false);
+  const [taking, setTaking] = useState(false);
+  const [problem, setProblem] = useState<FrameProblem>(null);
+  const scratchRef = useRef<HTMLCanvasElement | null>(null);
+  const goneRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
+    goneRef.current = false;
 
     async function start() {
       if (!navigator.mediaDevices?.getUserMedia) {
@@ -61,56 +128,39 @@ export default function CameraCapture({ onCapture, busy }: Props) {
     void start();
     return () => {
       cancelled = true;
+      goneRef.current = true;
       if (flashTimer.current !== null) window.clearTimeout(flashTimer.current);
       streamRef.current?.getTracks().forEach((track) => track.stop());
     };
   }, []);
 
-  const capture = useCallback(() => {
+  const scratch = () => (scratchRef.current ??= document.createElement("canvas"));
+
+  // Say what is wrong while it can still be fixed. The same reading twice in a row is
+  // needed before the hint changes, so it does not flicker while the phone settles.
+  // It never blocks the shutter: the limits are a guide, not a rule.
+  useEffect(() => {
+    if (!ready || busy || taking) return;
+    let last: FrameProblem | undefined;
+    const timer = window.setInterval(() => {
+      const video = videoRef.current;
+      if (!video?.videoWidth || document.hidden) return;
+      const area = guideArea(video, frameRef.current, guideRef.current);
+      const seen = quality(video, area, scratch());
+      const now = seen && frameProblem(seen);
+      if (now === last) setProblem(now);
+      last = now;
+    }, CHECK_EVERY_MS);
+    return () => window.clearInterval(timer);
+  }, [ready, busy, taking]);
+
+  const capture = useCallback(async () => {
     const video = videoRef.current;
-    const frame = frameRef.current;
-    const guide = guideRef.current;
     if (!video || !video.videoWidth || !video.videoHeight) return;
-
-    // The canvas dims default to the full native frame; if the guide and frame
-    // can be measured, we instead capture ONLY the guide-box region — the card
-    // the user aligned — by coordinate-mapping the on-screen guide rect into
-    // the video's native pixel space (inverting the object-fit: cover transform).
-    let sx = 0;
-    let sy = 0;
-    let sw = video.videoWidth;
-    let sh = video.videoHeight;
-
-    if (frame && guide) {
-      const frameRect = frame.getBoundingClientRect();
-      const guideRect = guide.getBoundingClientRect();
-      if (frameRect.width > 0 && guideRect.width > 0) {
-        const crop = guideCropRect(
-          { width: frameRect.width, height: frameRect.height },
-          {
-            left: guideRect.left - frameRect.left,
-            top: guideRect.top - frameRect.top,
-            width: guideRect.width,
-            height: guideRect.height,
-          },
-          video.videoWidth,
-          video.videoHeight,
-        );
-        if (crop.sw > 0 && crop.sh > 0) {
-          sx = crop.sx;
-          sy = crop.sy;
-          sw = crop.sw;
-          sh = crop.sh;
-        }
-      }
-    }
-
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(sw);
-    canvas.height = Math.round(sh);
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+    // Only the guide area is sent: the card the user lined up.
+    const area = guideArea(video, frameRef.current, guideRef.current);
+    let canvas = draw(video, area);
+    if (!canvas) return;
 
     // Capture flash — a brief white fade over the frame so the user gets the
     // shutter feedback they expect from a native camera app.
@@ -118,9 +168,25 @@ export default function CameraCapture({ onCapture, busy }: Props) {
     if (flashTimer.current !== null) window.clearTimeout(flashTimer.current);
     flashTimer.current = window.setTimeout(() => setFlash(false), 180);
 
+    setTaking(true);
+    const whole = { sx: 0, sy: 0, sw: canvas.width, sh: canvas.height };
+    let best = quality(canvas, whole, scratch())?.sharpness;
+    // With no reading there is nothing to compare, so the first frame is used.
+    for (let i = 1; best !== undefined && i < BURST_FRAMES; i++) {
+      await new Promise((done) => window.setTimeout(done, BURST_GAP_MS));
+      if (goneRef.current) return;
+      const next = draw(video, area);
+      const sharpness = next ? quality(next, whole, scratch())?.sharpness : undefined;
+      if (next && sharpness !== undefined && sharpness > best) {
+        canvas = next;
+        best = sharpness;
+      }
+    }
+
     canvas.toBlob(
       (blob) => {
-        if (blob) onCapture(blob);
+        setTaking(false);
+        if (blob && !goneRef.current) onCapture(blob);
       },
       "image/jpeg",
       0.92,
@@ -166,7 +232,9 @@ export default function CameraCapture({ onCapture, busy }: Props) {
           style={{ aspectRatio: String(CARD_ASPECT) }}
         />
         <div className="guide-corners" aria-hidden="true" />
-        <p className="guide-hint">Fill the frame. A dark background works best.</p>
+        <p className={`guide-hint${problem ? " is-warning" : ""}`} aria-live="polite">
+          {problem ? HINTS[problem] : "Fill the frame. A dark background works best."}
+        </p>
         {warming && (
           <div className="camera-warming" aria-live="polite">
             <span className="warming-dot" />
@@ -177,11 +245,11 @@ export default function CameraCapture({ onCapture, busy }: Props) {
       </div>
       <button
         className="shutter"
-        onClick={capture}
-        disabled={busy || warming}
-        aria-busy={busy}
+        onClick={() => void capture()}
+        disabled={busy || taking || warming}
+        aria-busy={busy || taking}
       >
-        {warming ? "Warming up…" : busy ? "Scanning…" : "Scan card"}
+        {warming ? "Warming up…" : busy || taking ? "Scanning…" : "Scan card"}
       </button>
     </div>
   );
