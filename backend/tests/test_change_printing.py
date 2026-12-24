@@ -152,3 +152,31 @@ def test_changing_some_copies_still_asks_about_the_rest(client, store):
     assert unsure(client) == [("normal", 2)]
     client.post(url, json={"variant": "normal", "quantity": 2})
     assert unsure(client) == []
+
+
+def test_answering_right_after_adding_leaves_settled_copies_settled(client, store):
+    price(store, "normal", "reverseHolofoil")
+    first = client.post("/collection", json={"card_id": "sv9-19", "quantity": 4}).json()
+    assert first["rest_checked"] is True  # there was nothing before it
+    client.post(f"/collection/{first['id']}/printing", json={"variant": "normal"})
+    for answer in ("normal", "reverseHolofoil"):
+        added = client.post("/collection", json={"card_id": "sv9-19"}).json()
+        assert added["rest_checked"] is True
+        client.post(
+            f"/collection/{added['id']}/printing",
+            json={"variant": answer, "quantity": 1, "rest_checked": added["rest_checked"]},
+        )
+        assert unsure(client) == []
+    assert rows(store) == [("normal", 5, None), ("reverseHolofoil", 1, None)]
+
+
+def test_answering_for_a_new_copy_does_not_settle_older_unknown_ones(client, store):
+    price(store, "normal", "reverseHolofoil")
+    store.add("sv9-19", quantity=4)
+    added = client.post("/collection", json={"card_id": "sv9-19"}).json()
+    assert added["rest_checked"] is False
+    client.post(
+        f"/collection/{added['id']}/printing",
+        json={"variant": "normal", "quantity": 1, "rest_checked": False},
+    )
+    assert unsure(client) == [("normal", 5)]

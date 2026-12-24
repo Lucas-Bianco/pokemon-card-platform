@@ -4,6 +4,7 @@ import { getCardPrices, getGradeLabel, getSoldComps, postGradeLabel } from "../a
 import type { Grader, GradingLabel, Price, RecognizeResponse } from "../api/types";
 import { finishLabel, formatPrice, statusLabel } from "../lib/format";
 import { scanReason } from "../lib/scanReason";
+import AddedPrinting from "./AddedPrinting";
 import AuthenticityPanel from "./AuthenticityPanel";
 import CandidatePicker from "./CandidatePicker";
 import CardArt from "./CardArt";
@@ -26,6 +27,13 @@ export interface AddedCard {
   movedFrom?: string | null;
   /** Already owned: only its place was saved, nothing was added. */
   owned?: boolean;
+  cardId?: string;
+  /** Nobody has said which printing it is, so ask if the card has more than one. */
+  askPrinting?: boolean;
+  /** Copies that were already there have a known printing. */
+  restChecked?: boolean;
+  /** The answer, once given. */
+  printing?: string;
 }
 
 const PRINTINGS = ["normal", "holofoil", "reverseHolofoil"];
@@ -47,6 +55,8 @@ interface Props {
   onVariantChange?: (variant: string) => void;
   added?: AddedCard | null;
   onUndo?: () => void;
+  /** The printing was given after adding; the copies may now be in another row. */
+  onPrinting?: (added: AddedCard) => void;
   /** The card is already in the collection: say which card it is, and add nothing. */
   owned?: boolean;
 }
@@ -76,6 +86,7 @@ export default function ScanResult({
   onVariantChange,
   added = null,
   onUndo,
+  onPrinting,
   owned = false,
 }: Props) {
   const { card, status } = result;
@@ -239,6 +250,7 @@ export default function ScanResult({
               {added.owned ? "Saved the place of " : "Added "}
               {added.quantity > 1 ? `${added.quantity} × ` : ""}
               {added.name}
+              {added.printing ? `, ${finishLabel(added.printing).toLowerCase()}` : ""}
             </strong>
           </p>
           {added.place && (
@@ -259,6 +271,10 @@ export default function ScanResult({
               </button>
             )}
           </div>
+          {/* Below the buttons, so nothing moves under a finger when it appears. */}
+          {onPrinting && added.askPrinting && !added.printing && (
+            <AddedPrinting key={added.itemId} added={added} onAnswer={onPrinting} />
+          )}
         </div>
       ) : (
         <>

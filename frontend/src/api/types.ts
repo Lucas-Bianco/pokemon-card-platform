@@ -84,6 +84,8 @@ export interface CollectionItem {
   condition?: string | null;
   own_value?: number | null;
   location?: string | null;
+  /** After adding: the copies that were already there have a known printing. */
+  rest_checked?: boolean;
 }
 
 /** What came of saving where one card is. Only "saved" changed anything. */

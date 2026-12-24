@@ -58,6 +58,7 @@ export interface BulkFlow {
     quantity: number,
   ) => void | Promise<unknown>;
   onUndo?: (i: number) => void;
+  onPrinting?: (i: number, added: AddedCard) => void;
   onReject: (i: number) => void;
   onRescan: (i: number) => void;
   onVariantChange: (i: number, variant: string) => void;
@@ -91,6 +92,7 @@ export interface ScanFlow {
   /** Cards added since the app was opened. */
   addedCount?: number;
   onUndo?: () => void;
+  onPrinting?: (added: AddedCard) => void;
   onReject: () => void;
   onRescan: () => void;
   onAdjust: () => void;
@@ -557,6 +559,7 @@ function ScanPane({
                 onVariantChange={scan.onVariantChange}
                 added={scan.added}
                 onUndo={scan.onUndo}
+                onPrinting={scan.onPrinting}
               />
               {card && (
                 <button
@@ -624,6 +627,7 @@ function BulkPane({ bulk }: { bulk: BulkFlow }) {
     onVariantChange,
     onAddAll,
     onUndo,
+    onPrinting,
     added = [],
     place,
     onPlaceChange,
@@ -681,6 +685,7 @@ function BulkPane({ bulk }: { bulk: BulkFlow }) {
                   onReject={() => onReject(i)}
                   added={added[i]}
                   onUndo={() => onUndo?.(i)}
+                  onPrinting={(a) => onPrinting?.(i, a)}
                   owned={owned}
                 />
                 {cellNotes[i] && !added[i] && (

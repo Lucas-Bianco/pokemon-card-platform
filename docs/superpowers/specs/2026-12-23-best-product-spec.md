@@ -95,6 +95,7 @@ be settled before Stage 5. TCGCSV, updated daily, is the backup plan.
 - **2.2 Test the binder page for real**, then fix what fails.
 - **2.3 Corner close-up.** When the app is unsure, ask for a close photo of the number instead of a longer list.
 - **2.4 Ask regular or reverse holo while the card is in hand**, only when the set has both. No guessing from a photo.
+  *Built: asked right after the card is added, and skipping it is fine.*
 - **2.5 The 50 missing cards:** find pictures elsewhere, or tell the user plainly that they cannot be scanned.
 - **2.6 Look-alike list:** precompute cards with near-identical art, so the app knows when to ask for the number.
 

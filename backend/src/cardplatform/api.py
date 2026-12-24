@@ -522,6 +522,12 @@ class CollectionItemOut(BaseModel):
     location: str | None = None
 
 
+class CollectionAddedOut(CollectionItemOut):
+    # The copies already in this row have a known printing. Send it back with the answer
+    # for the new ones, so the old ones are not asked about again.
+    rest_checked: bool
+
+
 class LocateIn(BaseModel):
     """Every card seen at one place, a card once per copy."""
 
@@ -600,6 +606,7 @@ class PrintingChange(BaseModel):
         "unlimitedHolofoil", "unlimited", "1stEdition",
     ]
     quantity: int | None = Field(default=None, ge=1)
+    rest_checked: bool = False
 
 
 class PriceRefreshOut(BaseModel):
@@ -1753,11 +1760,15 @@ def create_app() -> FastAPI:
             batch_id=uuid.uuid4().hex, count=len(out_results), results=out_results
         )
 
-    @app.post("/collection", response_model=CollectionItemOut, status_code=201)
+    @app.post("/collection", response_model=CollectionAddedOut, status_code=201)
     def add_collection_item(
         payload: CollectionItemIn, session: Session = Depends(get_session)
-    ) -> CollectionItemOut:
+    ) -> CollectionAddedOut:
         store = CollectionStore(session)
+        rest_checked = store.rest_checked(
+            payload.card_id, payload.variant, payload.acquired_price, payload.condition,
+            payload.own_value, payload.location,
+        )
         try:
             item = store.add(
                 card_id=payload.card_id,
@@ -1774,7 +1785,7 @@ def create_app() -> FastAPI:
             # An id the catalog has never heard of is a client mistake, not a server
             # fault; without this it would surface as an opaque 500.
             raise HTTPException(status_code=404, detail=str(exc)) from exc
-        return _item_out(item)
+        return CollectionAddedOut(**_item_out(item).model_dump(), rest_checked=rest_checked)
 
     @app.post("/collection/locate", response_model=list[PlacedOut])
     def locate_cards(payload: LocateIn, session: Session = Depends(get_session)):
@@ -2105,7 +2116,7 @@ def create_app() -> FastAPI:
     ) -> CollectionItemOut:
         try:
             item = CollectionStore(session).change_printing(
-                item_id, payload.variant, payload.quantity
+                item_id, payload.variant, payload.quantity, payload.rest_checked
             )
         except LookupError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc

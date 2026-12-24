@@ -35,6 +35,9 @@ beforeEach(() => {
     calls.push({ method, url: u, body });
     if (u.includes("/recognize/batch")) return reply({ batch_id: "b", count: batch.length, results: batch });
     if (u.includes("/recognize")) return reply(single);
+    if (u.includes("/printing") && method === "POST") {
+      return reply({ id: body.variant === "normal" ? 100 : 200, card_id: "base1-4", card_name: "Charizard", ...body });
+    }
     if (u.includes("/collection") && method === "POST") {
       if (failAdds-- > 0) return reply({}, 500);
       return reply({ id: nextId++, card_id: body.card_id, card_name: body.card_id === "base1-58" ? "Pikachu" : "Charizard", ...body }, 201);
@@ -121,6 +124,41 @@ describe("adding a scanned card", () => {
     fireEvent.click(await screen.findByText("Undo"));
     await screen.findByText("Add to my cards");
     expect(calls.filter((c) => c.method === "DELETE").map((c) => c.url)).toEqual(["/api/collection/100?quantity=1"]);
+  });
+
+  it("asks which printing it is once the card is saved, and undo follows the answer", async () => {
+    const { container } = render(<App />);
+    await scan(container);
+    fireEvent.click(await screen.findByText("Add to my cards"));
+    await screen.findByText("Which printing is it?");
+    fireEvent.click(button(/Reverse holo/));
+    await screen.findByText("Added Charizard, reverse holo");
+    expect(screen.queryByText("Which printing is it?")).toBeNull();
+    expect(calls.find((c) => c.url.includes("/printing"))).toMatchObject({
+      url: "/api/collection/100/printing",
+      body: { variant: "reverseHolofoil", quantity: 1 },
+    });
+    fireEvent.click(button("Undo"));
+    await screen.findByText("Add to my cards");
+    expect(calls.filter((c) => c.method === "DELETE").map((c) => c.url)).toEqual(["/api/collection/200?quantity=1"]);
+  });
+
+  it("saves the only holo as the regular card, and does not ask when a printing was picked", async () => {
+    const { container } = render(<App />);
+    await scan(container);
+    fireEvent.click(await screen.findByText("Add to my cards"));
+    fireEvent.click(await screen.findByRole("button", { name: /^Holo/ }));
+    await screen.findByText("Added Charizard, holo");
+    expect(calls.find((c) => c.url.includes("/printing"))?.body?.variant).toBe("normal");
+
+    fireEvent.click(button("Scan next card"));
+    await scan(container);
+    await screen.findByText("Add to my cards");
+    fireEvent.change(screen.getByLabelText("Printing"), { target: { value: "reverseHolofoil" } });
+    fireEvent.click(button("Add to my cards"));
+    await screen.findByText("Added Charizard");
+    await act(async () => void (await new Promise((r) => setTimeout(r, 50))));
+    expect(screen.queryByText("Which printing is it?")).toBeNull();
   });
 
   it.each(["confident", "not_found"])("lets you name the card when the scan is wrong (%s)", async (status) => {

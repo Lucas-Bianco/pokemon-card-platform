@@ -21,7 +21,16 @@ const VARIANT = "normal";
 const NOT_ADDED = "That card was not added. Check that your computer is on, then try again.";
 
 function asAdded(item: CollectionItem, quantity: number): AddedCard {
-  return { itemId: item.id, name: item.card_name, quantity, place: item.location ?? undefined };
+  return {
+    itemId: item.id,
+    name: item.card_name,
+    quantity,
+    place: item.location ?? undefined,
+    cardId: item.card_id,
+    // Only when no printing was picked before adding.
+    askPrinting: item.variant === "normal",
+    restChecked: item.rest_checked ?? false,
+  };
 }
 
 const NOT_PLACED = {
@@ -472,6 +481,7 @@ export default function App() {
         added,
         addedCount,
         onUndo: handleUndo,
+        onPrinting: setAdded,
         onVariantChange: setVariant,
         busy,
         error,
@@ -503,6 +513,7 @@ export default function App() {
               note: bulkNote,
               added: bulkAdded,
               onUndo: handleBulkUndo,
+              onPrinting: setCellAdded,
               variantOptions: BULK_VARIANTS,
               onCapture: handleBulkCapture,
               onConfirm: handleBulkConfirm,

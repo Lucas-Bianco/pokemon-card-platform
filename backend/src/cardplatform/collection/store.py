@@ -1090,12 +1090,36 @@ class CollectionStore:
         self.session.commit()
         return item
 
-    def change_printing(self, item_id: int, variant: str, quantity: int | None = None) -> CollectionItem:
+    def rest_checked(
+        self,
+        card_id: str,
+        variant: str = "normal",
+        acquired_price: float | None = None,
+        condition: str | None = None,
+        own_value: float | None = None,
+        location: str | None = None,
+    ) -> bool:
+        """Whether the copies that new ones would join, if any, have a known printing.
+
+        Asked before `add`, which clears that for the whole row."""
+        twin = self._twin(card_id, variant, acquired_price, condition, own_value, location)
+        return twin is None or twin.printing_checked_at is not None
+
+    def change_printing(
+        self,
+        item_id: int,
+        variant: str,
+        quantity: int | None = None,
+        rest_checked: bool = False,
+    ) -> CollectionItem:
         """Say which printing some or all copies of a holding are. Returns the row that
         now holds them. LookupError for an unknown holding.
 
         Copies join an existing row of that printing only when price paid, condition, own
         value and place agree. A row holds one of each, so merging others would lose a figure.
+
+        `rest_checked` says the copies left behind were settled earlier, so answering for
+        the new ones does not bring the old question back.
         """
         item = self._get(item_id)
         moving = item.quantity if quantity is None else quantity
@@ -1103,7 +1127,7 @@ class CollectionStore:
             raise ValueError(f"You have {item.quantity} of these.")
         now = datetime.now(timezone.utc)
         if variant == item.variant:
-            if moving == item.quantity:
+            if moving == item.quantity or rest_checked:
                 item.printing_checked_at = now
                 self.session.commit()
             return item
@@ -1125,6 +1149,8 @@ class CollectionStore:
         item.quantity -= moving
         if item.quantity == 0:
             self.session.delete(item)
+        elif rest_checked:
+            item.printing_checked_at = now
         self.session.commit()
         return target
 

@@ -3,13 +3,18 @@ import os
 import pytest
 from sqlalchemy.orm import Session
 
-from cardplatform.config import Settings
+from cardplatform.config import Settings, settings as shared_settings
 from cardplatform.db.session import Database
 
 
 @pytest.fixture(autouse=True)
 def _no_ambient_cardplatform_env(monkeypatch):
-    """Strip CARDPLATFORM_* env vars so ambient host env can't leak into tests."""
+    """Keep this machine's CARDPLATFORM_* env vars and .env file out of the tests.
+
+    The shared settings were read at import, so the one switch in them that acts on real
+    data by itself is turned off here."""
+    monkeypatch.setitem(Settings.model_config, "env_file", None)
+    monkeypatch.setattr(shared_settings, "daily_jobs", False)
     for key in list(os.environ):
         if key.startswith("CARDPLATFORM_"):
             monkeypatch.delenv(key, raising=False)

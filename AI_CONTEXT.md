@@ -7,7 +7,7 @@
 > **Keep it current.** Update this file after any change that alters architecture, measured
 > results, or the roadmap. A stale onboarding doc is worse than none, because it is trusted.
 >
-> Last updated: **2026-12-23**
+> Last updated: **2026-12-24**
 
 ---
 
@@ -73,7 +73,9 @@ Site: https://lucas-bianco.github.io/pokemon-card-platform/
 | 30 | Product plan, stages 1 to 5, and the sorter link | `docs/superpowers/specs/2026-12-23-best-product-spec.md`, direction set by Lucas 2026-12-23: mainly for him, usable by others, may drive the sorter (row 29). **pokemontcg.io prices have been frozen since 2026-10-15**, so `prices/live.py` asks TCGdex first and pokemontcg.io only for cards it lacks. A match needs the number AND the name; an older price never replaces a newer one. `daily.py` updates prices and backs up once a day when `CARDPLATFORM_DAILY_JOBS=true` (backups stop at 3 GB, never deleted). `price_target` alerts go by the market price when there are no listings. eBay parts are hidden by `frontend/src/lib/features.ts`. |
 | 29 | Physical card sorter — a machine that feeds cards past a camera, recognises each one and drops it in the right bin | ⬜ Idea (Lucas, 2026-12-01), needs a design. **Why (his words):** it's "another thing that allows me to get physical tech create": a hands-on hardware build (mechanics, motors, sensors, electronics), not only software. Builds on Phase 1a recognition + Phase 4 bulk mode: one card at a time under fixed lighting is the easiest possible recognition case. Sketch, not decided: a 3D-printed feeder (Lucas has an X2D and an A1) with a friction roller or a suction arm, a fixed overhead camera, and a servo-driven gate or carousel into bins. Sort rules chosen in the app: by set, by value band (via `PriceService.latest_price`, never ad hoc), by type, or "keep / bulk". The honesty rule still applies: an `ambiguous` card goes to a separate "check me" bin, never guessed. Each sorted card is logged to the collection, which also feeds Binder memory (row 26). Open questions: hardware budget, controller (an Oryx Pi or a microcontroller), sleeves/toploaders, damage risk to cards |
 
-**Tests:** 1089 backend (pytest) + 496 frontend (vitest), 2026-12-23.
+**Printing asked after adding (spec 2.4):** `AddedPrinting.tsx` asks regular or reverse holo under "Added", only when TCGplayer lists more than one printing and none was picked before. `POST /collection` answers `rest_checked`; send it back to `POST /collection/{id}/printing` so copies settled earlier are not asked about again. Tests ignore this machine's `.env` (`conftest.py`); run any test copy on the real data with `CARDPLATFORM_DAILY_JOBS=false`.
+
+**Tests:** 1091 backend (pytest) + 498 frontend (vitest), 2026-12-24.
 
 ### UI — "Grading Lab" (2026-08-01)
 

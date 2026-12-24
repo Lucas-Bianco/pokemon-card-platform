@@ -427,12 +427,13 @@ export async function changePrinting(
   id: number,
   variant: string,
   quantity: number,
+  restChecked = false,
 ): Promise<CollectionItem> {
   return expectJsonOrDetail<CollectionItem>(
     await fetch(`${BASE}/collection/${id}/printing`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ variant, quantity }),
+      body: JSON.stringify({ variant, quantity, ...(restChecked && { rest_checked: true }) }),
     }),
   );
 }
