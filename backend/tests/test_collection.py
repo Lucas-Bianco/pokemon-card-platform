@@ -240,6 +240,8 @@ def test_summary_top_movers_exclude_items_missing_price_or_cost_basis(seeded, st
     assert mover_ids == {"base1-4", "base1-58"}  # the reverseHolofoil item is excluded
     assert summary.top_gainers[0].unrealized == 40.0
     assert summary.top_losers[0].unrealized == -30.0
+    assert all(i.unrealized > 0 for i in summary.top_gainers)
+    assert all(i.unrealized < 0 for i in summary.top_losers)
 
 
 def test_set_cost_basis_updates_acquired_price_acquired_at_and_notes(store):

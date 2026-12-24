@@ -351,10 +351,8 @@ class AcquisitionTimeline:
 
 
 _INSURANCE_CAVEAT = (
-    "Replacement-value bands from the same proven price snapshot the rest of the app "
-    "uses (TCGplayer market reference via pokemontcg.io, or Cardmarket aggregate as "
-    "fallback). Unpriced cards are excluded from the totals, never guessed at $0. "
-    "An indicative estimate, not a binding appraisal."
+    "What it could cost to replace your cards, from the same TCGplayer prices as the rest "
+    "of the app. Cards with no price are left out. An estimate, not an appraisal."
 )
 
 
@@ -1189,8 +1187,10 @@ class CollectionStore:
 
         allocation = self._allocation(items)
         movers = [i for i in items if i.unrealized is not None]
-        top_gainers = sorted(movers, key=lambda i: i.unrealized, reverse=True)[:3]
-        top_losers = sorted(movers, key=lambda i: i.unrealized)[:3]
+        ups = [i for i in movers if i.unrealized > 0]
+        downs = [i for i in movers if i.unrealized < 0]
+        top_gainers = sorted(ups, key=lambda i: i.unrealized, reverse=True)[:3]
+        top_losers = sorted(downs, key=lambda i: i.unrealized)[:3]
 
         return PortfolioSummary(
             market_value=market_value,

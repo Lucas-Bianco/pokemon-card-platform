@@ -1,6 +1,6 @@
 # Card Scan: product spec
 
-Date: 2026-12-23. Status: **draft, waiting for Lucas's approval.** Nothing below is built unless it says so.
+Date: 2026-12-23. Status: **direction set by Lucas the same day** (see Decisions). Items marked *Built* are in the code.
 
 ## The goal
 
@@ -66,17 +66,21 @@ Each stage ships alone and is useful alone. A stage is finished when its measure
 
 Everything about value rests on this, and it is the one thing broken today.
 
-- **1.1 New main price source: TCGdex.** It relays TCGplayer dollars and Cardmarket euros and needs no key. Tested
+- **1.1 New main price source: TCGdex.** *Built.* It relays TCGplayer dollars and Cardmarket euros and needs no key. Tested
   today: all 43 holdings matched; 40 had a price dated today; 5 of the 7 with no price gained one. In 200 random cards
   from the sets that match directly, 188 had a December price and 10 had no dollar price.
   - Built as a second `PriceProvider`, still saved with source `tcgplayer`, plus a record of who relayed it.
-  - 148 of 177 sets match by a simple id rule. The rest (1,414 cards) need a checked mapping table; 7 sets do not match
-    by name either. A match counts only when the card number and name agree. Otherwise there is no price.
+  - Checked against the whole catalog: 20,560 of 20,776 cards matched on number and name before spelling fixes
+    ("LV.X", "★"). A match counts only when both agree. Otherwise there is no price from this source.
   - The current source stays as the fallback. The newest dated price wins; two sources are never averaged.
   - If both fail for 3 days, the app says so.
-- **1.2 A daily price check** for owned and watched cards. This is a standing job, so it needs Lucas's yes.
+- **1.2 A daily price check** for owned, wanted and watched cards. *Built.* It runs inside the app on the PC and catches
+  up when the PC was off.
 - **1.3 Value over time**, once there are at least 7 days of prices. Gaps show as gaps.
-- **1.4 A daily automatic backup.** Also a standing job that needs a yes. Backups are never deleted automatically.
+- **1.4 A daily automatic backup**, only when something of yours changed, or after a week. *Built.* It stops at 3 GB and
+  says so. Backups are never deleted automatically.
+- **1.5 Price alerts that work without eBay.** *Built.* A price target now goes by the daily market price.
+- **1.6 A second copy of each backup on the Raspberry Pi**, so a dead PC drive loses nothing. Needs a yes.
 
 **Done when:** at least 95% of priced holdings are under 3 days old for 14 days in a row; no wrong card in a 200-card
 mapping check; every price still shows its source and date.
@@ -115,8 +119,7 @@ at least 44 px tall.
 
 ### Stage 4: buying and selling
 
-This stage depends on one choice. **Either connect eBay or hide these screens.** Screens that cannot show anything make
-the app feel broken.
+The eBay screens, buttons and sales blocks are hidden until this stage (`features.ebay`). *Built.*
 
 - **4.1 Connect eBay.** Lucas makes the developer account and key. Listings come first. Whether real sold prices are
   available to a new key must be checked before promising them.
@@ -124,6 +127,29 @@ the app feel broken.
 - **4.3 Sell helper.** What it fetched recently, fees taken off, and how strong the evidence is. Never a forecast.
 
 **Done when:** in 50 checked alerts, at least 45 are the right card, printing and condition.
+
+### The bulk sorter (alongside stages 2 to 4)
+
+Lucas may connect the app to his card sorter: a feeder, a fixed camera and gates that drop each card in a bin.
+
+- **The app decides, the machine moves.** The sorter sends one photo and gets back one bin and the reason. Motors and
+  sensors stay in the sorter's own code.
+- **One new call:** a photo and a rule set in; bin, card, price with its date, and reason out. A card is never decided
+  twice: each photo carries its own id, so a retry gets the same answer.
+- **Rules chosen in the app:** by set, by value (for example, over $1), by type, or "keep or bulk".
+- **When unsure, the "check me" bin.** So do unpriced cards when sorting by value. Never a guess.
+- **A run log:** every card, its photo and its bin, with one tap to add the run to the collection.
+- **Speed:** recognition takes about 0.6 s a card today, so the feeder will probably be the limit. Not tested on a
+  machine yet.
+- **Before building:** what the sorter has now (camera, controller, number of bins) and which rule matters most.
+
+**Done when:** 200 cards run with none confidently in the wrong bin, and at most 15% in "check me".
+
+### Where it runs
+
+The app stays on the PC for now, because recognition uses its graphics card. The Pi has room (48 GB free, about 6 GB of
+free memory), so its first job is holding backup copies. Moving the whole app there would let it work with the PC off;
+that needs a speed test of recognition on the Pi first.
 
 ### Stage 5: other people can use it (optional)
 
@@ -142,12 +168,13 @@ Only if Lucas wants it to be a public product. It changes how the app is built, 
 - Price predictions.
 - A feed, a marketplace or random packs.
 
-## Decisions for Lucas
+## Decisions
 
-1. **Who is it for?** Recommended: make it the best app for you through Stage 3, then decide on Stage 5. Stages 1 to 3
-   are worth doing either way.
-2. **Daily jobs:** may the PC check prices and make a backup once a day?
-3. **eBay:** make a developer key, or hide those screens for now? Recommended: hide them until Stage 4.
+1. **Who is it for?** Decided: mainly Lucas, but usable by others, and possibly driving the bulk sorter. So nothing may
+   depend on his PC's paths or accounts, and setup must be written down.
+2. **Daily jobs:** Decided: yes, with a few GB to work in.
+3. **eBay:** Decided: hidden until Stage 4.
+4. **Open:** keep a second copy of the backups on the Pi?
 
 ## Things only Lucas can do
 

@@ -1,7 +1,6 @@
-"""Updates every owned card's price in the background, one card at a time.
+"""Updates the price of every card you own, want or watch, one card at a time.
 
-The price source fails often and the client backs off, so a whole collection takes
-minutes. It runs in a thread on the server: closing the app does not stop it.
+The backup source fails often and backs off, so a whole collection can take minutes. It runs in a thread on the server: closing the app does not stop it.
 """
 
 from __future__ import annotations
@@ -15,7 +14,7 @@ from dataclasses import dataclass, replace
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from cardplatform.db.models import CollectionItem
+from cardplatform.db.models import CollectionItem, WantItem, Watch
 from cardplatform.prices.provider import PriceProvider
 from cardplatform.prices.service import PriceService
 
@@ -66,7 +65,12 @@ class PriceRefresher:
         try:
             provider = self._make_provider()
             with self._open_session() as session:
-                card_ids = sorted(set(session.scalars(select(CollectionItem.card_id)).all()))
+                ids = {
+                    card_id
+                    for column in (CollectionItem.card_id, WantItem.card_id, Watch.card_id)
+                    for card_id in session.scalars(select(column)).all()
+                }
+                card_ids = sorted(i for i in ids if i)
             self._status = replace(self._status, total=len(card_ids))
             for card_id in card_ids:
                 written, failed = self._refresh(card_id, provider)

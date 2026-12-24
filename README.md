@@ -1,9 +1,8 @@
 # Card Scan — a local-first Pokémon card platform
 
 A local-first app for identifying, valuing, and managing a Pokémon card
-collection. Scan a card with your camera, get an honest market price backed by
-**proven eBay sold comps** (real transactions, not listed estimates), track your
-holdings, hunt deals, and share a binder of your best cards — all on your own
+collection. Scan a card with your camera, get an honest TCGplayer market price,
+track your holdings, and share a binder of your best cards — all on your own
 machine. Your collection and 105 real reference scans live under `data/` and
 never leave the device unless you push the repo yourself.
 
@@ -14,10 +13,14 @@ never leave the device unless you push the repo yourself.
 > the [honest-price invariants](#honest-price-invariants) before changing price
 > code.
 
+> **eBay is not connected yet.** Everything below that mentions eBay, sold comps or
+> deals is built but hidden until a developer key is set up
+> (`frontend/src/lib/features.ts`).
+
 ## What it does
 
 - **Scan** — camera recognition matches a card to the catalog and surfaces a
-  market price with proven eBay sold comps behind it.
+  market price with its source and date.
 - **Vault** — your holdings, market value, cost basis, allocation, top movers,
   value-over-time, price-freshness, acquisition timeline, CSV/JSON export &
   import, and a sold-lot ledger for realized gains.

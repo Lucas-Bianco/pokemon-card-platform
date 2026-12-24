@@ -4,6 +4,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { createWatch, searchCards } from "../api/client";
 import { ALERT_TYPES } from "../api/client";
 import type { AlertType, CardSearchResult, Watch } from "../api/types";
+import { features } from "../lib/features";
 
 interface Props {
   cardId?: string;
@@ -36,9 +37,9 @@ const TYPE_INFO: Record<
   },
   price_target: {
     label: "Price target",
-    description: "Ping me when the price drops to your target.",
+    description: "Tell me when the market price drops to my number. Checked once a day.",
     needsCard: true,
-    needsListings: true,
+    needsListings: false,
   },
   auction_ending: {
     label: "Auction ending",
@@ -60,6 +61,9 @@ const TYPE_INFO: Record<
   },
 };
 
+// Only alerts that can go off are offered.
+const offered = () => ALERT_TYPES.filter((t) => features.ebay || !TYPE_INFO[t].needsListings);
+
 // A bottom-sheet modal for creating a watch. The alert-type picker shows the
 // right conditional fields (target price / drop time + lead / auction window)
 // and an honest note about what each type needs to fire. When no card is
@@ -69,7 +73,7 @@ const TYPE_INFO: Record<
 // string rather than a bare status code.
 export default function WatchCardSheet({ cardId, variant, onClose, onCreated }: Props) {
   const reduced = useReducedMotion();
-  const [alertType, setAlertType] = useState<AlertType>("restock");
+  const [alertType, setAlertType] = useState<AlertType>(() => offered()[0]);
   const [targetPrice, setTargetPrice] = useState("");
   const [dropAt, setDropAt] = useState("");
   const [leadTimeMin, setLeadTimeMin] = useState("");
@@ -286,7 +290,7 @@ export default function WatchCardSheet({ cardId, variant, onClose, onCreated }: 
             <fieldset className="watch-type-picker">
               <legend className="muted small">Alert type</legend>
               <div className="watch-type-grid">
-                {ALERT_TYPES.map((t) => (
+                {offered().map((t) => (
                   <button
                     key={t}
                     type="button"

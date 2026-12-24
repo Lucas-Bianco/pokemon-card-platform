@@ -1,6 +1,7 @@
 import type {
   Backup,
   BackupContents,
+  BackupSchedule,
   Restored,
   Placed,
   PortfolioItem,
@@ -269,6 +270,10 @@ export async function removeHolding(id: number, quantity?: number): Promise<void
 
 export async function getBackups(): Promise<Backup[]> {
   return expectJson<Backup[]>(await fetch(`${BASE}/backups`));
+}
+
+export async function getBackupSchedule(): Promise<BackupSchedule> {
+  return expectJson<BackupSchedule>(await fetch(`${BASE}/backup-schedule`));
 }
 
 export async function createBackup(): Promise<Backup> {

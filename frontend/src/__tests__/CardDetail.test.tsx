@@ -2,6 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, waitFor } from "@testing-library/react";
 
 import CardDetail from "../components/CardDetail";
+import { features } from "../lib/features";
+
+// These cover the eBay parts too, which are hidden until stage 4 (EbayHidden.test.tsx).
+features.ebay = true;
 
 const noop = () => {};
 

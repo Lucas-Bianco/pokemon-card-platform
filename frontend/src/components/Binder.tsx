@@ -8,6 +8,7 @@ import {
   setBinderNote,
 } from "../api/client";
 import type { BinderItem } from "../api/types";
+import { features } from "../lib/features";
 import { formatMoney } from "../lib/format";
 
 // The Binder tab (roadmap row 21): a curated, ordered subset of your vault you
@@ -184,8 +185,8 @@ export default function Binder() {
         <h2>Your showcase is empty</h2>
         <p className="muted">
           Pick out your best cards and put them in order. Open a card and tap{" "}
-          <strong>Add to showcase</strong>. You can then save or print the page to share it, with
-          the eBay sales behind each price.
+          <strong>Add to showcase</strong>. You can then save or print the page to share it
+          {features.ebay && ", with the eBay sales behind each price"}.
         </p>
       </section>
     );
@@ -208,7 +209,8 @@ export default function Binder() {
     <section className="binder">
       <div className="binder-toolbar">
         <span className="muted small binder-count">
-          {list.length} card{list.length === 1 ? "" : "s"} · {provenLabel}
+          {list.length} card{list.length === 1 ? "" : "s"}
+          {features.ebay && ` · ${provenLabel}`}
         </span>
         <button className="link binder-export" onClick={() => void handleExport()} disabled={busy}>
           Save as a page
@@ -218,10 +220,12 @@ export default function Binder() {
         </button>
       </div>
       {error && <p className="error small">{error}</p>}
-      <p className="muted small binder-note-hint">
-        Each price is a proven eBay sale — an actual transaction, not a listed ask. A slot
-        with no proven sale is shown honestly, never a fabricated figure.
-      </p>
+      {features.ebay && (
+        <p className="muted small binder-note-hint">
+          Each price is a proven eBay sale — an actual transaction, not a listed ask. A slot
+          with no proven sale is shown honestly, never a fabricated figure.
+        </p>
+      )}
 
       <div className="binder-grid">
         {list.map((item, i) => (
@@ -366,6 +370,7 @@ function ProvenSaleChip({ item }: { item: BinderItem }) {
       </div>
     );
   }
+  if (!features.ebay) return null;
   if (item.proven_sale_unavailable) {
     return <p className="binder-sale none muted small">No proven sale — set an eBay key to prove sales.</p>;
   }

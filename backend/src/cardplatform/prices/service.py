@@ -33,6 +33,11 @@ class PriceService:
             stamp = quote.source_updated_at or ""
             if self._already_recorded(quote.card_id, quote.source, quote.variant, stamp):
                 continue
+            # The backup source can be months behind. An older price saved now would
+            # become "the latest", so it is left out.
+            newest = self._newest(quote.card_id, quote.source, quote.variant)
+            if newest is not None and stamp < newest.source_updated_at:
+                continue
             self.session.add(
                 PriceSnapshot(
                     card_id=quote.card_id,
@@ -43,6 +48,7 @@ class PriceService:
                     high=quote.high,
                     market=quote.market,
                     source_updated_at=stamp,
+                    via=quote.via,
                 )
             )
             written += 1

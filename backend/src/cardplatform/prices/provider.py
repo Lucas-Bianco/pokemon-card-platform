@@ -21,6 +21,8 @@ class PriceQuote:
     high: float | None = None
     market: float | None = None
     source_updated_at: str | None = None
+    #: Who passed the price on, when that is not the source itself.
+    via: str | None = None
 
 
 class PriceProvider(Protocol):

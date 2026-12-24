@@ -9,6 +9,7 @@ import {
   unsubscribePush,
 } from "../api/client";
 import type { Watch } from "../api/types";
+import { features } from "../lib/features";
 import { readTheme, saveTheme, type Theme } from "../lib/theme";
 import { clearWelcomeSeen } from "../lib/welcome";
 import { useInstallPrompt } from "../lib/useInstallPrompt";
@@ -273,16 +274,18 @@ export default function More() {
       {/* Listings — no endpoint to query the key's presence. Static honest
           hint, same reasoning as email. The card-detail listings panel is the
           per-card signal; this is the global status. */}
-      <div className="channel-card">
-        <div className="channel-head">
-          <strong>Listings (eBay)</strong>
-          <span className="channel-off">Not configured</span>
+      {features.ebay && (
+        <div className="channel-card">
+          <div className="channel-head">
+            <strong>Listings (eBay)</strong>
+            <span className="channel-off">Not configured</span>
+          </div>
+          <p className="muted small">
+            Set <code>CARDPLATFORM_LISTINGS_API_KEY</code> to detect restocks, new listings, and
+            auctions.
+          </p>
         </div>
-        <p className="muted small">
-          Set <code>CARDPLATFORM_LISTINGS_API_KEY</code> to detect restocks, new listings, and
-          auctions.
-        </p>
-      </div>
+      )}
 
       {/* Poll interval — no settings endpoint; honest static hint, not a
           fabricated exact number. */}

@@ -3,6 +3,10 @@ import { fireEvent, render, waitFor } from "@testing-library/react";
 
 import type { GradingLabel, RecognizeResponse } from "../api/types";
 import ScanResult from "../components/ScanResult";
+import { features } from "../lib/features";
+
+// These cover the eBay parts too, which are hidden until stage 4 (EbayHidden.test.tsx).
+features.ebay = true;
 
 function response(overrides: Partial<RecognizeResponse> = {}): RecognizeResponse {
   return {

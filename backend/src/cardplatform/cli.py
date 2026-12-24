@@ -11,7 +11,7 @@ from cardplatform.catalog.loader import CatalogLoader
 from cardplatform.config import settings
 from cardplatform.db.session import Database
 from cardplatform.prices.pkmnprices import PkmnPricesProvider
-from cardplatform.prices.pokemontcg import PokemonTcgIoProvider
+from cardplatform.prices.live import live_provider
 from cardplatform.prices.graded_service import GradedPriceService
 from cardplatform.prices.service import PriceService
 
@@ -49,12 +49,12 @@ def refresh_prices(args: argparse.Namespace) -> int:
     db.create_all()
 
     card_ids: list[str] = args.card_ids
-    print(f"Refreshing prices for {len(card_ids)} card(s) from {db.settings.api_base_url}")
-    print("The price API is unreliable; retries back off, so this can be slow.", flush=True)
+    print(f"Refreshing prices for {len(card_ids)} card(s)")
+    print("The backup price source backs off when it fails, so this can be slow.", flush=True)
 
     total = 0
     with db.session() as session:
-        service = PriceService(session, PokemonTcgIoProvider(db.settings))
+        service = PriceService(session, live_provider(db))
         for card_id in card_ids:
             written = service.refresh_card(card_id)
             total += written
@@ -125,9 +125,9 @@ def refresh_collection_prices(args: argparse.Namespace) -> int:
             return 0
 
         print(f"Refreshing prices for {len(card_ids)} card(s) in the collection.")
-        print("The price API is unreliable; retries back off, so this can be slow.", flush=True)
+        print("The backup price source backs off when it fails, so this can be slow.", flush=True)
 
-        service = PriceService(session, PokemonTcgIoProvider(db.settings))
+        service = PriceService(session, live_provider(db))
         total = written_for = 0
         for position, card_id in enumerate(card_ids, start=1):
             written = service.refresh_card(card_id)

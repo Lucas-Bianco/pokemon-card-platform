@@ -1,7 +1,14 @@
 import { useEffect, useState } from "react";
 
-import { backupUrl, createBackup, getBackupContents, getBackups, restoreBackup } from "../api/client";
-import type { Backup, BackupContents } from "../api/types";
+import {
+  backupUrl,
+  createBackup,
+  getBackupContents,
+  getBackups,
+  getBackupSchedule,
+  restoreBackup,
+} from "../api/client";
+import type { Backup, BackupContents, BackupSchedule } from "../api/types";
 
 function megabytes(size: number): string {
   return `${Math.max(1, Math.round(size / 1_000_000))} MB`;
@@ -109,6 +116,7 @@ function Restore({ backups, onRestored }: { backups: Backup[]; onRestored: (befo
 /** Your cards, prices paid and scan photos in one file. */
 export default function Backups() {
   const [backups, setBackups] = useState<Backup[] | null>(null);
+  const [schedule, setSchedule] = useState<BackupSchedule | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -117,6 +125,10 @@ export default function Backups() {
     getBackups()
       .then((b) => live && setBackups(b))
       .catch(() => live && setError("Could not check your backups."));
+    // Only adds a line of text, so nothing is said when it fails.
+    getBackupSchedule()
+      .then((s) => live && setSchedule(s))
+      .catch(() => undefined);
     return () => {
       live = false;
     };
@@ -150,6 +162,15 @@ export default function Backups() {
         One file with your cards, what you paid, price history and scan photos. It is kept on your
         computer, so save a copy somewhere else too in case the drive fails.
       </p>
+      {schedule?.automatic && !schedule.full && (
+        <p className="muted small">Backs up by itself each day that something changed.</p>
+      )}
+      {schedule?.full && (
+        <p className="error">
+          Automatic backups have stopped: they reached the {schedule.limit_gb} GB set aside. Move some
+          old ones off your computer to make room.
+        </p>
+      )}
       {error && <p className="error">{error}</p>}
       <div className="backup-actions">
         <button className="link" onClick={() => void make()} disabled={busy}>

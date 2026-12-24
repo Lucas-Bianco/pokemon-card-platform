@@ -14,6 +14,7 @@ import type {
   SealedProductType,
   SealedProductsResponse,
 } from "../api/types";
+import { features } from "../lib/features";
 import { formatMoney, formatStaleness } from "../lib/format";
 import { useToast } from "./Toast";
 import { staggerContainer, staggerItem } from "./motion";
@@ -211,8 +212,8 @@ function SealedCatalogBody({
       <p className="deal-caveat muted small">
         MSRP is an approximate US retail price where one is well-known, not an official
         figure where ambiguous. Print status is best-effort — products re-enter print.
-        Market median is the median of recent eBay sold comps — actual transactions,
-        not a listed estimate.
+        {features.ebay &&
+          " Market median is the median of recent eBay sold comps — actual transactions, not a listed estimate."}
       </p>
     </>
   );
@@ -284,15 +285,17 @@ function SealedCatalogCard({ product }: { product: SealedProduct }) {
         >
           {openLog ? "Close" : "Log to ledger"}
         </button>
-        <button
-          type="button"
-          className="sealed-catalog-action"
-          aria-expanded={openMarket}
-          aria-controls={`market-${product.slug}`}
-          onClick={() => setOpenMarket((v) => !v)}
-        >
-          {openMarket ? "Close" : "vs market"}
-        </button>
+        {features.ebay && (
+          <button
+            type="button"
+            className="sealed-catalog-action"
+            aria-expanded={openMarket}
+            aria-controls={`market-${product.slug}`}
+            onClick={() => setOpenMarket((v) => !v)}
+          >
+            {openMarket ? "Close" : "vs market"}
+          </button>
+        )}
       </div>
 
       {openLog && <SealedCatalogLogForm product={product} />}

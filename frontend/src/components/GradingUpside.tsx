@@ -133,8 +133,7 @@ export default function GradingUpside({ cardId, variant }: Props) {
 
       {gradedUnavailable && (
         <p className="grading-unavailable-note muted small">
-          Graded prices unavailable — set a graded-price provider key
-          (CARDPLATFORM_GRADED_PRICE_API_KEY) to enable.
+          No prices for graded cards yet. The app is not connected to a source for them.
         </p>
       )}
 

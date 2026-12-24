@@ -3,6 +3,10 @@ import { fireEvent, render, waitFor } from "@testing-library/react";
 
 import Binder from "../components/Binder";
 import type { BinderItem } from "../api/types";
+import { features } from "../lib/features";
+
+// These cover the eBay parts too, which are hidden until stage 4 (EbayHidden.test.tsx).
+features.ebay = true;
 
 function slot(over: Partial<BinderItem> = {}): BinderItem {
   return {

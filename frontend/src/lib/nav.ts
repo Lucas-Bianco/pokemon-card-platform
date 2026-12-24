@@ -4,6 +4,7 @@
 //
 // Exactly one control may be named "Scan" (tests and shortcuts rely on it), so no
 // screen label may repeat it.
+import { features } from "./features";
 import type { TabView } from "./route";
 
 export interface NavView {
@@ -18,6 +19,12 @@ export interface NavGroup {
   label: string;
   views: NavView[];
 }
+
+const EBAY_VIEWS: NavView[] = [
+  { view: "deals", label: "Card deals", desc: "eBay listings priced below what the card is worth" },
+  { view: "sealed", label: "Sealed deals", desc: "Boxes and packs priced below resale" },
+  { view: "shop", label: "Check a listing", desc: "Paste an eBay link to see if it is a good price" },
+];
 
 export const NAV_GROUPS: readonly NavGroup[] = [
   {
@@ -42,9 +49,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     views: [
       { view: "home", label: "Overview", desc: "What your collection is worth, by set" },
       { view: "prices", label: "Price check", desc: "Look up what any card sells for" },
-      { view: "deals", label: "Card deals", desc: "eBay listings priced below what the card is worth" },
-      { view: "sealed", label: "Sealed deals", desc: "Boxes and packs priced below resale" },
-      { view: "shop", label: "Check a listing", desc: "Paste an eBay link to see if it is a good price" },
+      ...(features.ebay ? EBAY_VIEWS : []),
       { view: "ledger", label: "Sealed I bought", desc: "What you paid for boxes and packs" },
       { view: "catalog", label: "Retail prices", desc: "Boxes and packs with their store price" },
     ],

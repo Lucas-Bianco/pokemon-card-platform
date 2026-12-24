@@ -148,6 +148,13 @@ export interface PortfolioItem {
   printing_unsure?: boolean;
 }
 
+export interface BackupSchedule {
+  automatic: boolean;
+  /** No room left in the space set aside, so automatic backups have stopped. */
+  full: boolean;
+  limit_gb: number;
+}
+
 export interface BackupContents {
   entries: number;
   cards: number;

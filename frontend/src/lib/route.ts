@@ -14,6 +14,8 @@
 //      SPA history-fallback rewrite, and the manifest's `start_url: "/"` and
 //      `scope: "/"` stay accurate.
 
+import { features } from "./features";
+
 export type TabView =
   | "home"
   | "scan"
@@ -74,7 +76,10 @@ export interface Route {
 // Where the app opens: the camera, because scanning is what it is for.
 export const START_ROUTE: Route = { view: "scan", set: null, card: null };
 
+const EBAY_VIEWS: readonly string[] = ["deals", "sealed", "shop"];
+
 function isTabView(value: string): value is TabView {
+  if (!features.ebay && EBAY_VIEWS.includes(value)) return false;
   return (TAB_VIEWS as readonly string[]).includes(value);
 }
 

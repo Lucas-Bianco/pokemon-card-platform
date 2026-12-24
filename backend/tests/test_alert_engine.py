@@ -23,7 +23,7 @@ from types import SimpleNamespace
 import pytest
 
 from cardplatform.alerts.engine import AlertEngine
-from cardplatform.db.models import AlertEvent, Card, CardSet, Watch
+from cardplatform.db.models import AlertEvent, Card, CardSet, PriceSnapshot, Watch
 
 
 T0 = datetime(2026, 8, 1, 12, 0, tzinfo=timezone.utc)
@@ -562,3 +562,34 @@ def test_flush_failure_does_not_poison_tick(seeded):
     assert len(evs) == 1
     assert evs[0].watch_id == w2.id
     assert evs[0].alert_type == "new_listing"
+
+
+# ------------------------------------------------- price_target without listings
+
+
+def _market(db, day, price):
+    db.add(PriceSnapshot(card_id="base1-4", source="tcgplayer", variant="holofoil",
+                         market=price, source_updated_at=day))
+    db.commit()
+
+
+@pytest.mark.parametrize("listings", [None, FakeListingsService(lowest=None)])
+def test_price_target_uses_the_daily_market_price_when_there_are_no_listings(seeded, listings):
+    """Once per drop, not once per cooldown, and again after it went back up."""
+    _watch(seeded, alert_type="price_target", target_price=900)
+    clock = Clock()
+    eng = AlertEngine(seeded, listings_service=listings, clock=clock)
+    assert eng.check_alerts() == 0
+    for days, price, fired in [(0, 950, 0), (1, 890, 1), (2, 880, 0), (3, 910, 0), (4, 900, 1)]:
+        clock.t = T0 + timedelta(days=days)
+        _market(seeded, clock.t.strftime("%Y/%m/%d"), price)
+        assert eng.check_alerts() == fired
+        clock.advance(hours=5)
+        assert eng.check_alerts() == 0
+    assert "$890.00, at or below your $900.00" in _events(seeded)[0].message
+
+
+def test_price_target_ignores_an_old_market_price(seeded):
+    _watch(seeded, alert_type="price_target", target_price=900)
+    _market(seeded, "2026/05/01", 100)
+    assert AlertEngine(seeded, clock=Clock()).check_alerts() == 0

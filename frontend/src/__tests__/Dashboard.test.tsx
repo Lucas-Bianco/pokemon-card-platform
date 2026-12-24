@@ -1,6 +1,10 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import Dashboard from "../components/Dashboard";
+import { features } from "../lib/features";
+
+// These cover the eBay parts too, which are hidden until stage 4 (EbayHidden.test.tsx).
+features.ebay = true;
 
 // jsdom does not implement IntersectionObserver, but framer-motion's
 // `whileInView` (used by <Reveal>) registers one on mount. Stub a no-op

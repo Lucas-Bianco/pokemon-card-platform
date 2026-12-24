@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { getPortfolio } from "../api/client";
 import type { Portfolio, PortfolioSummary } from "../api/types";
+import { features } from "../lib/features";
 import { MoverBars, SetBars } from "./viz";
 
 type Tab = "scan" | "vault" | "alerts" | "deals" | "prices" | "ledger" | "sealed" | "catalog" | "browse" | "shop" | "wants" | "more";
@@ -129,7 +130,9 @@ export default function Dashboard({
 
       <div className="dashboard-ctas">
         <button className="link" onClick={() => onNavigate("prices")}>Look up a price</button>
-        <button className="link" onClick={() => onNavigate("deals")}>Find deals</button>
+        {features.ebay && (
+          <button className="link" onClick={() => onNavigate("deals")}>Find deals</button>
+        )}
         <button className="link" onClick={onWatchCard}>Watch a card</button>
         {unread > 0 && <button className="link" onClick={() => onNavigate("alerts")}>View alerts</button>}
       </div>

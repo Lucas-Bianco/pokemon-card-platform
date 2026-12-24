@@ -3,6 +3,10 @@ import { cleanup, render, waitFor, fireEvent, act } from "@testing-library/react
 import SealedCatalog from "../components/SealedCatalog";
 import { ToastProvider } from "../components/Toast";
 import type { SealedProductsResponse } from "../api/types";
+import { features } from "../lib/features";
+
+// These cover the eBay parts too, which are hidden until stage 4 (EbayHidden.test.tsx).
+features.ebay = true;
 
 function product(over: Partial<SealedProductsResponse["products"][number]> = {}) {
   return {

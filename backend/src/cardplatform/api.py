@@ -82,6 +82,7 @@ from cardplatform.db.session import Database
 from cardplatform.prices import sold_comps_api_models as sold_models
 from cardplatform.prices.ebay_listings import EbayListingsProvider, parse_ebay_item_id
 from cardplatform.prices.listings_service import ListingsService
+from cardplatform.daily import DailyJobs, backups_full
 from cardplatform.prices.refresher import PriceRefresher
 from cardplatform.prices.service import PriceService
 from cardplatform.recognition.advice import explain
@@ -206,11 +207,10 @@ def get_price_refresher() -> PriceRefresher:
 
 
 def get_price_provider():
-    """The live price source. A dependency so tests can stub it out — the real one
-    talks to an API measured at roughly a 17% success rate."""
-    from cardplatform.prices.pokemontcg import PokemonTcgIoProvider
+    """The live price source. A dependency so tests can stub it out."""
+    from cardplatform.prices.live import live_provider
 
-    return PokemonTcgIoProvider()
+    return live_provider(_get_database())
 
 
 def get_scan_store(session: Session = Depends(get_session)) -> ScanStore:
@@ -563,6 +563,12 @@ class BackupOut(BaseModel):
     name: str
     created_at: datetime
     size: int
+
+
+class BackupScheduleOut(BaseModel):
+    automatic: bool
+    full: bool
+    limit_gb: float
 
 
 class ContentsOut(BaseModel):
@@ -2051,6 +2057,14 @@ def create_app() -> FastAPI:
         except OSError as exc:
             raise HTTPException(status_code=507, detail=str(exc)) from exc
 
+    @app.get("/backup-schedule", response_model=BackupScheduleOut)
+    def get_backup_schedule(settings: Settings = Depends(get_backup_settings)):
+        return BackupScheduleOut(
+            automatic=settings.daily_jobs,
+            full=backups_full(settings),
+            limit_gb=settings.backup_max_gb,
+        )
+
     @app.get("/backups/{name}/contents", response_model=BackupContentsOut)
     def get_backup_contents(name: str, settings: Settings = Depends(get_backup_settings)):
         """What is in a backup next to what the app holds now, to compare before restoring."""
@@ -2871,6 +2885,28 @@ def create_app() -> FastAPI:
     async def _stop_alert_poll_loop() -> None:
         if poll_task is not None and not poll_task.done():
             poll_task.cancel()
+
+    daily_task: asyncio.Task | None = None
+
+    @app.on_event("startup")
+    async def _start_daily_jobs() -> None:
+        nonlocal daily_task
+        if not settings.daily_jobs:
+            return
+        jobs = DailyJobs(settings, get_price_refresher)
+
+        async def _loop() -> None:
+            await asyncio.sleep(120)  # let the first scan after a restart go first
+            while True:
+                await asyncio.to_thread(jobs.run_due)
+                await asyncio.sleep(15 * 60)
+
+        daily_task = asyncio.create_task(_loop())
+
+    @app.on_event("shutdown")
+    async def _stop_daily_jobs() -> None:
+        if daily_task is not None and not daily_task.done():
+            daily_task.cancel()
 
     return app
 

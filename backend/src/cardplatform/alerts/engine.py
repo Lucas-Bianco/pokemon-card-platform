@@ -29,8 +29,12 @@ from typing import Callable, Optional
 from sqlalchemy.orm import Session
 
 from cardplatform.db.models import AlertEvent, Card, Watch
+from cardplatform.prices.service import PriceService
 
 log = logging.getLogger(__name__)
+
+# A market price older than this says nothing about today, so it never fires an alert.
+_MARKET_PRICE_MAX_DAYS = 7
 
 # Alert types that read the live listing set each tick. Their listings are
 # refreshed once per watch in check_alerts BEFORE the per-watch savepoint —
@@ -384,16 +388,17 @@ class AlertEngine:
         if w.target_price is None:
             log.warning("price_target watch %s has no target_price; skipping", w.id)
             return 0
-        if w.card_id is None or self._listings is None:
+        if w.card_id is None:
             return 0
+        if self._listings is None:
+            return self._eval_market_target(w, now)
         variant = w.variant or ""
         # Read-only: the refresh happened once in check_alerts before the
         # savepoint (see _LISTING_ALERT_TYPES). Committing here would close the
         # savepoint and silently suppress the alert.
         low = self._listings.lowest_price(w.card_id, variant)
         if low is None:
-            # No priced listings. Do NOT reset last_fired_at here — keep state.
-            return 0
+            return self._eval_market_target(w, now)
         cooldown = self._cooldown_min()
         # Price rose above target -> re-arm (next crossing fires fresh).
         if low > w.target_price:
@@ -418,6 +423,43 @@ class AlertEngine:
             w.last_fired_at = now
             return 1
         return 0
+
+    def _eval_market_target(self, w: Watch, now: datetime) -> int:
+        """Without listings, go by the market price that is updated once a day.
+
+        Fires once per drop, not once per cooldown: the price only changes daily. It
+        re-arms when the price goes back above the target.
+        """
+        snapshot = PriceService(self.session).latest_price(w.card_id, w.variant or "normal")
+        if snapshot is None or not snapshot.market:
+            return 0
+        try:
+            priced_on = datetime.strptime(snapshot.source_updated_at, "%Y/%m/%d").date()
+        except ValueError:
+            return 0
+        if (now.date() - priced_on).days > _MARKET_PRICE_MAX_DAYS:
+            return 0
+        if snapshot.market > w.target_price:
+            w.last_fired_at = None
+            return 0
+        if w.last_fired_at is not None:
+            return 0
+        self._fire(
+            w,
+            f"{self._display(w)}: market price is ${snapshot.market:.2f}, "
+            f"at or below your ${w.target_price:.2f}",
+            json.dumps(
+                {
+                    "price": snapshot.market,
+                    "target": w.target_price,
+                    "currency": "USD",
+                    "source": snapshot.source,
+                    "source_updated_at": snapshot.source_updated_at,
+                }
+            ),
+        )
+        w.last_fired_at = now
+        return 1
 
     # ----------------------------------------------------- auction_ending
 

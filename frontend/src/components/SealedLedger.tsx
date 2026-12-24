@@ -16,6 +16,7 @@ import { relativeTime } from "../lib/time";
 import { staggerContainer, staggerItem } from "./motion";
 import { useToast } from "./Toast";
 import ProofOfSales from "./ProofOfSales";
+import { features } from "../lib/features";
 
 // The Sealed-ledger screen: a form to log sealed boxes/packs you bought + a
 // list of purchases with live profit vs the eBay sold-comps median. Sealed
@@ -153,7 +154,9 @@ export default function SealedLedger() {
 
   return (
     <section className="deals">
-      <p className="muted small">Boxes and packs you bought, and what they sell for on eBay now.</p>
+      <p className="muted small">
+        Boxes and packs you bought{features.ebay ? ", and what they sell for on eBay now" : " and what you paid"}.
+      </p>
 
       <form className="ledger-form" onSubmit={logPurchase}>
         <input
@@ -216,9 +219,11 @@ export default function SealedLedger() {
       </form>
 
       <div className="deals-toolbar">
-        <button type="button" className="link" onClick={refresh} disabled={refreshing}>
-          {refreshing ? "Refreshing…" : "Refresh prices"}
-        </button>
+        {features.ebay && (
+          <button type="button" className="link" onClick={refresh} disabled={refreshing}>
+            {refreshing ? "Refreshing…" : "Refresh prices"}
+          </button>
+        )}
         <button type="button" className="link" onClick={sync} disabled={syncing}>
           {syncing ? "Syncing…" : "Sync to Google Sheets"}
         </button>
@@ -301,7 +306,7 @@ function LedgerRow({
       <div className="deal-row">
         <span className="deal-row-label">Market</span>
         <span className="deal-row-value">
-          {e.valued ? `${formatMoney(e.value_per_unit)}/u` : "not yet valued — click Refresh"}
+          {e.valued ? `${formatMoney(e.value_per_unit)}/u` : features.ebay ? "not yet valued — click Refresh" : "—"}
         </span>
       </div>
       <div className="deal-row">
@@ -335,14 +340,16 @@ function LedgerRow({
       {/* Proven sales — the individual eBay transactions behind the median
           market. Collapsed by default; expanding fetches /sealed/sold-comps
           on demand and renders the reusable ProofOfSales block. */}
-      <button
-        type="button"
-        className="sealed-deals-btn proof-toggle"
-        onClick={() => setShowProof((v) => !v)}
-        aria-expanded={showProof}
-      >
-        {showProof ? "Hide proven sales" : "Show proven sales"}
-      </button>
+      {features.ebay && (
+        <button
+          type="button"
+          className="sealed-deals-btn proof-toggle"
+          onClick={() => setShowProof((v) => !v)}
+          aria-expanded={showProof}
+        >
+          {showProof ? "Hide proven sales" : "Show proven sales"}
+        </button>
+      )}
       {showProof && <ProofOfSales fetcher={fetchProof} />}
       <div className="deal-chips">
         <span className="deal-caveat muted small">

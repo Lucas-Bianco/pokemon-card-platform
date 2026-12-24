@@ -81,10 +81,10 @@ describe("GradingUpside", () => {
     const { container } = render(<GradingUpside cardId="base1-4" variant="holofoil" />);
 
     await waitFor(() => {
-      expect(container.textContent ?? "").toMatch(/graded prices unavailable/i);
+      expect(container.textContent ?? "").toMatch(/no prices for graded cards yet/i);
     });
     const text = container.textContent ?? "";
-    expect(text).toContain("CARDPLATFORM_GRADED_PRICE_API_KEY");
+    expect(text).toContain("not connected to a source");
     // PSA 9 / PSA 10 rows render em dashes, not prices.
     expect(text).not.toContain("$350.00");
     expect(text).not.toContain("$1,200.00");

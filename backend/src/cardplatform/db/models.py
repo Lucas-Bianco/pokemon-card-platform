@@ -108,6 +108,8 @@ class PriceSnapshot(Base):
     # source omits its timestamp. "" collides correctly; NULL would not.
     source_updated_at: Mapped[str] = mapped_column(String, default="", server_default="")
     fetched_at: Mapped[datetime] = mapped_column(UtcDateTime, default=_utcnow)
+    # Who relayed it ("tcgdex"). NULL on rows from before 2026-12-23: pokemontcg.io.
+    via: Mapped[str | None] = mapped_column(String, default=None)
 
 
 class CollectionItem(Base):

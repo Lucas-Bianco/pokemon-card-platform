@@ -10,7 +10,7 @@ describe("parseRoute", () => {
 
   it("reads a tab from ?view=", () => {
     expect(parseRoute("?view=scan").view).toBe("scan");
-    expect(parseRoute("?view=sealed").view).toBe("sealed");
+    expect(parseRoute("?view=catalog").view).toBe("catalog");
     expect(parseRoute("?view=more").view).toBe("more");
   });
 

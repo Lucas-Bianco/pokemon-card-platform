@@ -45,6 +45,14 @@ class Settings(BaseSettings):
     api_base_url: str = Field(default="https://api.pokemontcg.io/v2")
     api_key: str | None = Field(default=None)
 
+    # Main price source: relays TCGplayer and Cardmarket, needs no key.
+    tcgdex_base_url: str = Field(default="https://api.tcgdex.net/v2/en")
+
+    # Update prices and back up once a day while the app runs (daily.py).
+    daily_jobs: bool = Field(default=False)
+    # Automatic backups stop, and Settings says so, rather than pass this.
+    backup_max_gb: float = Field(default=3.0)
+
     # The API is unreliable, so retry generously.
     http_timeout_seconds: float = Field(default=30.0)
     http_max_attempts: int = Field(default=8)

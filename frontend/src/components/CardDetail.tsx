@@ -12,6 +12,7 @@ import PriceChart from "./PriceChart";
 import PriceLine from "./PriceLine";
 import PriceSources from "./PriceSources";
 import SoldComps from "./SoldComps";
+import { features } from "../lib/features";
 
 interface Props {
   cardId: string;
@@ -67,7 +68,7 @@ export default function CardDetail({ cardId, variant = "normal", onBack, onWatch
     setLoading(false);
 
     // Listings refresh (POST) — honest empty states differ by listings_unavailable.
-    refreshListings(cardId, variant)
+    if (features.ebay) refreshListings(cardId, variant)
       .then((res) => {
         setListings(res.listings);
         setListingsUnavailable(res.listings_unavailable);
@@ -86,7 +87,7 @@ export default function CardDetail({ cardId, variant = "normal", onBack, onWatch
 
     // Deal assessments for the active listings. Enrichment only — a failure
     // leaves the listings visible with no chip, never an error that hides them.
-    getDeals(cardId, variant)
+    if (features.ebay) getDeals(cardId, variant)
       .then((res) => setDeals(res.deals))
       .catch(() => setDeals([]));
   }, [cardId, variant]);
@@ -177,14 +178,16 @@ export default function CardDetail({ cardId, variant = "normal", onBack, onWatch
 
       {/* Two figures that can differ: the price is what sellers ask, the sales are what
           buyers paid. The gap is information, so say which is which. */}
-      <p className="price-provenance muted small">
-        The price above is a market reference, an asking price. The eBay sales below are proven
-        transactions, so the two can differ.
-      </p>
+      {features.ebay && (
+        <p className="price-provenance muted small">
+          The price above is a market reference, an asking price. The eBay sales below are proven
+          transactions, so the two can differ.
+        </p>
+      )}
 
       {/* Evidence backing the raw market price above. Sold comps fetch their
           own data (reused, not duplicated) — they're evidence, not a price. */}
-      <SoldComps cardId={cardId} variant={variant} />
+      {features.ebay && <SoldComps cardId={cardId} variant={variant} />}
 
       {historyError ? (
         <p className="error small">{historyError}</p>
@@ -194,55 +197,57 @@ export default function CardDetail({ cardId, variant = "normal", onBack, onWatch
         <PriceChart points={history} variant={variant} />
       )}
 
-      <div className="card-detail-listings">
-        <h3>Active listings</h3>
-        {listingsError && <p className="error small">{listingsError}</p>}
-        {!listingsError && listingsLoading && (
-          <p className="muted small">Checking listings…</p>
-        )}
-        {!listingsError && !listingsLoading && listings.length === 0 && listingsUnavailable && (
-          <p className="muted small">
-            Set a listings source key to detect restocks and new listings.
-          </p>
-        )}
-        {!listingsError && !listingsLoading && listings.length === 0 && !listingsUnavailable && (
-          <p className="muted small">No active listings right now.</p>
-        )}
-        {!listingsError && !listingsLoading && listings.length > 0 && (
-          <ul className="listing-list">
-            {listings.map((l) => {
-              const deal = deals.find((d) => d.listing_id === l.listing_id);
-              return (
-                <li key={l.listing_id} className="listing-row">
-                  <a
-                    href={l.url ?? undefined}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="listing-link"
-                  >
-                    <strong className="listing-title">{l.title ?? "Untitled listing"}</strong>
-                    <span className="listing-meta muted small">
-                      {formatMoney(l.price)} · {l.source}
-                      {l.condition ? ` · ${l.condition}` : ""}
-                    </span>
-                  </a>
-                  <DealChip deal={deal} />
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
+      {features.ebay && (
+        <div className="card-detail-listings">
+          <h3>Active listings</h3>
+          {listingsError && <p className="error small">{listingsError}</p>}
+          {!listingsError && listingsLoading && (
+            <p className="muted small">Checking listings…</p>
+          )}
+          {!listingsError && !listingsLoading && listings.length === 0 && listingsUnavailable && (
+            <p className="muted small">
+              Set a listings source key to detect restocks and new listings.
+            </p>
+          )}
+          {!listingsError && !listingsLoading && listings.length === 0 && !listingsUnavailable && (
+            <p className="muted small">No active listings right now.</p>
+          )}
+          {!listingsError && !listingsLoading && listings.length > 0 && (
+            <ul className="listing-list">
+              {listings.map((l) => {
+                const deal = deals.find((d) => d.listing_id === l.listing_id);
+                return (
+                  <li key={l.listing_id} className="listing-row">
+                    <a
+                      href={l.url ?? undefined}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="listing-link"
+                    >
+                      <strong className="listing-title">{l.title ?? "Untitled listing"}</strong>
+                      <span className="listing-meta muted small">
+                        {formatMoney(l.price)} · {l.source}
+                        {l.condition ? ` · ${l.condition}` : ""}
+                      </span>
+                    </a>
+                    <DealChip deal={deal} />
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      )}
 
       <details className="result-analysis">
-        <summary>Grading and selling</summary>
+        <summary>{features.ebay ? "Grading and selling" : "Grading"}</summary>
       {/* Reused — not duplicated. The spread panel fetches its own data. */}
       <GradingUpside cardId={cardId} variant={variant} />
 
       {/* Row 19 — trade-up / sell-now simulator. Reused, not duplicated: fetches
           its own assessment. A per-card exit-strategy tool, card-gated like the
           spread panel above. */}
-      <TradeUp cardId={cardId} variant={variant} />
+      {features.ebay && <TradeUp cardId={cardId} variant={variant} />}
 
       {/* Sub-score-only self-assessment for a card you own. No scan -> centering
           unmeasured; the user rates corners/edges/surface for an estimated band.

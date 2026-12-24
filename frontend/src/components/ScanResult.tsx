@@ -13,6 +13,7 @@ import GradingStudio from "./GradingStudio";
 import GradingUpside from "./GradingUpside";
 import PriceLine from "./PriceLine";
 import ProofOfSales from "./ProofOfSales";
+import { features } from "../lib/features";
 import TradeUp from "./TradeUp";
 
 /** What the last "Add" put in the collection, so it can be taken back out. */
@@ -343,7 +344,7 @@ export default function ScanResult({
       {card && (
         <details className="result-section result-analysis">
           <summary>Take a closer look</summary>
-          <ProofOfSales fetcher={fetchProofOfSales} />
+          {features.ebay && <ProofOfSales fetcher={fetchProofOfSales} />}
           {/* The grading spread only makes sense once a card is identified — it is
               keyed on card_id. Hidden for not_found, where there is no card to price. */}
           <GradingUpside cardId={card.id} variant={variant} />
@@ -360,11 +361,13 @@ export default function ScanResult({
           {/* Row 19 — trade-up / sell-now simulator. A scan with a measured
               centering ceiling pre-fills the cap box, so grades the card can't
               reach are ruled out from the start. Card-gated like the panels above. */}
-          <TradeUp
-            cardId={card.id}
-            variant={variant}
-            initialCenteringCap={result.centering?.psa_cap ?? null}
-          />
+          {features.ebay && (
+            <TradeUp
+              cardId={card.id}
+              variant={variant}
+              initialCenteringCap={result.centering?.psa_cap ?? null}
+            />
+          )}
           {/* The honest counterfeit tool: the one measurable auto-signal (printed
               number vs catalog) + a user-driven physical checklist. A guide, never
               a verdict — see AuthenticityPanel. Card-gated like GradingStudio:
