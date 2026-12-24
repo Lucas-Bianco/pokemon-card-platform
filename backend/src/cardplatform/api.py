@@ -1889,7 +1889,7 @@ def create_app() -> FastAPI:
                 },
             )
         buf = io.StringIO()
-        writer = csv.writer(buf)
+        writer = csv.writer(buf, quoting=csv.QUOTE_ALL)
         writer.writerow(_EXPORT_COLUMNS)
         for it in items:
             row = it.model_dump()
@@ -3134,7 +3134,7 @@ _EXPORT_CAVEAT = (
 )
 
 
-_FORMULA = re.compile(r"'*[=+\-@\t\r]")
+_FORMULA = re.compile(r"['\s]*[=+\-@]")
 
 
 def _csv_text(value: str | None) -> str:

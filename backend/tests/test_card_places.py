@@ -129,6 +129,13 @@ def test_exported_text_is_never_a_formula_and_comes_back_the_same(client, text):
     assert (back.location, back.notes, back.condition) == (text, text, text)
 
 
+def test_a_space_or_semicolon_does_not_hide_a_formula(client):
+    client.post("/collection", json={"card_id": "sv9-19", "notes": " \t=1+1", "condition": "a;=1+1"})
+    out = client.get("/collection/export", params={"format": "csv"}).text
+    assert "\"' \t=1+1\"" in out
+    assert '"a;=1+1"' in out  # quoted, so it stays one cell where ; separates cells
+
+
 def _card(x, y):
     return np.array([[x, y], [x + 60, y], [x + 60, y + 84], [x, y + 84]], dtype="float32")
 
