@@ -3143,3 +3143,12 @@ p.sold-comps { margin: 0; padding: var(--sp-3) var(--sp-4); }
 .cell-note { color: var(--warn); font-size: 0.92rem; }
 .added .added-place { color: var(--fg); font-size: 0.95rem; }
 .add-form[hidden] { display: none; }
+
+/* Going back to a backup */
+.backup-restore { margin-top: var(--sp-3); }
+.backup-restore summary { min-height: 44px; display: flex; align-items: center; color: var(--accent); cursor: pointer; }
+.backup-restore p { margin: var(--sp-2) 0 0; max-width: 60ch; }
+.backup-list { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.backup-list button { width: 100%; min-height: 48px; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--r-2); background: var(--surface); color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
+.restore-check .backup-actions { margin-top: var(--sp-3); }
+.restored { color: var(--ok); }

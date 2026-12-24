@@ -153,4 +153,34 @@ describe("Backups", () => {
     fireEvent.click(await screen.findByText("Back up now"));
     expect(await screen.findByText(/not enough free space/)).toBeDefined();
   });
+
+  it("compares a backup with now before going back, and says how to undo it", async () => {
+    const at = (name: string, day: number) => ({ name, created_at: `2026-12-${day}T22:00:00-05:00`, size: 5e7 });
+    const size = (cards: number) => ({ entries: cards, cards, photos: 3 });
+    const posts: string[] = [];
+    let broken = true;
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      const ok = (body: unknown, status = 200) => ({ ok: status < 400, status, json: async () => body });
+      if (init?.method === "POST") {
+        posts.push(url);
+        return ok({ now: size(55), before: at("cards-b.zip", 23), photos_added: 0 });
+      }
+      if (url.endsWith("/contents")) {
+        return broken ? ok({ detail: "This backup is damaged." }, 422) : ok({ backup: size(55), now: size(1) });
+      }
+      return ok([at("cards-a.zip", 22)]);
+    }));
+    render(<Backups />);
+    fireEvent.click(await screen.findByText("Go back to a backup"));
+    fireEvent.click(screen.getByText(/Dec 22, 2026/));
+    await screen.findByText("This backup is damaged.");
+    broken = false;
+    fireEvent.click(screen.getByText(/Dec 22, 2026/));
+    await screen.findByText(/has 55 cards\. You have 1 card now\./);
+    expect(posts).toEqual([]);
+    fireEvent.click(screen.getByText("Go back to this"));
+    await screen.findByText(/Done\. You have 55 cards\. To undo this, go back to the one from Dec 23/);
+    expect(posts).toEqual(["/api/backups/cards-a.zip/restore"]);
+    expect(document.querySelectorAll(".backup-list li")).toHaveLength(2);
+  });
 });

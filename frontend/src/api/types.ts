@@ -148,6 +148,19 @@ export interface PortfolioItem {
   printing_unsure?: boolean;
 }
 
+export interface BackupContents {
+  entries: number;
+  cards: number;
+  photos: number;
+}
+
+export interface Restored {
+  now: BackupContents;
+  /** The state just before, so a restore can be undone. */
+  before: Backup;
+  photos_added: number;
+}
+
 export interface Backup {
   name: string;
   created_at: string;

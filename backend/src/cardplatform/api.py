@@ -45,7 +45,15 @@ from cardplatform.collection.store import (
     PortfolioItem,
     PortfolioSummary,
 )
-from cardplatform.backup import backup_path, create_backup, list_backups
+from cardplatform.backup import (
+    BadBackup,
+    backup_contents,
+    backup_path,
+    create_backup,
+    current_contents,
+    list_backups,
+    restore_backup,
+)
 from cardplatform.config import Settings, settings
 from cardplatform.catalog.api_models import (
     ChecklistEntryOut,
@@ -555,6 +563,27 @@ class BackupOut(BaseModel):
     name: str
     created_at: datetime
     size: int
+
+
+class ContentsOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    entries: int
+    cards: int
+    photos: int
+
+
+class BackupContentsOut(BaseModel):
+    backup: ContentsOut
+    now: ContentsOut
+
+
+class RestoredOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    now: ContentsOut
+    before: BackupOut
+    photos_added: int
 
 
 class PrintingChange(BaseModel):
@@ -2019,6 +2048,33 @@ def create_app() -> FastAPI:
     def make_backup(settings: Settings = Depends(get_backup_settings)):
         try:
             return create_backup(settings)
+        except OSError as exc:
+            raise HTTPException(status_code=507, detail=str(exc)) from exc
+
+    @app.get("/backups/{name}/contents", response_model=BackupContentsOut)
+    def get_backup_contents(name: str, settings: Settings = Depends(get_backup_settings)):
+        """What is in a backup next to what the app holds now, to compare before restoring."""
+        path = backup_path(settings, name)
+        if path is None:
+            raise HTTPException(status_code=404, detail="no such backup")
+        try:
+            return BackupContentsOut(
+                backup=ContentsOut.model_validate(backup_contents(settings, path)),
+                now=ContentsOut.model_validate(current_contents(settings)),
+            )
+        except BadBackup as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.post("/backups/{name}/restore", response_model=RestoredOut)
+    def post_backup_restore(name: str, settings: Settings = Depends(get_backup_settings)):
+        """Go back to a backup. Makes one of the current state first."""
+        path = backup_path(settings, name)
+        if path is None:
+            raise HTTPException(status_code=404, detail="no such backup")
+        try:
+            return restore_backup(settings, path)
+        except BadBackup as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         except OSError as exc:
             raise HTTPException(status_code=507, detail=str(exc)) from exc
 

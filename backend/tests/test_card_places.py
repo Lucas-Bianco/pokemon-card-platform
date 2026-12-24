@@ -133,7 +133,7 @@ def test_a_space_or_semicolon_does_not_hide_a_formula(client):
     client.post("/collection", json={"card_id": "sv9-19", "notes": " \t=1+1", "condition": "a;=1+1"})
     out = client.get("/collection/export", params={"format": "csv"}).text
     assert "\"' \t=1+1\"" in out
-    assert '"a;=1+1"' in out  # quoted, so it stays one cell where ; separates cells
+    assert '"a;=1+1"' in out  # one cell when commas separate cells, as in the file itself
 
 
 def _card(x, y):

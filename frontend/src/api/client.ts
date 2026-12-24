@@ -1,5 +1,7 @@
 import type {
   Backup,
+  BackupContents,
+  Restored,
   Placed,
   PortfolioItem,
   AlertCheckResult,
@@ -271,6 +273,18 @@ export async function getBackups(): Promise<Backup[]> {
 
 export async function createBackup(): Promise<Backup> {
   return expectJsonOrDetail<Backup>(await fetch(`${BASE}/backups`, { method: "POST" }));
+}
+
+export async function getBackupContents(
+  name: string,
+): Promise<{ backup: BackupContents; now: BackupContents }> {
+  return expectJsonOrDetail(await fetch(`${BASE}/backups/${encodeURIComponent(name)}/contents`));
+}
+
+export async function restoreBackup(name: string): Promise<Restored> {
+  return expectJsonOrDetail<Restored>(
+    await fetch(`${BASE}/backups/${encodeURIComponent(name)}/restore`, { method: "POST" }),
+  );
 }
 
 export function backupUrl(name: string): string {
