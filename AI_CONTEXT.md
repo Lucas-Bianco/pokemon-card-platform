@@ -7,7 +7,7 @@
 > **Keep it current.** Update this file after any change that alters architecture, measured
 > results, or the roadmap. A stale onboarding doc is worse than none, because it is trusted.
 >
-> Last updated: **2026-12-24**
+> Last updated: **2026-12-25**
 
 ---
 
@@ -75,7 +75,7 @@ Site: https://lucas-bianco.github.io/pokemon-card-platform/
 
 **Printing asked after adding (spec 2.4):** `AddedPrinting.tsx` asks regular or reverse holo under "Added", only when TCGplayer lists more than one printing and none was picked before. `POST /collection` answers `rest_checked`; send it back to `POST /collection/{id}/printing` so copies settled earlier are not asked about again. Tests ignore this machine's `.env` (`conftest.py`); run any test copy on the real data with `CARDPLATFORM_DAILY_JOBS=false`.
 
-**Tests:** 1091 backend (pytest) + 498 frontend (vitest), 2026-12-24.
+**Tests:** 1123 backend (pytest) + 498 frontend (vitest), 2026-12-25.
 
 ### UI — "Grading Lab" (2026-08-01)
 
@@ -102,7 +102,33 @@ Both public surfaces share one Grading Lab design language (dark `#0b0d12`, rest
   manifest. Honest empty states unchanged. New: `frontend/src/lib/cameraCrop.ts` (pure guide-crop
   math, tested), `frontend/scripts/gen-icons.py`.
 
-### Measured recognition performance — on real phone photos of physical cards
+### The second look (2026-12-25) — read this before touching recognition
+
+`recognition/geometry.py` lines the photo up with the official pictures of the likely cards (SIFT
+points + RANSAC). `second_look.py` decides, `title.py` checks the printed English name. Order for one
+scan: outline -> embed -> line up with the top 5 -> flatten from the matched corners -> read number,
+then name. If nothing fits, 36 card-shaped areas are embedded both ways up and tried too. The old
+`fuse` path only runs when that does not settle it, and an answer resting on likeness alone must
+survive the second look or it becomes a question.
+
+| 119 saved scans | first look only | with the second look |
+|---|---|---|
+| Answered | 71 | **102 (86%)** |
+| Known answers (50): right / unsure / wrong | — | 48 / 1 / 1* |
+| Median time, one at a time on the PC | ~0.6 s | ~1.2 s |
+
+\* Scan 115 is saved as Mela (`sv8pt5-140`) but the photo plainly shows Ortega (`sv8pt5-141`). The label
+is the owner's to fix. The 53 answers without a label were compared with the official pictures by eye:
+all match. Same data the limits were chosen on, so expect a little less on new scans.
+
+- **A picture match is never enough.** A Japanese Crustle reached 151 points against the English
+  picture. The number or English name must be read as well.
+- `scripts/stress_lookalikes.py` tries to fool it with 210 poor photos of promos. Card known to the app:
+  92 right, 13 unsure, 0 wrong (first look only: 86/19/0). Card hidden from the app: about 11 of 105
+  fooled (first look only: 17), all reprints with the same art whose number was unreadable.
+- `evaluate_detection.py --part 1/3` runs a share, so three can run at once; `--first-look-only` compares.
+
+### Measured recognition performance, first look only — on real phone photos of physical cards
 
 This is the number that matters. Everything before Phase 1b was measured on *degraded reference
 images*, which flattered it badly.

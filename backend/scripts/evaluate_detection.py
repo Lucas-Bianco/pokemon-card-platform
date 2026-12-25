@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import collections
 import sys
+import time
 
 from PIL import Image
 from sqlalchemy import select
@@ -24,6 +25,7 @@ from cardplatform.db.models import ScanLog
 from cardplatform.db.session import Database
 from cardplatform.recognition.detectors import STRATEGIES, detect_candidates
 from cardplatform.recognition.encoder import CardEncoder
+from cardplatform.recognition.geometry import CardVerifier
 from cardplatform.recognition.index import CardIndex
 from cardplatform.recognition.ocr import CollectorNumberReader
 from cardplatform.recognition.service import RecognitionService
@@ -87,6 +89,13 @@ def main() -> int:
         action="store_true",
         help="Score multi-card binder-page fixtures (Phase 4) instead of the single-card scans",
     )
+    parser.add_argument("--verbose", action="store_true", help="One line per scan")
+    parser.add_argument(
+        "--part", default="1/1", help="Replay one share of the scans, e.g. 2/4, to run several at once"
+    )
+    parser.add_argument(
+        "--first-look-only", action="store_true", help="Leave out the second look, to compare"
+    )
     args = parser.parse_args()
 
     if args.batch:
@@ -112,10 +121,20 @@ def main() -> int:
             (r.image_path, r.status, r.predicted_card_id, r.corrected_card_id, r.confirmed)
             for r in rows
         ]
+        part, parts = (int(n) for n in args.part.split("/"))
+        records = records[part - 1 :: parts]
         if args.limit:
             records = records[: args.limit]
 
-        service = RecognitionService(session=session, encoder=encoder, index=index, reader=reader)
+        service = RecognitionService(
+            session=session,
+            encoder=encoder,
+            index=index,
+            reader=reader,
+            verifier=None if args.first_look_only else CardVerifier(database.settings),
+        )
+        # Only looking: a replay must not add pictures to the user's data.
+        service.persist_crops = False
 
         was_counts: collections.Counter[str] = collections.Counter()
         now_counts: collections.Counter[str] = collections.Counter()
@@ -123,6 +142,9 @@ def main() -> int:
         gained = lost = held = regressed = 0
         regressions: list[str] = []
         processed = 0
+        known = right = unsure = 0
+        wrong: list[str] = []
+        seconds: list[float] = []
 
         for path, was_status, was_card, corrected, confirmed in records:
             file = database.settings.data_dir / path
@@ -137,13 +159,28 @@ def main() -> int:
 
             # recognize() returns (RecognitionResult, CenteringResult) since Phase 3a
             # added centering to the return; the harness only scores the result.
+            started = time.perf_counter()
             result, _centering = service.recognize(image, rectify=True)
+            seconds.append(time.perf_counter() - started)
             was_counts[was_status] += 1
             now_counts[result.status] += 1
 
             # Ground truth: the user's correction if they made one, else the confirmed
             # prediction. An unreviewed scan has no truth and cannot score a regression.
             truth = corrected if corrected else (was_card if confirmed else None)
+
+            if truth is not None:
+                known += 1
+                if result.status != "confident":
+                    unsure += 1
+                elif result.card_id == truth:
+                    right += 1
+                else:
+                    wrong.append(f"  {path}: saved as {truth}, now {result.card_id}")
+            if args.verbose:
+                print(f"{path[6:14]} {was_status:<10} {result.status:<10} {result.card_id or '-':<14} "
+                      f"truth {truth or '-':<14} first {result.candidates[0].card_id if result.candidates else '-'} "
+                      f"read {result.ocr.collector_number}/{result.ocr.printed_total} {seconds[-1]:.2f}s")
 
             if was_status != "confident" and result.status == "confident":
                 gained += 1
@@ -168,6 +205,15 @@ def main() -> int:
     print(f"\ncoverage: {before}/{processed} ({before/processed*100:.0f}%) "
           f"-> {after}/{processed} ({after/processed*100:.0f}%)")
     print(f"gained {gained}, lost {lost}, held {held}")
+
+    # Precision and coverage stay apart: declining to answer is not a wrong answer.
+    print(f"\nknown answers: {known}; right {right}, unsure {unsure}, wrong {len(wrong)}")
+    for line in wrong:
+        print(line)
+    if seconds:
+        seconds.sort()
+        print(f"seconds a scan: median {seconds[len(seconds)//2]:.2f}, "
+              f"slowest {seconds[-1]:.2f}")
 
     print(f"\n{'strategy':<16}{'proposals':>11}")
     print("-" * 28)

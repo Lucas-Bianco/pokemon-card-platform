@@ -86,6 +86,7 @@ describe("scanReason", () => {
   it("names the numbers to look for, and says nothing without a measured reason", () => {
     expect(why("lookalikes", [c("M Charizard-EX", "69"), c("M Charizard-EX", "108"), c("X", "1")])).toContain("69 or 108.");
     expect(why("lookalikes", [c("Pikachu", "35"), c("Pikachu", "58"), c("Pikachu", "58")])).toContain("set symbol");
+    expect(why("unread", [c("Crustle", "183"), c("Dwebble", "12")])).toContain("matches Crustle");
     expect(why("blurry")).toContain("blurry");
     expect(why(null)).toBeNull();
   });

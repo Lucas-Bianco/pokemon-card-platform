@@ -17,6 +17,7 @@ import re
 import numpy as np
 from PIL import Image
 
+from cardplatform.recognition.title import TITLE_REGION
 from cardplatform.recognition.types import OcrReading
 
 logger = logging.getLogger(__name__)
@@ -175,6 +176,10 @@ class CollectorNumberReader:
             for _, text, confidence in (results or [])
             if float(confidence) >= _MIN_OCR_CONFIDENCE
         )
+
+    def read_title(self, rectified: Image.Image) -> tuple[str, ...]:
+        """The text in the name area at the top of a rectified card. Never raises."""
+        return self._read_band(rectified, TITLE_REGION)
 
     def read(self, rectified: Image.Image) -> OcrReading:
         """Find the collector number on a rectified card. Never raises.

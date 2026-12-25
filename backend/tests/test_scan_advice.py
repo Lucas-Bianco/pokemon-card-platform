@@ -27,6 +27,7 @@ def test_photo_problems():
         ("ambiguous", "blurry", ["A", "B", "A"], "blurry"),
         ("ambiguous", None, ["A", "B"], None),
         ("ambiguous", None, [], None),
+        ("ambiguous", "unread", ["A", "A"], "unread"),
         ("not_found", "dark", ["A", "A"], "dark"),
     ],
 )

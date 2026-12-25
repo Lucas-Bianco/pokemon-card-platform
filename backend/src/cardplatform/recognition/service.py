@@ -15,15 +15,30 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from cardplatform.config import Settings, settings as default_settings
-from cardplatform.db.models import Card
+from cardplatform.db.models import Card, CardSet
 from cardplatform.grading.centering import CenteringResult, measure_centering
 from cardplatform.recognition.advice import photo_problem
 from cardplatform.recognition.detectors import detect_candidates
+from cardplatform.recognition import second_look
 from cardplatform.recognition.fusion import FusionConfig, fuse
+from cardplatform.recognition.geometry import Match, flatten
 from cardplatform.recognition.rectify import rectify_from_corners
-from cardplatform.recognition.types import OcrReading, RecognitionResult
+from cardplatform.recognition.ocr import normalize_collector_number
+from cardplatform.recognition.types import Candidate, OcrReading, RecognitionResult
 
 logger = logging.getLogger(__name__)
+
+_LOOK_AGAIN_TOP_K = 10
+_SECOND_LOOK_CONFIDENCE = 0.95
+
+
+def _around(image: Image.Image, quad: np.ndarray) -> Image.Image:
+    """One card of a page with a little space around it, without its neighbours."""
+    points = np.asarray(quad, dtype=float).reshape(-1, 2)
+    margin = 0.04 * np.ptp(points, axis=0)
+    left, top = np.maximum(points.min(axis=0) - margin, 0)
+    right, bottom = np.minimum(points.max(axis=0) + margin, image.size)
+    return image.crop((int(left), int(top), int(right), int(bottom)))
 
 
 class RecognitionService:
@@ -35,6 +50,7 @@ class RecognitionService:
         reader,
         settings: Settings | None = None,
         fusion_config: FusionConfig | None = None,
+        verifier=None,
     ) -> None:
         self.session = session
         self.encoder = encoder
@@ -42,6 +58,8 @@ class RecognitionService:
         self.reader = reader
         self.settings = settings or default_settings
         self.fusion_config = fusion_config
+        # Without one there is no second look, and the first look has the last word.
+        self.verifier = verifier
         # Off when an old photo is only being looked at again: nothing new to keep.
         self.persist_crops = True
 
@@ -77,7 +95,9 @@ class RecognitionService:
         if not proposals:
             logger.info("no card detected in frame by any strategy")
             # No crop was produced, so there is nothing to measure centering on.
-            return (
+            return self._look_again(
+                image,
+                (),
                 RecognitionResult(
                     card_id=None,
                     confidence=0.0,
@@ -111,7 +131,121 @@ class RecognitionService:
         logger.info(
             "detection strategy %r won with visual score %.3f", best_name, best_score
         )
-        return self._fuse_for(best_crop, best_found)
+        # The picture first: it is quick, and it says exactly where the number is, so
+        # one reading is usually enough.
+        matches = self._compare(image, best_found)
+        if matches and matches[0].points >= second_look.CLEAR_POINTS:
+            settled = self._settle(image, matches, {c.card_id: c.visual_score for c in best_found})
+            if settled.status == "confident":
+                return settled, measure_centering(best_crop)
+        first, centering = self._fuse_for(best_crop, best_found)
+        return self._look_again(image, best_found, first, centering, matches)
+
+    def _compare(self, photo: Image.Image, found: tuple[Candidate, ...]) -> list[Match]:
+        if self.verifier is None or not found:
+            return []
+        return self.verifier.compare(photo, [c.card_id for c in found])
+
+    def _look_again(
+        self,
+        photo: Image.Image,
+        found: tuple[Candidate, ...],
+        first: RecognitionResult,
+        centering: CenteringResult | None,
+        matches: list[Match] | None = None,
+    ) -> tuple[RecognitionResult, CenteringResult | None]:
+        """Check what the first look could not prove against the official pictures.
+
+        A result that a printed number already backs is left alone. One that rests on
+        likeness alone must hold up here, or it becomes a question.
+        """
+        if self.verifier is None or self._number_agrees(first):
+            return first, centering
+        scores = {c.card_id: c.visual_score for c in found}
+        if matches is None:
+            matches = self._compare(photo, found)
+        if not matches or matches[0].points < second_look.CLEAR_POINTS:
+            areas = [photo.crop(box).resize((240, 336)) for box in second_look.windows(*photo.size)]
+            areas += [area.rotate(180) for area in areas]
+            more: dict[str, float] = {}
+            for vector in self.encoder.embed_many(areas):
+                for c in self.index.search(vector, top_k=_LOOK_AGAIN_TOP_K):
+                    more[c.card_id] = max(more.get(c.card_id, 0.0), c.visual_score)
+            new = [i for i in sorted(more, key=lambda i: -more[i]) if i not in scores][:15]
+            scores.update({i: more[i] for i in new})
+            matches = sorted(
+                matches + self.verifier.compare(photo, new), key=lambda m: -m.points
+            )
+        if not matches or matches[0].points < second_look.LIKELY_POINTS:
+            if first.status == "confident" and self.verifier.has_picture(first.card_id):
+                return dataclasses.replace(
+                    first,
+                    card_id=None,
+                    status="ambiguous",
+                    confidence=float(first.candidates[0].visual_score),
+                ), centering
+            return first, centering
+
+        return self._settle(photo, matches, scores, first), centering
+
+    def _settle(
+        self,
+        photo: Image.Image,
+        matches: list[Match],
+        scores: dict[str, float],
+        first: RecognitionResult | None = None,
+    ) -> RecognitionResult:
+        """The answer from pictures that fit. `matches[0]` has LIKELY_POINTS or more."""
+        facts = self._facts([m.card_id for m in matches])
+        matches = [m for m in matches if m.card_id in facts]
+        crop = flatten(photo, matches[0].corners, self.settings.rectified_size)
+        look = second_look.decide(matches, facts, crop, self.reader, self._namesakes)
+        earlier = [c.card_id for c in first.candidates] if first else [m.card_id for m in matches]
+        order = [*look.likely, *(i for i in earlier if i not in look.likely)]
+        rectified_path = first.rectified_path if first else None
+        # Unsettled on the first try, the scan is looked at again; keep one picture only.
+        if rectified_path is None and self.persist_crops and (look.card_id or first):
+            rectified_path = self._persist_rectified_crop(crop)
+        read_now = first is None or look.reading.collector_number is not None
+        ranked = sorted(scores.values(), reverse=True) + [0.0, 0.0]
+        return RecognitionResult(
+            card_id=look.card_id,
+            confidence=_SECOND_LOOK_CONFIDENCE if look.card_id else float(scores[order[0]]),
+            status="confident" if look.card_id else "ambiguous",
+            candidates=tuple(
+                Candidate(i, scores.get(i, 0.0)) for i in order[: self.settings.visual_top_k]
+            ),
+            ocr=look.reading if read_now else first.ocr,
+            visual_margin=first.visual_margin if first else ranked[0] - ranked[1],
+            rectified_path=rectified_path,
+            photo_problem=None
+            if look.card_id
+            else photo_problem(crop) or ("unread" if look.unread else None),
+        )
+
+    def _number_agrees(self, result: RecognitionResult) -> bool:
+        if result.status != "confident" or result.ocr.collector_number is None:
+            return False
+        number = self._collector_numbers([result.card_id]).get(result.card_id)
+        return normalize_collector_number(number) == normalize_collector_number(
+            result.ocr.collector_number
+        )
+
+    def _facts(self, card_ids: list[str]) -> dict[str, second_look.Facts]:
+        rows = self.session.execute(
+            select(Card.id, Card.name, Card.number, CardSet.printed_total)
+            .join(CardSet, CardSet.id == Card.set_id)
+            .where(Card.id.in_(card_ids))
+        ).all()
+        return {i: second_look.Facts(name, number, total) for i, name, number, total in rows}
+
+    def _namesakes(self, name: str) -> list[second_look.Facts]:
+        rows = self.session.execute(
+            select(Card.name, Card.number, CardSet.printed_total)
+            .join(CardSet, CardSet.id == Card.set_id)
+            .where(Card.name == name)
+        ).all()
+        return [second_look.Facts(*row) for row in rows]
 
     def recognize_many(
         self,
@@ -165,7 +299,11 @@ class RecognitionService:
         else:
             with ThreadPoolExecutor(max_workers=workers) as pool:
                 fused = list(pool.map(_job, range(len(quads))))
-        return [(quad, result, centering) for quad, (result, centering) in zip(quads, fused)]
+        # One at a time, on this thread: it reads the database and shares one reader.
+        return [
+            (quad, *self._look_again(_around(image, quad), found, result, centering))
+            for quad, found, (result, centering) in zip(quads, found_per_crop, fused)
+        ]
 
     def _recognize_crop(
         self, crop: Image.Image
@@ -173,7 +311,7 @@ class RecognitionService:
         found = tuple(
             self.index.search(self.encoder.embed(crop), top_k=self.settings.visual_top_k)
         )
-        return self._fuse_for(crop, found)
+        return self._look_again(crop, found, *self._fuse_for(crop, found))
 
     def _fuse_for(
         self,

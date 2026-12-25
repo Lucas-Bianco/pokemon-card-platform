@@ -17,7 +17,8 @@ import cv2
 import numpy as np
 from PIL import Image
 
-Reason = Literal["lookalikes", "blurry", "dark"]
+# "unread": the picture fits one card, but neither its name nor its number could be read.
+Reason = Literal["lookalikes", "blurry", "dark", "unread"]
 
 MIN_SHARPNESS = 40.0
 MIN_BRIGHTNESS = 90.0
@@ -41,6 +42,6 @@ def explain(status: str, problem: str | None, names: list[str]) -> str | None:
     if status == "confident":
         return None
     # Versions of one card: a better photo may not help, reading the number will.
-    if status == "ambiguous" and len(names) > 1 and names[0] == names[1]:
+    if problem != "unread" and status == "ambiguous" and len(names) > 1 and names[0] == names[1]:
         return "lookalikes"
     return problem

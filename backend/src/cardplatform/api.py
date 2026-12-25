@@ -184,6 +184,7 @@ def get_recognition_stack() -> dict:
     global _recognition_stack
     if _recognition_stack is None:
         from cardplatform.recognition.encoder import CardEncoder
+        from cardplatform.recognition.geometry import CardVerifier
         from cardplatform.recognition.index import CardIndex
         from cardplatform.recognition.ocr import CollectorNumberReader
 
@@ -191,6 +192,7 @@ def get_recognition_stack() -> dict:
             "encoder": CardEncoder(),
             "index": CardIndex().load(),
             "reader": CollectorNumberReader(),
+            "verifier": CardVerifier(),
         }
     return _recognition_stack
 
@@ -236,6 +238,7 @@ def get_recognition_service(session: Session = Depends(get_session)):
         encoder=stack["encoder"],
         index=stack["index"],
         reader=stack["reader"],
+        verifier=stack.get("verifier"),
     )
 
 
@@ -361,7 +364,7 @@ class RecognizeOut(BaseModel):
     # Phase 3b: the persisted rectified crop's relative path, surfaced so the
     # frontend can pass it back to /scans and record it on the scan_logs row.
     rectified_path: str | None = None
-    # Why it is unsure: "lookalikes", "blurry", "dark", or None when nothing measured
+    # Why it is unsure: "lookalikes", "blurry", "dark", "unread", or None when nothing measured
     # explains it.
     reason: str | None = None
 

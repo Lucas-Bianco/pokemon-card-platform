@@ -60,7 +60,7 @@ export interface RecognizeResponse {
   // only to keep existing mock literals compiling; the backend always sends it.
   rectified_path?: string | null;
   /** Why it is unsure, when something measured explains it. */
-  reason?: "lookalikes" | "blurry" | "dark" | null;
+  reason?: "lookalikes" | "blurry" | "dark" | "unread" | null;
 }
 
 // Phase 4 bulk cataloger: one binder-page photo → N independent scan verdicts.

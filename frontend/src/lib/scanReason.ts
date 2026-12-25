@@ -17,6 +17,12 @@ export function scanReason(result: RecognizeResponse): string | null {
       return "The photo is blurry. Hold still for a moment before you take it, and wipe the lens if it keeps happening.";
     case "dark":
       return "The photo is too dark. Scan it again with more light.";
+    case "unread": {
+      const name = result.candidates[0]?.name;
+      return name
+        ? `The picture matches ${name}, but the app could not read the name or number. If yours is the English card, pick it below. A card in another language has a different price.`
+        : null;
+    }
     default:
       return null;
   }
