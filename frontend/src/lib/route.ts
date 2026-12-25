@@ -25,6 +25,7 @@ export type TabView =
   | "alerts"
   | "deals"
   | "prices"
+  | "trade"
   | "ledger"
   | "sealed"
   | "catalog"
@@ -44,6 +45,7 @@ const TAB_VIEWS: readonly TabView[] = [
   "alerts",
   "deals",
   "prices",
+  "trade",
   "sealed",
   "catalog",
   "ledger",

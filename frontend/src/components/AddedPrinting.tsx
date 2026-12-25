@@ -1,21 +1,10 @@
 import { useEffect, useState } from "react";
 
-import { changePrinting, getCardPrices, refreshPrice } from "../api/client";
+import { changePrinting } from "../api/client";
 import type { Price } from "../api/types";
 import { finishLabel, formatPrice } from "../lib/format";
+import { printingsOf } from "../lib/printings";
 import type { AddedCard } from "./ScanResult";
-
-async function printingsOf(cardId: string): Promise<Price[]> {
-  const listed = async () => {
-    const prices = await getCardPrices(cardId);
-    return Array.isArray(prices) ? prices.filter((p) => p.source === "tcgplayer") : [];
-  };
-  const known = await listed();
-  if (known.length > 0) return known;
-  // Most cards have no price on file until someone looks, and the printings come with it.
-  await refreshPrice(cardId, "normal");
-  return listed();
-}
 
 /** Asked while the card is still in hand, and only when it comes in more than one
  *  printing. Answering is optional: the card is already saved, and "Check printings"

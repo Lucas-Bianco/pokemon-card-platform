@@ -23,6 +23,7 @@ import PrintingCheck from "./PrintingCheck";
 import ReviewScans from "./ReviewScans";
 import PortfolioView from "./PortfolioView";
 import PriceLookup from "./PriceLookup";
+import TradeCheck from "./TradeCheck";
 import StackPane from "./StackPane";
 import type { Stack } from "../lib/useStack";
 import ScanResult, { type AddedCard } from "./ScanResult";
@@ -303,6 +304,8 @@ export default function AppShell({ scan }: Props) {
         return <Deals onOpenCard={(c) => openCard(c)} />;
       case "prices":
         return <PriceLookup />;
+      case "trade":
+        return <TradeCheck />;
       case "ledger":
         return <SealedLedger />;
       case "sealed":

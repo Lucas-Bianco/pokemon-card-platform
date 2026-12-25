@@ -49,6 +49,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     views: [
       { view: "home", label: "Overview", desc: "What your collection is worth, by set" },
       { view: "prices", label: "Price check", desc: "Look up what any card sells for" },
+      { view: "trade", label: "Trade check", desc: "Compare both sides of a trade" },
       ...(features.ebay ? EBAY_VIEWS : []),
       { view: "ledger", label: "Sealed I bought", desc: "What you paid for boxes and packs" },
       { view: "catalog", label: "Retail prices", desc: "Boxes and packs with their store price" },

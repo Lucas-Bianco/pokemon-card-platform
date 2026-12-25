@@ -75,7 +75,7 @@ Site: https://lucas-bianco.github.io/pokemon-card-platform/
 
 **Printing asked after adding (spec 2.4):** `AddedPrinting.tsx` asks regular or reverse holo under "Added", only when TCGplayer lists more than one printing and none was picked before. `POST /collection` answers `rest_checked`; send it back to `POST /collection/{id}/printing` so copies settled earlier are not asked about again. Tests ignore this machine's `.env` (`conftest.py`); run any test copy on the real data with `CARDPLATFORM_DAILY_JOBS=false`.
 
-**Tests:** 1138 backend (pytest) + 505 frontend (vitest), 2026-12-25.
+**Tests:** 1138 backend (pytest) + 510 frontend (vitest), 2026-12-25.
 
 ### UI — "Grading Lab" (2026-08-01)
 
@@ -110,6 +110,12 @@ camera open; photos are recognised one at a time in order. Only a `confident` an
 because it may be a second photo of one card. The hook lives in `App`, so leaving the screen loses nothing.
 `CARDPLATFORM_WARM_START=true` loads recognition at start-up (`warm_up_recognition`), so the first scan is not
 slow.
+
+### Trade check (2026-12-25)
+
+Money > Trade check (`TradeCheck.tsx`, `?view=trade`): two sides, TCGplayer dollars only, added in whole
+cents, oldest price date shown, cards without a price named and left out. It never changes the collection;
+the trade is kept in `localStorage`. `lib/printings.ts` lists a card's printings for it and `AddedPrinting`.
 
 ### The second look (2026-12-25) — read this before touching recognition
 

@@ -3183,3 +3183,25 @@ p.sold-comps { margin: 0; padding: var(--sp-3) var(--sp-4); }
 .stack-latest { display: flex; justify-content: space-between; gap: var(--sp-3); width: 100%; max-width: 520px; min-height: 1.5em; margin: 0 auto; }
 .stack-latest span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stack-latest strong { flex: none; font-variant-numeric: tabular-nums; }
+
+/* Trade check: two sides and what lies between them */
+.trade { display: grid; gap: var(--sp-5); width: 100%; max-width: 900px; margin: 0 auto; }
+.trade-verdict h2 { margin: 0; font-size: 1.4rem; font-variant-numeric: tabular-nums; }
+.trade-verdict p { margin: var(--sp-2) 0 0; max-width: 60ch; }
+.trade-sides { display: grid; gap: var(--sp-5); }
+@media (min-width: 720px) { .trade-sides { grid-template-columns: 1fr 1fr; } }
+.trade-side { min-width: 0; }
+.trade-side > header { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-3); }
+.trade-side h3 { margin: 0; font-size: 1.1rem; }
+.trade-side header strong { font-variant-numeric: tabular-nums; }
+.trade-side ul:not(.review-choices) { margin: var(--sp-2) 0; padding: 0; list-style: none; }
+.trade-line { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: var(--sp-2) var(--sp-3); align-items: start; padding: var(--sp-3) 0; border-top: 1px solid var(--line); }
+.trade-line .card-art { width: 44px; }
+.trade-line p { margin: 0; }
+.trade-line .trade-price { font-weight: 650; font-variant-numeric: tabular-nums; }
+.trade-options { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
+.trade-options select { width: auto; max-width: 100%; }
+.trade-options button, .trade-side > button { min-height: 44px; }
+.trade-search { display: grid; gap: var(--sp-3); margin-top: var(--sp-3); }
+.trade-search input { width: 100%; }
+.trade-side > button { width: 100%; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--r-2); background: var(--surface); color: var(--fg); font: inherit; font-weight: 650; cursor: pointer; }

@@ -112,7 +112,7 @@ about 300 confident answers, so we do not claim that before then.
   connected, the owner types the value.
 - **3.2 Faster adding.** *Built 2026-12-25 as Stack; the 60-second target is not yet measured on a phone.* Keep the camera open and add card after card, with undo. Target: 10 cards in 60 seconds.
 - **3.3 What changed.** One weekly summary: biggest moves, new alerts, sets nearly finished.
-- **3.4 Trade check.** Two sides, the total of each, and the difference, with price dates.
+- **3.4 Trade check.** *Built 2026-12-25.* Two sides, the total of each, and the difference, with price dates.
 - **3.5 Insurance list.** A printable list with photos, values and dates.
 - **3.6 Offline.** The collection opens with no connection, clearly marked with its last update. Scans wait in a queue.
 - **3.7 Tidy up.** Larger controls on Retail prices, a short help page, and a README that no longer implies sold prices

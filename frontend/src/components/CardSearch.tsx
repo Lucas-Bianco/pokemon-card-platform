@@ -25,7 +25,7 @@ export default function CardSearch({
   placeholder = "Not there? Type its name",
 }: {
   disabled: boolean;
-  onPick: (cardId: string) => void;
+  onPick: (cardId: string, card: CardSearchResult) => void;
   placeholder?: string;
 }) {
   const [query, setQuery] = useState("");
@@ -68,7 +68,7 @@ export default function CardSearch({
         <ul className="review-choices binder-sheet">
           {results.map((c) => (
             <li key={c.id}>
-              <Choice id={c.id} name={c.name} set={c.set_name} number={c.number} art={c.image_small} disabled={disabled} onPick={onPick} />
+              <Choice id={c.id} name={c.name} set={c.set_name} number={c.number} art={c.image_small} disabled={disabled} onPick={(id) => onPick(id, c)} />
             </li>
           ))}
         </ul>
