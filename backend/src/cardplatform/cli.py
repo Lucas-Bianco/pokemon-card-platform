@@ -16,6 +16,19 @@ from cardplatform.prices.graded_service import GradedPriceService
 from cardplatform.prices.service import PriceService
 
 
+def sync_sealed_products(_args: argparse.Namespace) -> int:
+    from cardplatform.sealed.tcgcsv import TcgCsvClient, sync_sealed
+
+    db = Database()
+    db.create_all()
+    print("Fetching sealed products from TCGCSV...")
+    r = sync_sealed(db.session, TcgCsvClient())
+    print(f"{r.added} added, {r.updated} updated, {r.priced} with a market price.")
+    if r.failed_groups:
+        print(f"{r.failed_groups} of {r.groups} sets did not answer; run it again later.")
+    return 0 if r.ok else 1
+
+
 def sync_catalog(_args: argparse.Namespace) -> int:
     db = Database()
     db.create_all()
@@ -512,6 +525,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Download the card dump and load it into the database (idempotent).",
     )
     sync.set_defaults(handler=sync_catalog)
+
+    sealed_sync = subparsers.add_parser(
+        "sync-sealed",
+        help="Fetch every sealed product on TCGplayer with its price (about a minute).",
+    )
+    sealed_sync.set_defaults(handler=sync_sealed_products)
 
     refresh = subparsers.add_parser(
         "refresh-prices",

@@ -5,7 +5,8 @@ Reseller-facing: log sealed boxes/packs bought, fetch current market value per u
 valuations, and compute live profit.
 
 Sacred constraints held:
-- Profit reads the latest persisted SealedValuation (never resolves a price ad hoc).
+- Profit reads the latest persisted SealedValuation, or else the stored TCGplayer price of the
+  catalog product it was logged from. It never fetches a price.
 - Refresh is the only write path for valuations and it INSERTs (append-only, never update);
   latest = max(id) per purchase.
 - No eBay key / no comps / provider error -> no valuation inserted (honest), never raises.
@@ -21,7 +22,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from cardplatform.config import Settings, settings as default_settings
-from cardplatform.db.models import SealedPurchase, SealedValuation
+from cardplatform.db.models import SealedProduct, SealedPurchase, SealedValuation
 from cardplatform.sealed.provider import SealedListingsProvider
 
 
@@ -195,8 +196,20 @@ class LedgerService:
         entries: list[LedgerEntry] = []
         for p in purchases:
             latest = self.latest_valuation(p.id)
+            product = (
+                self.session.get(SealedProduct, p.product_slug)
+                if latest is None and p.product_slug
+                else None
+            )
             total_cost = p.quantity * p.cost_per_unit
-            value_per_unit = latest.value_per_unit if latest is not None else None
+            value_per_unit = market_at = market_source = None
+            if latest is not None:
+                value_per_unit = latest.value_per_unit
+                market_at, market_source = latest.fetched_at, latest.source
+            elif product is not None and product.market_price is not None:
+                value_per_unit, market_source = product.market_price, product.source
+                if product.price_updated_at:
+                    market_at = datetime.fromisoformat(product.price_updated_at)
             total_current_value = (
                 value_per_unit * p.quantity if value_per_unit is not None else None
             )
@@ -227,9 +240,9 @@ class LedgerService:
                     total_current_value=total_current_value,
                     profit=profit,
                     profit_pct=profit_pct,
-                    market_fetched_at=latest.fetched_at if latest is not None else None,
-                    market_source=latest.source if latest is not None else None,
-                    valued=latest is not None,
+                    market_fetched_at=market_at,
+                    market_source=market_source,
+                    valued=value_per_unit is not None,
                 )
             )
         return entries

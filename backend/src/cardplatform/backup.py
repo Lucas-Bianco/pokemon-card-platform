@@ -183,7 +183,7 @@ def _add_what_is_newer(database: Path, live: Path) -> None:
     db = sqlite3.connect(database)
     try:
         db.execute("ATTACH DATABASE ? AS live", (str(live),))
-        for table in ("card_sets", "cards", "price_snapshots", "push_subscriptions"):
+        for table in ("card_sets", "cards", "price_snapshots", "sealed_products", "push_subscriptions"):
             columns = ", ".join(r[1] for r in db.execute(f"PRAGMA main.table_info({table})"))
             db.execute(
                 f"INSERT OR IGNORE INTO main.{table} ({columns}) SELECT {columns} FROM live.{table}"

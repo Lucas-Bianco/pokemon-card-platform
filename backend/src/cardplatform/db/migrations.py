@@ -45,6 +45,12 @@ _ADDITIVE_COLUMNS: tuple[tuple[str, str, str], ...] = (
     ("collection_items", "printing_checked_at", "DATETIME"),
     ("collection_items", "location", "VARCHAR"),
     ("price_snapshots", "via", "VARCHAR"),
+    ("sealed_products", "tcgplayer_id", "INTEGER"),
+    ("sealed_products", "set_name", "VARCHAR"),
+    ("sealed_products", "market_price", "FLOAT"),
+    ("sealed_products", "low_price", "FLOAT"),
+    ("sealed_products", "price_updated_at", "VARCHAR"),
+    ("sealed_purchases", "product_slug", "VARCHAR"),
 )
 
 

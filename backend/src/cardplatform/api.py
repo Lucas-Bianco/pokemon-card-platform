@@ -231,6 +231,12 @@ def get_price_refresher() -> PriceRefresher:
     return _price_refresher
 
 
+def _update_sealed_products() -> bool:
+    from cardplatform.sealed.tcgcsv import TcgCsvClient, sync_sealed
+
+    return sync_sealed(lambda: _get_database().session(), TcgCsvClient()).ok
+
+
 def get_price_provider():
     """The live price source. A dependency so tests can stub it out."""
     from cardplatform.prices.live import live_provider
@@ -2593,7 +2599,7 @@ def create_app() -> FastAPI:
     def sealed_products(
         q: str | None = Query(
             None,
-            description="Optional case-insensitive substring on name or era",
+            description="Words to find in the name, set or era, in any order",
         ),
         type: str | None = Query(
             None,
@@ -2604,15 +2610,14 @@ def create_app() -> FastAPI:
             description=f"Filter by print_status; one of {PRINT_STATUSES}",
         ),
         limit: int = Query(50, ge=1, le=200),
+        offset: int = Query(0, ge=0),
         session: Session = Depends(get_session),
     ) -> SealedProductsResponse:
         """Browse/search the sealed-product reference catalog (Phase A, roadmap row 09).
 
-        Curated in-repo seed (NOT magic auto-update — no official sealed-product API
-        exists; a future semi-automated community sync with manual review is a
-        documented follow-up). `msrp` is nullable — many products have no official US
-        MSRP (booster boxes, premiums); the UI shows "no MSRP", never `$0`. Filters
-        compose with AND; no query/filters lists newest first. `type`/`status` are
+        Every sealed product on TCGplayer, updated once a day (`sealed/tcgcsv.py`); until
+        the first update, the small in-repo starter list. Prices and `msrp` are null when
+        unknown, never 0. Filters compose with AND; newest first. `type`/`status` are
         validated against the allowed sets (422 on an unknown value).
         """
         if type is not None and type not in PRODUCT_TYPES:
@@ -2626,10 +2631,13 @@ def create_app() -> FastAPI:
                 detail=f"status must be one of {PRINT_STATUSES}",
             )
         svc = SealedCatalogService(session)
-        products = svc.search(query=q, product_type=type, print_status=status, limit=limit)
+        products = svc.search(
+            query=q, product_type=type, print_status=status, limit=limit, offset=offset
+        )
         return SealedProductsResponse(
             products=[SealedProductOut.model_validate(p) for p in products],
             count=len(products),
+            total=svc.total(query=q, product_type=type, print_status=status),
             product_type=type,
             print_status=status,
         )
@@ -2935,7 +2943,7 @@ def create_app() -> FastAPI:
         nonlocal daily_task
         if not settings.daily_jobs:
             return
-        jobs = DailyJobs(settings, get_price_refresher)
+        jobs = DailyJobs(settings, get_price_refresher, _update_sealed_products)
 
         async def _loop() -> None:
             await asyncio.sleep(120)  # let the first scan after a restart go first

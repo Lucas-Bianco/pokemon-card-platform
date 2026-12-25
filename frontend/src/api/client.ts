@@ -880,12 +880,14 @@ export async function getSealedProducts(
   type?: SealedProductType,
   status?: SealedPrintStatus,
   limit = 50,
+  offset = 0,
 ): Promise<SealedProductsResponse> {
   const params = new URLSearchParams();
   if (q !== undefined) params.set("q", q);
   if (type) params.set("type", type);
   if (status) params.set("status", status);
   params.set("limit", String(limit));
+  if (offset) params.set("offset", String(offset));
   return expectJsonOrDetail<SealedProductsResponse>(
     await fetch(`${BASE}/sealed/products?${params}`),
   );

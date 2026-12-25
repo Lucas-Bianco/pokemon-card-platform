@@ -782,6 +782,9 @@ export type SealedProductType =
   | "collection_box"
   | "tin"
   | "premium_bundle"
+  | "blister"
+  | "deck"
+  | "case"
   | "other";
 
 export type SealedPrintStatus = "in_print" | "out_of_print" | "unknown";
@@ -798,12 +801,19 @@ export interface SealedProduct {
   image_url: string | null;
   released_at: string | null;
   source: string;
+  set_name: string | null;
+  /** TCGplayer, USD. Null when nobody has sold (or listed) one. */
+  market_price: number | null;
+  low_price: number | null;
+  price_updated_at: string | null;
   created_at: string;
 }
 
 export interface SealedProductsResponse {
   products: SealedProduct[];
+  /** How many are on this page, and how many match in all. */
   count: number;
+  total: number;
   product_type: SealedProductType | null;
   print_status: SealedPrintStatus | null;
 }

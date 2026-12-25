@@ -20,7 +20,11 @@ function product(over: Partial<SealedProductsResponse["products"][number]> = {})
     source_url: "https://example.com/base-pack",
     image_url: null,
     released_at: "1999-01-09",
-    source: "manual",
+    source: "tcgplayer",
+    set_name: "Base Set",
+    market_price: null,
+    low_price: null,
+    price_updated_at: "2026-12-25T20:05:55+0000",
     created_at: "2026-08-22T00:00:00Z",
     ...over,
   };
@@ -31,6 +35,8 @@ const ETB = product({
   name: "Scarlet & Violet Elite Trainer Box",
   product_type: "etb",
   msrp: 39.99,
+  market_price: 88.25,
+  low_price: 80,
   print_status: "in_print",
   era: "Scarlet & Violet",
   source_url: null,
@@ -67,6 +73,7 @@ function marketBody(over: Partial<{
 
 function stubFetch(opts: {
   products?: SealedProductsResponse["products"];
+  total?: number;
   status?: number;
   market?: ReturnType<typeof marketBody> | null;
   marketStatus?: number;
@@ -75,6 +82,7 @@ function stubFetch(opts: {
   const body: SealedProductsResponse = {
     products: opts.products ?? [product(), ETB],
     count: opts.products ? opts.products.length : 2,
+    total: opts.total ?? opts.products?.length ?? 2,
     product_type: null,
     print_status: null,
   };
@@ -131,12 +139,40 @@ describe("SealedCatalog", () => {
     expect(container.textContent).toMatch(/\$39\.99/);
   });
 
-  it("shows 'no MSRP' (em dash) for null msrp, never $0.00", async () => {
+  it("shows the TCGplayer price, and never $0 for a product without one", async () => {
     stubFetch();
     const { container } = render(<SealedCatalog />);
-    await waitFor(() => expect(container.querySelector(".sealed-catalog-card")).toBeTruthy());
-    expect(container.textContent).toMatch(/no MSRP/);
+    await waitFor(() => expect(container.querySelectorAll(".sealed-catalog-card")).toHaveLength(2));
+    const [pack, etb] = container.querySelectorAll(".sealed-catalog-card");
+    expect(etb.textContent).toMatch(/\$88\.25.*Listed from \$80\.00.*Store price \$39\.99/);
+    expect(pack.textContent).toMatch(/—No recent price/);
+    expect(pack.textContent).not.toMatch(/Store price|Listed from/);
+    expect(container.textContent).toMatch(/Prices from Dec 25, 2026/);
     expect(container.textContent).not.toMatch(/\$0\.00/);
+  });
+
+  it("says how many match, and adds the next page under this one", async () => {
+    const spy = stubFetch({ total: 3 });
+    const { container, getByText, queryByText } = render(<SealedCatalog />);
+    await waitFor(() => expect(getByText("3 products")).toBeTruthy());
+    spy.mockImplementationOnce(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        products: [product({ slug: "fossil", name: "Fossil Booster Box" })],
+        count: 1, total: 3, product_type: null, print_status: null,
+      }),
+    }));
+    fireEvent.click(getByText("Show more"));
+    await waitFor(() => expect(container.querySelectorAll(".sealed-catalog-card")).toHaveLength(3));
+    expect(String(spy.mock.calls.at(-1)![0])).toContain("offset=2");
+    expect(queryByText("Show more")).toBeNull();
+  });
+
+  it("says when a product is not out yet", async () => {
+    stubFetch({ products: [product({ released_at: "2999-02-06" })] });
+    const { findByText } = render(<SealedCatalog />);
+    await findByText(/Comes out Feb 6, 2999/);
   });
 
   it("changing the type select changes the fetch params", async () => {
@@ -159,7 +195,7 @@ describe("SealedCatalog", () => {
     // Set a filter so the body echoes product_type back -> "filtered empty" copy.
     const select = document.querySelector('[aria-label="Filter by product type"]') as HTMLSelectElement;
     fireEvent.change(select, { target: { value: "tin" } });
-    await waitFor(() => expect(container.textContent).toMatch(/No products match these filters/i));
+    await waitFor(() => expect(container.textContent).toMatch(/Nothing matches/));
   });
 
   it("source link is external with noopener noreferrer", async () => {
@@ -227,7 +263,7 @@ describe("SealedCatalog", () => {
     );
   });
 
-  it("Phase B: 'Log to ledger' form POSTs /sealed/ledger/from-catalog with slug + facts", async () => {
+  it("Phase B: 'I bought this' form POSTs /sealed/ledger/from-catalog with slug + facts", async () => {
     const spy = stubFetch();
     render(
       <ToastProvider>
@@ -237,7 +273,7 @@ describe("SealedCatalog", () => {
     await waitFor(() => expect(spy.mock.calls.some((c) => String(c[0]).includes("/sealed/products?"))).toBeTruthy());
 
     const logBtn = Array.from(document.querySelectorAll(".sealed-catalog-action")).find(
-      (b) => b.textContent === "Log to ledger",
+      (b) => b.textContent === "I bought this",
     ) as HTMLButtonElement;
     expect(logBtn).toBeTruthy();
     await act(async () => { fireEvent.click(logBtn); });
@@ -272,7 +308,7 @@ describe("SealedCatalog", () => {
     await waitFor(() => expect(document.querySelector(".sealed-catalog-card")).toBeTruthy());
 
     const logBtn = Array.from(document.querySelectorAll(".sealed-catalog-action")).find(
-      (b) => b.textContent === "Log to ledger",
+      (b) => b.textContent === "I bought this",
     ) as HTMLButtonElement;
     await act(async () => { fireEvent.click(logBtn); });
 

@@ -61,6 +61,7 @@ class SealedScanLogService:
 
         purchase = SealedPurchase(
             query=product.name,
+            product_slug=product.slug,
             product_type=product.product_type,
             quantity=quantity,
             cost_per_unit=cost_per_unit,

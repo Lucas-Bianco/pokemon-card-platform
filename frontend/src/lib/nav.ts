@@ -52,7 +52,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { view: "trade", label: "Trade check", desc: "Compare both sides of a trade" },
       ...(features.ebay ? EBAY_VIEWS : []),
       { view: "ledger", label: "Sealed I bought", desc: "What you paid for boxes and packs" },
-      { view: "catalog", label: "Retail prices", desc: "Boxes and packs with their store price" },
+      { view: "catalog", label: "Sealed products", desc: "Every box, pack and tin, with its price" },
     ],
   },
   {

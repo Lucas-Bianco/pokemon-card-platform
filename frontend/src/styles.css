@@ -2041,8 +2041,9 @@ a { color: var(--accent); }
   align-items: center;
   margin: 0.5rem 0 0.75rem;
 }
-.sealed-catalog-toolbar .deals-search { flex: 1 1 220px; min-width: 0; }
+.sealed-catalog-toolbar .deals-search { flex: 1 1 220px; min-width: 0; min-height: 44px; }
 .sealed-catalog-select {
+  min-height: 44px;
   padding: 0.4rem 0.6rem;
   border-radius: 999px;
   border: 1px solid var(--line);
@@ -2051,7 +2052,7 @@ a { color: var(--accent); }
   font-size: 0.85rem;
 }
 .sealed-catalog-count { margin: 0.1rem 0 0.5rem; }
-.sealed-catalog-list { display: grid; gap: 0.6rem; }
+.sealed-catalog-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.6rem; }
 .sealed-catalog-chips { gap: 0.35rem; }
 .sealed-catalog-type { color: var(--fg-dim); }
 .sealed-catalog-print.print-in_print {
@@ -2065,12 +2066,11 @@ a { color: var(--accent); }
   color: var(--fg-faint);
   font-style: italic;
 }
-.sealed-catalog-msrp { margin-top: 0.35rem; }
-.sealed-catalog-source {
-  display: inline-block;
-  margin-top: 0.3rem;
-  font-size: 0.8rem;
-}
+.sealed-catalog-source { text-decoration: none; }
+.sealed-catalog-main { display: flex; gap: var(--sp-3); align-items: flex-start; }
+.sealed-catalog-image { flex: none; width: 64px; height: 64px; object-fit: contain; border-radius: 6px; background: #fff; }
+.sealed-catalog-facts { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
+.sealed-catalog-price { flex: none; max-width: 38%; display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
 
 /* Phase B/C — inline actions on each catalog card: "Log to ledger" + "vs market".
    A compact button row; the expanded form/panel sits below the card's rows. */
@@ -2080,6 +2080,10 @@ a { color: var(--accent); }
   margin-top: 0.6rem;
 }
 .sealed-catalog-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
   flex: 1 1 0;
   padding: 0.45rem 0.6rem;
   border-radius: 10px;
@@ -2104,7 +2108,7 @@ a { color: var(--accent); }
    button; mirrors the toolbar input styling. */
 .sealed-catalog-log-form {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.5rem;
   margin-top: 0.6rem;
   padding-top: 0.6rem;
@@ -2118,6 +2122,9 @@ a { color: var(--accent); }
   color: var(--muted);
 }
 .sealed-catalog-field input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
   padding: 0.4rem 0.5rem;
   border-radius: 8px;
   border: 1px solid var(--line);

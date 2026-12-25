@@ -453,6 +453,8 @@ class SealedPurchase(Base):
 
     __tablename__ = "sealed_purchases"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    # Which catalog product this is, when it was picked from the list instead of typed.
+    product_slug: Mapped[str | None] = mapped_column(String, default=None)
     query: Mapped[str] = mapped_column(String, index=True)
     product_type: Mapped[str | None] = mapped_column(String, default=None)
     quantity: Mapped[int] = mapped_column(Integer, default=1)
@@ -514,4 +516,10 @@ class SealedProduct(Base):
     image_url: Mapped[str | None] = mapped_column(String, default=None)
     released_at: Mapped[str | None] = mapped_column(String, index=True, default=None)
     source: Mapped[str] = mapped_column(String, default="manual")
+    # Filled by `sealed/tcgcsv.py` from TCGplayer; empty on the curated starter rows.
+    tcgplayer_id: Mapped[int | None] = mapped_column(Integer, default=None)
+    set_name: Mapped[str | None] = mapped_column(String, default=None)
+    market_price: Mapped[float | None] = mapped_column(Float, default=None)
+    low_price: Mapped[float | None] = mapped_column(Float, default=None)
+    price_updated_at: Mapped[str | None] = mapped_column(String, default=None)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=_utcnow)

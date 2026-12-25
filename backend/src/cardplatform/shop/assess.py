@@ -192,31 +192,13 @@ class ShopAssessor:
 
         tlower = title.lower()
 
-        # Sealed first: curated catalog, specific names — high confidence. The
-        # catalog's search() is `name LIKE '%query%'` (name CONTAINS query), which
-        # is backwards for a listing title: the title is always longer / more
-        # verbose than the canonical product name, so querying with the full title
-        # matches nothing. Search by the title's tokens instead, collect candidates,
-        # then keep only products whose NAME is a substring of the TITLE (the
-        # correct direction) and pick the longest name (most specific product).
-        sealed_candidates: list = []
-        seen_slugs: set[str] = set()
+        # Sealed first: curated catalog, specific names — high confidence. Keep
+        # products whose NAME is inside the TITLE (a title is longer than the name) and
+        # pick the longest name (most specific product).
         try:
-            tokens = sorted(
-                (t for t in title.split() if len(t) >= 3),
-                key=len,
-                reverse=True,
-            )
-            svc = SealedCatalogService(self.session)
-            for token in tokens:
-                for c in svc.search(query=token):
-                    if c.slug in seen_slugs:
-                        continue
-                    seen_slugs.add(c.slug)
-                    sealed_candidates.append(c)
+            sealed_hits = SealedCatalogService(self.session).named_in(title)
         except Exception:
-            sealed_candidates = []
-        sealed_hits = [c for c in sealed_candidates if c.name and c.name.lower() in tlower]
+            sealed_hits = []
         if sealed_hits:
             best = max(sealed_hits, key=lambda c: len(c.name))
             return ShopMatch(

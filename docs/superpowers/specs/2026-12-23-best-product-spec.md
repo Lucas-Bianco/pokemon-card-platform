@@ -28,7 +28,7 @@ takes seconds, and your data is yours. It does not mean the longest feature list
 | **eBay features** | Card deals, sealed deals and sold prices have no eBay key, so they show nothing | **Not connected** |
 | Catalog | 50 of 20,776 cards cannot be scanned: their pictures no longer exist at the source (48 are McDonald's promos) | Small gap |
 | Printings | No holding has had its printing confirmed yet, so a reverse holo may carry the regular price | Needs Lucas |
-| Tap targets | 48 controls on Retail prices are under 36 px tall | Small flaw |
+| Tap targets | Retail prices, now Sealed products, had 48 controls under 36 px. *Fixed 2026-12-25* | Good |
 
 Not checked: the real phone camera, a real binder page, and push alerts reaching the phone.
 
@@ -115,7 +115,9 @@ about 300 confident answers, so we do not claim that before then.
 - **3.4 Trade check.** *Built 2026-12-25.* Two sides, the total of each, and the difference, with price dates.
 - **3.5 Insurance list.** A printable list with photos, values and dates.
 - **3.6 Offline.** The collection opens with no connection, clearly marked with its last update. Scans wait in a queue.
-- **3.7 Tidy up.** Larger controls on Retail prices, a short help page, and a README that no longer implies sold prices
+- **3.8 Sealed products.** *Built 2026-12-25.* All 3,009 English sealed products on TCGplayer, prices updated daily,
+  and purchases valued. Not covered: Japanese products, store prices, sealed in the collection total.
+- **3.7 Tidy up.** Larger controls on Retail prices (*done*), a short help page, and a README that no longer implies sold prices
   are connected.
 
 **Done when:** 10 cards are added in under 60 seconds on a real phone; the collection opens offline; every control is

@@ -11,7 +11,7 @@ import {
   valuateSealedLedger,
 } from "../api/client";
 import type { SealedLedgerEntry, SealedLedgerResponse } from "../api/types";
-import { formatMoney } from "../lib/format";
+import { formatMoney, sourceLabel } from "../lib/format";
 import { relativeTime } from "../lib/time";
 import { staggerContainer, staggerItem } from "./motion";
 import { useToast } from "./Toast";
@@ -155,7 +155,7 @@ export default function SealedLedger() {
   return (
     <section className="deals">
       <p className="muted small">
-        Boxes and packs you bought{features.ebay ? ", and what they sell for on eBay now" : " and what you paid"}.
+        Boxes and packs you bought, and what they sell for now. Pick them in Sealed products and tap “I bought this” to have them valued; ones typed here have no price.
       </p>
 
       <form className="ledger-form" onSubmit={logPurchase}>
@@ -321,7 +321,7 @@ function LedgerRow({
         <div className="deal-row">
           <span className="deal-row-label">Valued</span>
           <span className="deal-row-value">
-            {relativeTime(e.market_fetched_at)} · {e.market_source}
+            {relativeTime(e.market_fetched_at)}, {sourceLabel(e.market_source)}
           </span>
         </div>
       )}

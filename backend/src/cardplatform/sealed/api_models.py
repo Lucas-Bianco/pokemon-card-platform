@@ -227,18 +227,22 @@ class SealedProductOut(BaseModel):
     image_url: str | None = None
     released_at: str | None = None
     source: str = "manual"
+    set_name: str | None = None
+    # TCGplayer, in USD. None when nobody has sold (or listed) one, never 0.
+    market_price: float | None = None
+    low_price: float | None = None
+    price_updated_at: str | None = None
     created_at: datetime
 
 
 class SealedProductsResponse(BaseModel):
     """Catalog browse/search result. `product_type`/`print_status` echo the active
-    filters (None when unfiltered) so the UI can reflect its own state. The seed is
-    curated + in-repo (a future semi-automated community sync is a documented
-    follow-up, never magic auto-update); `count` is the returned page size, not the
-    total catalog size."""
+    filters (None when unfiltered) so the UI can reflect its own state. `count` is the
+    size of this page and `total` is how many products match."""
 
     products: list[SealedProductOut]
     count: int
+    total: int
     product_type: str | None = None
     print_status: str | None = None
 

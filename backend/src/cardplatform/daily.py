@@ -22,7 +22,7 @@ log = logging.getLogger(__name__)
 # What a sync or an update can fetch again, so a change here alone is not worth a copy.
 _NOT_YOURS = {
     "cards", "card_sets", "price_snapshots", "graded_price_snapshots", "listing_snapshots",
-    "push_subscriptions", "sqlite_sequence",
+    "sealed_products", "push_subscriptions", "sqlite_sequence",
 }  # fmt: skip
 _AT_LEAST_EVERY_DAYS = 7
 
@@ -30,14 +30,21 @@ _AT_LEAST_EVERY_DAYS = 7
 @dataclass(frozen=True)
 class DailyState:
     prices_on: str | None = None
+    sealed_on: str | None = None
     backup_checked_on: str | None = None
     #: What the last automatic backup held, to tell whether anything changed since.
     backed_up: str | None = None
 
 
 class DailyJobs:
-    def __init__(self, settings: Settings, refresher: Callable[[], PriceRefresher]) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        refresher: Callable[[], PriceRefresher],
+        sealed: Callable[[], bool] = lambda: True,
+    ) -> None:
         self.settings = settings
+        self._update_sealed = sealed
         self._refresher = refresher
         self._path = settings.data_dir / "daily-jobs.json"
 
@@ -46,6 +53,7 @@ class DailyJobs:
         today = now.date().isoformat()
         for due, job in (
             (lambda s: s.prices_on != today, self._prices),
+            (lambda s: s.sealed_on != today, self._sealed),
             (lambda s: s.backup_checked_on != today, self._backup),
         ):
             state = self._load()
@@ -64,6 +72,10 @@ class DailyJobs:
         if status.failed * 2 > status.total:
             return state
         return replace(state, prices_on=now.date().isoformat())
+
+    def _sealed(self, state: DailyState, now: datetime) -> DailyState:
+        """Sealed products and their prices; the source is made once a day, so ask once a day."""
+        return replace(state, sealed_on=now.date().isoformat()) if self._update_sealed() else state
 
     def _backup(self, state: DailyState, now: datetime) -> DailyState:
         checked = replace(state, backup_checked_on=now.date().isoformat())

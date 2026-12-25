@@ -1871,3 +1871,19 @@ These are ungraded prices, also for cards noted as graded.
   two equal cards is taken for the first. Copies with no place go first, then one is moved (`moved_from`). When the copies
   differ (printing, condition, value, place) and not all of them are needed it answers `unsure` and changes nothing.
 - `/recognize/batch` now answers in the order of the page (`detectors.reading_order`); it was largest card first.
+
+## Every sealed product, with prices (2026-12-25)
+
+- **`sealed/tcgcsv.py`** fills `sealed_products` from TCGCSV, a free daily copy of TCGplayer's own lists: 3,009 English
+  sealed products, 1,935 with a market price on the first run. A product is sealed when its `extendedData` has no card
+  field (number, rarity, HP, card type, stage); that also leaves out online code cards. Type comes from the name.
+- **Runs once a day** from `daily.py` (`sealed_on`), or by hand with `cardplatform sync-sealed` (about a minute). Their
+  rules: named User-Agent, 100 ms between requests, one sync a day, never a request on behalf of a page view.
+- **Adds and updates, never deletes.** A set that does not answer keeps its old prices. The 24 typed-in starter rows stay in
+  the table but are not listed once the full list is there; their store prices were guesses.
+- **Not in the source:** store prices and print status. They stay null/unknown. Groups without a release date carry the day
+  of the list, which is stored as no date.
+- `market_price` null = no price, never $0. `low_price` is only the cheapest listing and is never used as a value.
+- **`sealed_purchases.product_slug`** ties a purchase logged with "I bought this" to its product, so Sealed I bought shows
+  value and profit without eBay. An eBay valuation, once there is one, comes first. Typed-in purchases have no price.
+- Restoring a backup keeps the newer products, and a price update alone does not trigger a backup.

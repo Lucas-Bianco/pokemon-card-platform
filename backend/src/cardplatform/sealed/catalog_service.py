@@ -4,7 +4,7 @@ Read-only browse/search over the curated `sealed_products` table + an idempotent
 seed hook (`ensure_seed`) called once on empty-table startup.
 
 Sacred constraints held:
-- `search` uses `func.lower(SealedProduct.name).like(...)` — NEVER `ilike` (SQLite
+- `search` uses `func.lower(...).like(...)` — NEVER `ilike` (SQLite
   portability; the project's standing rule).
 - `ensure_seed` is INSERT-only-skip-existing: it never deletes or updates a row
   (never-delete discipline; the catalog is reference data the user may have
@@ -15,9 +15,11 @@ Sacred constraints held:
 
 from __future__ import annotations
 
+import re
+import unicodedata
 from typing import Any, Iterable
 
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, Select, func, select
 from sqlalchemy.orm import Session
 
 from cardplatform.db.models import SealedProduct
@@ -33,9 +35,36 @@ PRODUCT_TYPES: tuple[str, ...] = (
     "collection_box",
     "tin",
     "premium_bundle",
+    "blister",
+    "deck",
+    "case",
     "other",
 )
 PRINT_STATUSES: tuple[str, ...] = ("in_print", "out_of_print", "unknown")
+
+
+# What people type, and how TCGplayer spells it.
+_SHORT = {
+    "etb": "elite trainer box", "upc": "ultra premium collection", "pc": "pokemon center",
+    "spc": "super premium collection", "bb": "booster box",
+}  # fmt: skip
+
+
+def _words(query: str | None) -> list[str]:
+    """Lower case, no accents or punctuation; "&" and "and" are dropped because sets use either."""
+    text = unicodedata.normalize("NFKD", (query or "").lower())
+    words = re.findall(r"[a-z0-9.]+", re.sub(r"['\u2019\u0300-\u036f]", "", text))
+    spelled = " ".join(_SHORT.get(w, w) for w in words).split()
+    return [w for w in spelled if w != "and"]
+
+
+def _plain(text: Any) -> ColumnElement[str]:
+    """The same clean-up as `_words`, done by the database (SQLite's lower() is ASCII only)."""
+    out = func.lower(text)
+    for old, new in (("\u00e9", "e"), ("\u00c9", "e"), ("'", ""), ("\u2019", ""), ("-", " "),
+                     (" & ", " "), (" and ", " "), (":", "")):  # fmt: skip
+        out = func.replace(out, old, new)
+    return out
 
 
 class SealedCatalogService:
@@ -61,38 +90,64 @@ class SealedCatalogService:
         product_type: str | None = None,
         print_status: str | None = None,
         limit: int = 50,
+        offset: int = 0,
     ) -> list[SealedProduct]:
-        """Search the catalog. All filters optional and compose with AND.
-
-        - `query`: case-insensitive substring on name OR era (lower().like()).
-        - `product_type` / `print_status`: exact match (route validates the enum).
-        - no query + no filters → newest first (released_at desc, nulls last),
-          then name asc as a stable tiebreaker.
-        """
-        stmt = select(SealedProduct)
-        q = (query or "").strip()
-        if q:
-            like = f"%{q.lower()}%"
-            stmt = stmt.where(
-                func.lower(SealedProduct.name).like(like)
-                | func.lower(SealedProduct.era).like(like)
+        """Products that match, newest first. With a query, names that start with it as typed
+        come first, then names that contain it, then the rest, with wholesale cases last."""
+        stmt = self._matching(query, product_type, print_status)
+        phrase = " ".join(_words(query))
+        if phrase:
+            name = _plain(SealedProduct.name)
+            stmt = stmt.order_by(
+                (SealedProduct.product_type == "case").asc(),
+                name.like(f"{phrase}%").desc(),
+                name.like(f"%{phrase}%").desc(),
             )
+        stmt = stmt.order_by(
+            SealedProduct.released_at.desc().nullslast(),
+            SealedProduct.tcgplayer_id.desc().nullslast(),
+            SealedProduct.name.asc(),
+        )
+        return list(self.session.scalars(stmt.limit(limit).offset(offset)).all())
+
+    def total(
+        self,
+        *,
+        query: str | None = None,
+        product_type: str | None = None,
+        print_status: str | None = None,
+    ) -> int:
+        found = self._matching(query, product_type, print_status).subquery()
+        return self.session.scalar(select(func.count()).select_from(found)) or 0
+
+    def named_in(self, text: str) -> list[SealedProduct]:
+        """Products whose whole name appears in `text`, such as a listing title."""
+        name = func.lower(SealedProduct.name)
+        return list(self.session.scalars(
+            select(SealedProduct).where(func.instr(text.lower(), name) > 0)
+        ).all())  # fmt: skip
+
+    def _matching(
+        self, query: str | None, product_type: str | None, print_status: str | None
+    ) -> Select[tuple[SealedProduct]]:
+        """Every word must be somewhere in the name, set or era."""
+        stmt = select(SealedProduct)
+        # The 24 starter rows are only a stand-in until the full list has been fetched.
+        if self.session.scalar(
+            select(SealedProduct.slug).where(SealedProduct.tcgplayer_id.is_not(None)).limit(1)
+        ):
+            stmt = stmt.where(SealedProduct.tcgplayer_id.is_not(None))
+        text = _plain(
+            "pokemon " + SealedProduct.name + " " + func.coalesce(SealedProduct.set_name, "")
+            + " " + func.coalesce(SealedProduct.era, "")
+        )  # fmt: skip
+        for word in _words(query):
+            stmt = stmt.where(text.like(f"%{word}%"))
         if product_type:
             stmt = stmt.where(SealedProduct.product_type == product_type)
         if print_status:
             stmt = stmt.where(SealedProduct.print_status == print_status)
-        if q:
-            # Matched search: keep a deterministic order but don't claim relevance.
-            stmt = stmt.order_by(SealedProduct.name.asc())
-        else:
-            # Newest first; null released_at sorts last (honest — undated rows
-            # are not pretended to be newest or oldest).
-            stmt = stmt.order_by(
-                SealedProduct.released_at.desc().nullslast(),
-                SealedProduct.name.asc(),
-            )
-        stmt = stmt.limit(limit)
-        return list(self.session.scalars(stmt).all())
+        return stmt
 
     def get(self, slug: str) -> SealedProduct:
         """Fetch one product by slug. Raises LookupError if unknown (route → 404)."""

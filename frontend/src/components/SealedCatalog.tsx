@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 
-import { motion, useReducedMotion } from "framer-motion";
-
 import {
   getSealedProductMarket,
   getSealedProducts,
@@ -17,51 +15,29 @@ import type {
 import { features } from "../lib/features";
 import { formatMoney, formatStaleness } from "../lib/format";
 import { useToast } from "./Toast";
-import { staggerContainer, staggerItem } from "./motion";
 
-// The Catalog tab (Phase A, roadmap row 09): a browsable, searchable reference
-// catalog of every sealed Pokémon product that contains card packs — booster
-// packs, booster boxes, ETBs, collection boxes, tins, premium bundles — Base era
-// → newest, with an honest MSRP and an in-print / out-of-print / unknown tag.
+// Every sealed Pokemon product on TCGplayer with its price, updated once a day by the server
+// (sealed/tcgcsv.py). A product with no sales shows an em dash, never $0, and a listing price is
+// always labelled as one. `msrp` and `print_status` are only known for a few rows, so they show
+// only when there is something to say.
 //
-// Phase B (scan-to-log) + Phase C (MSRP vs market) mount inline on each card:
-//   - "Log to ledger" expands a mini-form (quantity + cost + optional source)
-//     that POSTs /sealed/ledger/from-catalog by slug and toasts the result.
-//   - "vs market" expands a panel that GETs /sealed/products/{slug}/market and
-//     shows the curated MSRP against the live sold-comps median, with the SAME
-//     honest unavailable/empty flags as the sold-comps tab.
-//
-// HONESTY (the whole feature):
-// - The seed is curated + in-repo, NOT "magic auto-update" — there is no official
-//   sealed-product API. A future semi-automated community sync (Pokellector /
-//   TCGplayer) with manual review is a documented follow-up. The toolbar says so.
-// - `msrp` is null for products with no official US MSRP (booster boxes, premiums)
-//   → the card shows "no MSRP" via formatMoney's em dash, NEVER a fabricated $0.
-// - `market_median` is null when there are no comps (or no key) → the panel shows
-//   "no recent sales" / "set a listings key", NEVER a fabricated $0. `delta` is
-//   null unless BOTH msrp and market_median are real numbers.
-// - `print_status` is a best-effort tag, never a guarantee (products re-enter print).
-//
-// Visual language: reuses the `.deal-*` card idiom (surface + chip pill) for
-// consistency with the Deals/Sealed tabs; only additive `.sealed-catalog-*` classes
-// are introduced (toolbar, chip variants, caveat, log form, vs-market panel).
+// Each card opens a form to log a purchase, which "Sealed I bought" then values. With eBay
+// connected (features.ebay) it also compares the store price with recent eBay sales.
+
+const PAGE = 60;
 
 const TYPE_OPTIONS: { value: "" | SealedProductType; label: string }[] = [
   { value: "", label: "All types" },
   { value: "booster_pack", label: "Booster packs" },
   { value: "booster_box", label: "Booster boxes" },
   { value: "etb", label: "Elite Trainer Boxes" },
-  { value: "collection_box", label: "Collection boxes" },
+  { value: "premium_bundle", label: "Bundles and premium" },
+  { value: "collection_box", label: "Collections and boxes" },
   { value: "tin", label: "Tins" },
-  { value: "premium_bundle", label: "Premium bundles" },
+  { value: "blister", label: "Blisters" },
+  { value: "deck", label: "Decks" },
+  { value: "case", label: "Cases and displays" },
   { value: "other", label: "Other" },
-];
-
-const STATUS_OPTIONS: { value: "" | SealedPrintStatus; label: string }[] = [
-  { value: "", label: "All print status" },
-  { value: "in_print", label: "In print" },
-  { value: "out_of_print", label: "Out of print" },
-  { value: "unknown", label: "Unknown" },
 ];
 
 const PRINT_LABEL: Record<SealedPrintStatus, string> = {
@@ -74,66 +50,93 @@ const TYPE_LABEL: Record<SealedProductType, string> = {
   booster_pack: "Booster pack",
   booster_box: "Booster box",
   etb: "ETB",
-  collection_box: "Collection box",
+  collection_box: "Collection",
   tin: "Tin",
-  premium_bundle: "Premium bundle",
+  premium_bundle: "Bundle or premium",
+  blister: "Blister",
+  deck: "Deck",
+  case: "Case or display",
   other: "Other",
 };
 
-function releasedYear(releasedAt: string | null): string | null {
-  if (!releasedAt) return null;
-  const m = releasedAt.match(/^(\d{4})/);
-  return m ? m[1] : null;
+function formatDay(day: string): string {
+  return new Date(`${day.slice(0, 10)}T12:00:00`).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
 }
 
 export default function SealedCatalog() {
   const [query, setQuery] = useState("");
   const [productType, setProductType] = useState<"" | SealedProductType>("");
-  const [printStatus, setPrintStatus] = useState<"" | SealedPrintStatus>("");
   const [data, setData] = useState<SealedProductsResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  // Debounce the text query (300ms); selects fetch immediately. The timer ref is
-  // cleared on every change so a fast typist doesn't fire a request per keystroke.
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // An answer to an older search must not land on top of a newer one.
+  const search = useRef(0);
 
   useEffect(() => {
-    if (timer.current) clearTimeout(timer.current);
-    const fire = () => {
+    const mine = ++search.current;
+    setLoadingMore(false);
+    const timer = setTimeout(() => {
       setLoading(true);
       setError(null);
-      getSealedProducts(
+      getSealedProducts(query.trim() || undefined, productType || undefined, undefined, PAGE)
+        .then((res) => mine === search.current && setData(res))
+        .catch((err) => {
+          if (mine !== search.current) return;
+          setData(null);
+          setError(err instanceof Error ? err.message : "Couldn't load the list.");
+        })
+        .finally(() => mine === search.current && setLoading(false));
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [query, productType]);
+
+  async function showMore() {
+    if (!data) return;
+    const mine = search.current;
+    setLoadingMore(true);
+    setError(null);
+    try {
+      const next = await getSealedProducts(
         query.trim() || undefined,
         productType || undefined,
-        printStatus || undefined,
-        200,
-      )
-        .then((res) => setData(res))
-        .catch((err) => setError(err instanceof Error ? err.message : "Couldn't load the catalog."))
-        .finally(() => setLoading(false));
-    };
-    timer.current = setTimeout(fire, 300);
-    return () => {
-      if (timer.current) clearTimeout(timer.current);
-    };
-  }, [query, productType, printStatus]);
+        undefined,
+        PAGE,
+        data.products.length,
+      );
+      if (mine === search.current) {
+        setData({ ...next, products: [...data.products, ...next.products] });
+      }
+    } catch (err) {
+      if (mine === search.current) {
+        setError(err instanceof Error ? err.message : "Couldn't load more.");
+      }
+    } finally {
+      if (mine === search.current) setLoadingMore(false);
+    }
+  }
+
+  const pricedOn = data?.products.find((p) => p.price_updated_at)?.price_updated_at;
 
   return (
     <section className="deals sealed-catalog">
       <p className="muted small">
-        Boxes and packs with their US store price. “—” means there is no official one. This list
-        is updated by hand, so the newest products can be missing.
+        Every sealed Pokémon product on TCGplayer, in English, with what it sells for there.
+        {pricedOn && ` Prices from ${formatDay(pricedOn)}.`}
       </p>
 
       <div className="sealed-catalog-toolbar">
         <input
           type="search"
           className="deals-search"
-          placeholder="Search by name or era, e.g. 'Scarlet & Violet' or 'ETB'"
+          placeholder="Try '151 ETB' or 'Charizard tin'"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          aria-label="Search the sealed catalog"
+          aria-label="Search sealed products"
           autoComplete="off"
         />
         <select
@@ -148,132 +151,91 @@ export default function SealedCatalog() {
             </option>
           ))}
         </select>
-        <select
-          className="sealed-catalog-select"
-          value={printStatus}
-          onChange={(e) => setPrintStatus(e.target.value as "" | SealedPrintStatus)}
-          aria-label="Filter by print status"
-        >
-          {STATUS_OPTIONS.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </select>
       </div>
 
       {error && <p className="error">{error}</p>}
 
-      {loading && (
-        <div className="skeleton skeleton-block" aria-label="Loading sealed catalog" />
+      {loading && !data && (
+        <div className="skeleton skeleton-block" aria-label="Loading sealed products" />
       )}
 
-      {!loading && data && <SealedCatalogBody data={data} products={data.products} />}
+      {data && <SealedCatalogBody data={data} />}
+
+      {data && data.products.length < data.total && (
+        <button type="button" className="link" onClick={showMore} disabled={loadingMore}>
+          {loadingMore ? "Loading…" : "Show more"}
+        </button>
+      )}
     </section>
   );
 }
 
-function SealedCatalogBody({
-  data,
-  products,
-}: {
-  data: SealedProductsResponse;
-  products: SealedProduct[];
-}) {
-  const reduced = useReducedMotion();
-  // HONEST empty states — a missing seed and a filtered-but-empty search carry
-  // different copy; both are honest, never a fabricated row.
-  if (products.length === 0) {
-    const filtered = data.product_type || data.print_status;
-    return (
-      <p className="muted">
-        {filtered
-          ? "No products match these filters."
-          : "No products seeded yet."}
-      </p>
-    );
+function SealedCatalogBody({ data }: { data: SealedProductsResponse }) {
+  if (data.products.length === 0) {
+    return <p className="muted">Nothing matches. Try fewer words or all types.</p>;
   }
-
   return (
     <>
-      <p className="muted small sealed-catalog-count">
-        {data.count} product{data.count === 1 ? "" : "s"}
+      <p className="muted small sealed-catalog-count" aria-live="polite">
+        {data.total.toLocaleString("en-US")} product{data.total === 1 ? "" : "s"}
       </p>
-      <motion.ul
-        className="deal-list sealed-catalog-list"
-        variants={staggerContainer}
-        initial={reduced ? "show" : "hidden"}
-        animate="show"
-      >
-        {products.map((p) => (
+      <ul className="deal-list sealed-catalog-list">
+        {data.products.map((p) => (
           <SealedCatalogCard key={p.slug} product={p} />
         ))}
-      </motion.ul>
-      <p className="deal-caveat muted small">
-        MSRP is an approximate US retail price where one is well-known, not an official
-        figure where ambiguous. Print status is best-effort — products re-enter print.
-        {features.ebay &&
-          " Market median is the median of recent eBay sold comps — actual transactions, not a listed estimate."}
-      </p>
+      </ul>
     </>
   );
 }
 
 function SealedCatalogCard({ product }: { product: SealedProduct }) {
-  const year = releasedYear(product.released_at);
-  // Each card owns its own expand state for the two inline actions, so opening
-  // "vs market" on one card doesn't open it on every card.
   const [openMarket, setOpenMarket] = useState(false);
   const [openLog, setOpenLog] = useState(false);
+  const released = product.released_at;
+  const upcoming = released !== null && new Date(`${released}T00:00:00`) > new Date();
+  const facts = [
+    product.set_name ?? product.era,
+    released && (upcoming ? `Comes out ${formatDay(released)}` : released.slice(0, 4)),
+  ].filter(Boolean);
 
   return (
-    <motion.li
-      className="deal-card sealed-catalog-card"
-      variants={staggerItem}
-      transition={{ duration: 0.16 }}
-    >
-      <div className="deal-card-head">
-        <strong className="deal-title">{product.name}</strong>
-        <span className="deal-price">{formatMoney(product.msrp)}</span>
-      </div>
-      <div className="deal-card-meta muted small">
-        {product.era ? product.era : "Era unknown"}
-        {year ? ` · ${year}` : ""}
-      </div>
-
-      <div className="deal-chips sealed-catalog-chips">
-        <span className={`deal-chip sealed-catalog-type type-${product.product_type}`}>
-          {TYPE_LABEL[product.product_type]}
-        </span>
-        <span className={`deal-chip sealed-catalog-print print-${product.print_status}`}>
-          {PRINT_LABEL[product.print_status]}
-        </span>
-      </div>
-
-      <div className="deal-row sealed-catalog-msrp">
-        <span className="deal-row-label">MSRP</span>
-        <span className="deal-row-value">
-          {product.msrp === null ? (
-            <span className="muted small">no MSRP</span>
-          ) : (
-            <>
-              {formatMoney(product.msrp)}
-              <span className="muted small"> {product.msrp_currency}</span>
-            </>
+    <li className="deal-card sealed-catalog-card">
+      <div className="sealed-catalog-main">
+        {product.image_url && (
+          <img
+            className="sealed-catalog-image"
+            src={product.image_url}
+            alt=""
+            loading="lazy"
+            width={64}
+            height={64}
+          />
+        )}
+        <div className="sealed-catalog-facts">
+          <strong className="deal-title">{product.name}</strong>
+          <span className="muted small">{facts.join(", ")}</span>
+          <div className="deal-chips sealed-catalog-chips">
+            <span className={`deal-chip sealed-catalog-type type-${product.product_type}`}>
+              {TYPE_LABEL[product.product_type]}
+            </span>
+            {product.print_status !== "unknown" && (
+              <span className={`deal-chip sealed-catalog-print print-${product.print_status}`}>
+                {PRINT_LABEL[product.print_status]}
+              </span>
+            )}
+          </div>
+        </div>
+        <div className="sealed-catalog-price">
+          <span className="deal-price">{formatMoney(product.market_price)}</span>
+          {product.market_price === null && <span className="muted small">No recent price</span>}
+          {product.low_price !== null && (
+            <span className="muted small">Listed from {formatMoney(product.low_price)}</span>
           )}
-        </span>
+          {product.msrp !== null && (
+            <span className="muted small">Store price {formatMoney(product.msrp)}</span>
+          )}
+        </div>
       </div>
-
-      {product.source_url && (
-        <a
-          className="deal-title sealed-catalog-source"
-          href={product.source_url}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Source
-        </a>
-      )}
 
       <div className="sealed-catalog-actions">
         <button
@@ -283,7 +245,7 @@ function SealedCatalogCard({ product }: { product: SealedProduct }) {
           aria-controls={`log-${product.slug}`}
           onClick={() => setOpenLog((v) => !v)}
         >
-          {openLog ? "Close" : "Log to ledger"}
+          {openLog ? "Close" : "I bought this"}
         </button>
         {features.ebay && (
           <button
@@ -296,11 +258,21 @@ function SealedCatalogCard({ product }: { product: SealedProduct }) {
             {openMarket ? "Close" : "vs market"}
           </button>
         )}
+        {product.source_url && (
+          <a
+            className="sealed-catalog-action sealed-catalog-source"
+            href={product.source_url}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            TCGplayer
+          </a>
+        )}
       </div>
 
       {openLog && <SealedCatalogLogForm product={product} />}
       {openMarket && <SealedCatalogMarketPanel product={product} />}
-    </motion.li>
+    </li>
   );
 }
 
@@ -338,7 +310,7 @@ function SealedCatalogLogForm({ product }: { product: SealedProduct }) {
         cost_per_unit: costNum,
         source: source.trim() || null,
       });
-      toast(`Logged ${qtyNum} × ${product.name} to the ledger.`, "success");
+      toast(`Logged ${qtyNum} × ${product.name}. It is in Sealed I bought.`, "success");
       setCost("");
       setSource("");
       setQuantity("1");
@@ -383,7 +355,7 @@ function SealedCatalogLogForm({ product }: { product: SealedProduct }) {
         />
       </label>
       <label className="sealed-catalog-field">
-        <span>Source (optional)</span>
+        <span>Bought from (optional)</span>
         <input
           type="text"
           value={source}
@@ -393,7 +365,7 @@ function SealedCatalogLogForm({ product }: { product: SealedProduct }) {
         />
       </label>
       <button type="submit" className="sealed-catalog-submit" disabled={!canSubmit}>
-        {submitting ? "Logging…" : "Log buy"}
+        {submitting ? "Saving…" : "Save purchase"}
       </button>
     </form>
   );
