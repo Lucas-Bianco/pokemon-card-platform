@@ -17,6 +17,7 @@ Measured on the 119 saved scans (2026-12-25), 52 of them with a known answer:
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, replace
 
@@ -42,6 +43,8 @@ class Facts:
     name: str
     number: str
     printed_total: int | None
+    # The promo code printed on the card, where the catalog keeps only its number.
+    promo_code: str | None = None
 
 
 @dataclass(frozen=True)
@@ -56,13 +59,39 @@ class SecondLook:
     unread: bool = False
 
 
+_PROMO_CODE = re.compile(r"(SWSH|HGSS|SVP|SM|XY|BW|DP)(?:EN)?(\d{2,3})")
+
+
+def _promo_code(reading: OcrReading) -> str | None:
+    """A promo code standing by itself, such as SWSH241 or SVP EN 115."""
+    for text in reading.raw_regions:
+        found = _PROMO_CODE.fullmatch(text.upper().replace(" ", ""))
+        if found:
+            return normalize_collector_number("".join(found.groups()))
+    return None
+
+
 def _is_number_of(facts: Facts, reading: OcrReading) -> bool:
+    code = _promo_code(reading)
+    if code is not None:
+        return normalize_collector_number(facts.promo_code or facts.number) == code
     if normalize_collector_number(facts.number) != normalize_collector_number(
         reading.collector_number
     ):
         return False
     total = normalize_collector_number(reading.printed_total)
     return total is None or facts.printed_total is None or total == str(facts.printed_total)
+
+
+def _is_spelled_out(facts: Facts, reading: OcrReading) -> bool:
+    """Whether this card's own 'number/total' is in the text, allowing for how it gets
+    misread: the slash as a 7, 1 or I, the set code stuck to the front, and the rarity
+    circle read as a 0 at the end. Both numbers must be there."""
+    number = normalize_collector_number(facts.number)
+    if not number or not number[0].isdigit() or not facts.printed_total:
+        return False
+    pattern = re.compile(rf"(?<!\d)0*{re.escape(number)}[/71I|]0*{facts.printed_total}[0O]?(?!\d)")
+    return any(pattern.search(text.upper().replace(" ", "")) for text in reading.raw_regions)
 
 
 def decide(
@@ -83,7 +112,11 @@ def decide(
         order = ([card_id] if card_id else []) + [i for i in likely if i != card_id]
         return SecondLook(card_id, tuple(order), reading, crop)
 
-    if reading.collector_number is not None:
+    spelled = [i for i in alike if _is_spelled_out(facts[i], reading)]
+    if len(spelled) == 1:
+        return answer(spelled[0])
+
+    if reading.collector_number is not None or _promo_code(reading) is not None:
         numbered = [i for i in alike if _is_number_of(facts[i], reading)]
         if len(numbered) == 1:
             return answer(numbered[0])

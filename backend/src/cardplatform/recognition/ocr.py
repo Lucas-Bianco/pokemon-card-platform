@@ -71,6 +71,12 @@ _WIDE_REGION = (0.78, 1.0)
 # OCR engine or the preprocessing changes.
 _MIN_OCR_CONFIDENCE = 0.85
 
+# The strips are 396 px high after the 4x upscale. The engine's own setting (736) enlarges
+# them again before looking for text, to about 4,460 px wide. Over the 119 saved scans
+# (2026-12-25) every answer stays the same without that, and a typical scan drops from
+# 1.2 to 0.8 s. At 320 the set code sticks to the number ("TGW015/159").
+_FINDER_SIDE = 396
+
 
 def _enhance_for_ocr(crop: Image.Image) -> Image.Image:
     """Upscale and unsharp-mask the number strip before OCR.
@@ -153,7 +159,7 @@ class CollectorNumberReader:
         if self._engine is None:
             from rapidocr_onnxruntime import RapidOCR
 
-            self._engine = RapidOCR()
+            self._engine = RapidOCR(det_limit_side_len=_FINDER_SIDE)
         return self._engine
 
     def _read_band(self, rectified: Image.Image, band: tuple[float, float]) -> tuple[str, ...]:

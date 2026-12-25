@@ -94,7 +94,7 @@ be settled before Stage 5. TCGCSV, updated daily, is the backup plan.
   hard cards: sleeves, glare, foils, old sets, promos.
 - **2.2 Test the binder page for real**, then fix what fails.
 - **2.0 The second look.** *Built 2026-12-25.* Every scan is lined up with the official pictures, and the
-  printed number or name must agree. Answered scans went from 71 to 102 of 119, with no wrong answer found. It
+  printed number or name must agree. Answered scans went from 71 to 103 of 119, with no wrong answer found. It
   also handles cards in a hand, upside down or without a clear outline.
 - **2.3 Corner close-up.** *Less needed since 2.0: what is left is mostly true twins and very blurry photos.* When the app is unsure, ask for a close photo of the number instead of a longer list.
 - **2.4 Ask regular or reverse holo while the card is in hand**, only when the set has both. No guessing from a photo.

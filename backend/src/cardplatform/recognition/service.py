@@ -232,20 +232,24 @@ class RecognitionService:
         )
 
     def _facts(self, card_ids: list[str]) -> dict[str, second_look.Facts]:
-        rows = self.session.execute(
-            select(Card.id, Card.name, Card.number, CardSet.printed_total)
-            .join(CardSet, CardSet.id == Card.set_id)
-            .where(Card.id.in_(card_ids))
-        ).all()
-        return {i: second_look.Facts(name, number, total) for i, name, number, total in rows}
+        return self._facts_where(Card.id.in_(card_ids))
 
     def _namesakes(self, name: str) -> list[second_look.Facts]:
+        return list(self._facts_where(Card.name == name).values())
+
+    def _facts_where(self, condition) -> dict[str, second_look.Facts]:
         rows = self.session.execute(
-            select(Card.name, Card.number, CardSet.printed_total)
+            select(Card.id, Card.set_id, Card.name, Card.number, CardSet.printed_total)
             .join(CardSet, CardSet.id == Card.set_id)
-            .where(Card.name == name)
+            .where(condition)
         ).all()
-        return [second_look.Facts(*row) for row in rows]
+        # The other promo sets keep the whole code as the number ("SM88").
+        return {
+            card_id: second_look.Facts(
+                name, number, total, f"SVP{number}" if set_id == "svp" else None
+            )
+            for card_id, set_id, name, number, total in rows
+        }
 
     def recognize_many(
         self,

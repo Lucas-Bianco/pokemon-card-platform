@@ -75,7 +75,7 @@ Site: https://lucas-bianco.github.io/pokemon-card-platform/
 
 **Printing asked after adding (spec 2.4):** `AddedPrinting.tsx` asks regular or reverse holo under "Added", only when TCGplayer lists more than one printing and none was picked before. `POST /collection` answers `rest_checked`; send it back to `POST /collection/{id}/printing` so copies settled earlier are not asked about again. Tests ignore this machine's `.env` (`conftest.py`); run any test copy on the real data with `CARDPLATFORM_DAILY_JOBS=false`.
 
-**Tests:** 1126 backend (pytest) + 505 frontend (vitest), 2026-12-25.
+**Tests:** 1138 backend (pytest) + 505 frontend (vitest), 2026-12-25.
 
 ### UI — "Grading Lab" (2026-08-01)
 
@@ -122,9 +122,9 @@ survive the second look or it becomes a question.
 
 | 119 saved scans | first look only | with the second look |
 |---|---|---|
-| Answered | 71 | **102 (86%)** |
+| Answered | 71 | **103 (87%)** |
 | Known answers (50): right / unsure / wrong | — | 48 / 1 / 1* |
-| Median time, one at a time on the PC | ~0.6 s | ~1.2 s |
+| Median time, one at a time on the PC | ~0.6 s | ~0.8 s |
 
 \* Scan 115 is saved as Mela (`sv8pt5-140`) but the photo plainly shows Ortega (`sv8pt5-141`). The label
 is the owner's to fix. The 53 answers without a label were compared with the official pictures by eye:
@@ -133,8 +133,11 @@ all match. Same data the limits were chosen on, so expect a little less on new s
 - **A picture match is never enough.** A Japanese Crustle reached 151 points against the English
   picture. The number or English name must be read as well.
 - `scripts/stress_lookalikes.py` tries to fool it with 210 poor photos of promos. Card known to the app:
-  92 right, 13 unsure, 0 wrong (first look only: 86/19/0). Card hidden from the app: about 11 of 105
-  fooled (first look only: 17), all reprints with the same art whose number was unreadable.
+  91 right, 14 unsure, 0 wrong (first look only: 86/19/0). Card hidden from the app: 8 of 105 fooled
+  (first look only: 17), all reprints with the same art whose number was unreadable.
+- Numbers are also matched against what the candidates should say (`_is_spelled_out`: "697106" is
+  69/106) and promo codes count (`_promo_code`). `ocr._FINDER_SIDE` stops the text finder enlarging the
+  strip a second time; that is where the time went.
 - `evaluate_detection.py --part 1/3` runs a share, so three can run at once; `--first-look-only` compares.
 
 ### Measured recognition performance, first look only — on real phone photos of physical cards

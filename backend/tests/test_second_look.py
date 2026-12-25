@@ -125,13 +125,17 @@ FACTS = {
     "a-1": Facts("Pikachu", "58", 102),
     "b-2": Facts("Pikachu", "87", 130),
     "c-3": Facts("Crustle", "183", 182),
+    "d-15": Facts("Thwackey", "15", 167),
+    "svp-115": Facts("Thwackey", "115", 102, "SVP115"),
+    "swshp-241": Facts("Gengar", "SWSH241", 304),
+    "e-66": Facts("Gengar", "66", 196),
 }
 CROP = Image.new("RGB", (60, 84))
 
 
 class Reader:
-    def __init__(self, number=None, total=None, title=()):
-        self.reading = OcrReading(collector_number=number, printed_total=total)
+    def __init__(self, number=None, total=None, title=(), text=()):
+        self.reading = OcrReading(number, total, raw_regions=tuple(text))
         self.title = tuple(title)
 
     def read(self, _image):
@@ -174,6 +178,29 @@ def test_the_same_picture_twice_and_no_number_stays_a_question():
     look = settle([("a-1", 300), ("b-2", 280)], Reader(title=["Pikachu"]))
     assert look.card_id is None
     assert look.likely == ("a-1", "b-2")
+
+
+@pytest.mark.parametrize("text", ["877130", "0871130", "GEW087/130", "87/1300", "087 / 130"])
+def test_a_misread_slash_or_a_stuck_set_code_still_gives_the_number(text):
+    look = settle([("a-1", 300), ("b-2", 280)], Reader(text=["retreat", text]))
+    assert look.card_id == "b-2"
+
+
+@pytest.mark.parametrize("text", ["87", "130", "187/130", "87/1309", "7130"])
+def test_half_a_number_or_a_longer_one_does_not(text):
+    assert settle([("a-1", 300), ("b-2", 280)], Reader(text=[text])).card_id is None
+
+
+def test_a_promo_code_is_not_the_set_card_with_the_same_picture():
+    read = Reader(number="SVP115", text=["SVP115"], title=["Thwackey"])
+    assert settle([("d-15", 300)], read).card_id is None
+    assert settle([("d-15", 300), ("svp-115", 280)], read).card_id == "svp-115"
+
+
+def test_a_long_promo_code_counts_too():
+    read = Reader(text=["SWSH241"], title=["Gengar"])
+    assert settle([("e-66", 300)], read).card_id is None
+    assert settle([("e-66", 300), ("swshp-241", 280)], read).card_id == "swshp-241"
 
 
 def test_a_number_with_the_wrong_total_does_not_count():
