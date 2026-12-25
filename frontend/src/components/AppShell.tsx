@@ -23,6 +23,8 @@ import PrintingCheck from "./PrintingCheck";
 import ReviewScans from "./ReviewScans";
 import PortfolioView from "./PortfolioView";
 import PriceLookup from "./PriceLookup";
+import StackPane from "./StackPane";
+import type { Stack } from "../lib/useStack";
 import ScanResult, { type AddedCard } from "./ScanResult";
 import SealedCatalog from "./SealedCatalog";
 import SetDetail from "./SetDetail";
@@ -72,6 +74,8 @@ export interface BulkFlow {
   cellNotes: (string | null)[];
 }
 
+export type ScanMode = "single" | "stack" | "bulk";
+
 export interface ScanFlow {
   result: RecognizeResponse | null;
   variant: string;
@@ -99,8 +103,9 @@ export interface ScanFlow {
   onCancelAdjust: () => void;
   // Phase 4 bulk mode (additive). `mode` defaults to "single"; `bulk` is null
   // unless the user has toggled into bulk, so the single-card path is untouched.
-  mode: "single" | "bulk";
-  onToggleMode: (mode: "single" | "bulk") => void;
+  mode: ScanMode;
+  onToggleMode: (mode: ScanMode) => void;
+  stack: Stack;
   bulk: BulkFlow | null;
 }
 
@@ -510,12 +515,17 @@ function ScanPane({
         <button aria-pressed={mode === "single"} onClick={() => onToggleMode("single")}>
           One card
         </button>
+        <button aria-pressed={mode === "stack"} onClick={() => onToggleMode("stack")}>
+          Stack
+        </button>
         <button aria-pressed={mode === "bulk"} onClick={() => onToggleMode("bulk")}>
           Whole page
         </button>
       </div>
 
-      {mode === "bulk" && bulk ? (
+      {mode === "stack" ? (
+        <StackPane stack={scan.stack} />
+      ) : mode === "bulk" && bulk ? (
         <BulkPane bulk={bulk} />
       ) : (
         <>

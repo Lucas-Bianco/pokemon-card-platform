@@ -110,7 +110,7 @@ about 300 confident answers, so we do not claim that before then.
 
 - **3.1 Graded cards.** Company, grade and certificate number, valued by grade. Until a graded price source is
   connected, the owner types the value.
-- **3.2 Faster adding.** Keep the camera open and add card after card, with undo. Target: 10 cards in 60 seconds.
+- **3.2 Faster adding.** *Built 2026-12-25 as Stack; the 60-second target is not yet measured on a phone.* Keep the camera open and add card after card, with undo. Target: 10 cards in 60 seconds.
 - **3.3 What changed.** One weekly summary: biggest moves, new alerts, sets nearly finished.
 - **3.4 Trade check.** Two sides, the total of each, and the difference, with price dates.
 - **3.5 Insurance list.** A printable list with photos, values and dates.

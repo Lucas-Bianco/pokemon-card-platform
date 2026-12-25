@@ -50,6 +50,8 @@ class Settings(BaseSettings):
 
     # Update prices and back up once a day while the app runs (daily.py).
     daily_jobs: bool = Field(default=False)
+    # Load the card recognition when the app starts instead of on the first scan.
+    warm_start: bool = Field(default=False)
     # Automatic backups stop, and Settings says so, rather than pass this.
     backup_max_gb: float = Field(default=3.0)
 

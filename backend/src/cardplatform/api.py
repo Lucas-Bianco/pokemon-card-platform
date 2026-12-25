@@ -9,6 +9,7 @@ import json
 import logging
 import math
 import re
+import threading
 import uuid
 from datetime import datetime, timezone
 from typing import Annotated, Iterator, Literal
@@ -172,6 +173,7 @@ def get_session() -> Iterator[Session]:
 
 
 _recognition_stack: dict | None = None
+_recognition_lock = threading.Lock()
 
 
 def get_recognition_stack() -> dict:
@@ -182,19 +184,40 @@ def get_recognition_stack() -> dict:
     or require an index to exist on disk.
     """
     global _recognition_stack
-    if _recognition_stack is None:
-        from cardplatform.recognition.encoder import CardEncoder
-        from cardplatform.recognition.geometry import CardVerifier
-        from cardplatform.recognition.index import CardIndex
-        from cardplatform.recognition.ocr import CollectorNumberReader
+    # A scan can arrive while the start-up warm-up is still loading: wait, do not load twice.
+    with _recognition_lock:
+        if _recognition_stack is None:
+            from cardplatform.recognition.encoder import CardEncoder
+            from cardplatform.recognition.geometry import CardVerifier
+            from cardplatform.recognition.index import CardIndex
+            from cardplatform.recognition.ocr import CollectorNumberReader
 
-        _recognition_stack = {
-            "encoder": CardEncoder(),
-            "index": CardIndex().load(),
-            "reader": CollectorNumberReader(),
-            "verifier": CardVerifier(),
-        }
-    return _recognition_stack
+            _recognition_stack = {
+                "encoder": CardEncoder(),
+                "index": CardIndex().load(),
+                "reader": CollectorNumberReader(),
+                "verifier": CardVerifier(),
+            }
+        return _recognition_stack
+
+
+def warm_up_recognition() -> None:
+    """Scan one official picture and throw the answer away, so the first real scan after a
+    start does not wait for everything to load. Nothing is saved."""
+    try:
+        with _get_database().session() as session:
+            service = get_recognition_service(session)
+            service.persist_crops = False
+            picture = next(iter(sorted(settings.reference_image_dir.glob("*.png"))), None)
+            if picture is None:
+                return
+            table = Image.new("RGB", (900, 1200), (70, 80, 95))
+            with Image.open(picture) as card:
+                table.paste(card.convert("RGB").resize((600, 838)), (150, 180))
+            service.recognize(table)
+            log.info("recognition is warm")
+    except Exception:
+        log.warning("recognition warm-up failed; the first scan will be slow", exc_info=True)
 
 
 _price_refresher: PriceRefresher | None = None
@@ -2899,6 +2922,11 @@ def create_app() -> FastAPI:
     async def _stop_alert_poll_loop() -> None:
         if poll_task is not None and not poll_task.done():
             poll_task.cancel()
+
+    @app.on_event("startup")
+    async def _warm_up() -> None:
+        if settings.warm_start:
+            threading.Thread(target=warm_up_recognition, name="warm-up", daemon=True).start()
 
     daily_task: asyncio.Task | None = None
 

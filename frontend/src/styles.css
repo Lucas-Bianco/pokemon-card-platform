@@ -3158,3 +3158,28 @@ p.sold-comps { margin: 0; padding: var(--sp-3) var(--sp-4); }
 .added-printing h3 { margin: 0; font-size: 1rem; }
 .added .added-printing .muted { color: var(--fg-dim); font-size: 0.9rem; }
 .added .added-printing .error { color: var(--danger, #c0392b); font-size: 0.95rem; }
+
+/* Card after card: the camera stays open and the list grows under it */
+.stack { width: 100%; max-width: 620px; margin: 0 auto; }
+.stack header { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-3); }
+.stack h2 { margin: 0; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.stack header p { margin: 0; color: var(--warn); font-weight: 650; }
+.stack header .link { min-height: 44px; margin-left: auto; }
+.stack ul { margin: 0; padding: 0; list-style: none; }
+.stack-card { padding: var(--sp-3) 0; border-top: 1px solid var(--line); }
+.stack-row { display: flex; align-items: center; gap: var(--sp-3); }
+.stack-row > img { flex: none; width: 44px; height: 62px; object-fit: cover; border-radius: 4px; }
+.stack-text { flex: 1; min-width: 0; display: grid; }
+.stack-text strong { overflow-wrap: anywhere; }
+.stack-text span { font-size: 0.9rem; }
+.stack-card.is-added .stack-text strong::before { content: "\2713\00a0"; color: var(--ok); }
+.stack-card:is(.is-waiting, .is-looking, .is-skipped) .stack-text strong { color: var(--fg-dim); font-weight: 500; }
+.stack-actions { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--sp-2); max-width: 45%; }
+.stack-actions button { min-height: 44px; }
+.stack-actions button:not(.link) { padding: 0 14px; border: 1px solid var(--line); border-radius: var(--r-2); background: var(--surface); color: var(--fg); font: inherit; font-weight: 650; cursor: pointer; }
+.stack-choose { display: grid; gap: var(--sp-2); margin-top: var(--sp-3); }
+.stack-choose > .link { min-height: 44px; justify-self: start; }
+/* What just happened, always in view: the list itself starts below the camera. */
+.stack-latest { display: flex; justify-content: space-between; gap: var(--sp-3); width: 100%; max-width: 520px; min-height: 1.5em; margin: 0 auto; }
+.stack-latest span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stack-latest strong { flex: none; font-variant-numeric: tabular-nums; }

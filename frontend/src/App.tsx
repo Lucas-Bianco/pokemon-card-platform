@@ -10,28 +10,17 @@ import {
   recordScan,
   removeHolding,
 } from "./api/client";
-import type { CollectionItem, RecognizeResponse } from "./api/types";
-import AppShell from "./components/AppShell";
+import type { RecognizeResponse } from "./api/types";
+import AppShell, { type ScanMode } from "./components/AppShell";
 import type { AddedCard } from "./components/ScanResult";
 import { useToast } from "./components/Toast";
+import { asAdded } from "./lib/added";
 import { cleanPlace, nextPlace, readPlace, rememberPlace } from "./lib/place";
+import { useStack } from "./lib/useStack";
 
 const VARIANT = "normal";
 
 const NOT_ADDED = "That card was not added. Check that your computer is on, then try again.";
-
-function asAdded(item: CollectionItem, quantity: number): AddedCard {
-  return {
-    itemId: item.id,
-    name: item.card_name,
-    quantity,
-    place: item.location ?? undefined,
-    cardId: item.card_id,
-    // Only when no printing was picked before adding.
-    askPrinting: item.variant === "normal",
-    restChecked: item.rest_checked ?? false,
-  };
-}
 
 const NOT_PLACED = {
   not_owned: "This card is not in your collection yet. Choose New cards above to add it.",
@@ -78,7 +67,8 @@ export default function App() {
   // logged scan ids, per-cell overridden variants, and a small saved/failed
   // logging indicator. Prices are never fabricated: a null price flows through
   // to ScanResult → PriceLine → formatMoney → "—".
-  const [mode, setMode] = useState<"single" | "bulk">("single");
+  const stack = useStack();
+  const [mode, setMode] = useState<ScanMode>("single");
   const [bulkResults, setBulkResults] = useState<RecognizeResponse[]>([]);
   const [bulkBatchId, setBulkBatchId] = useState<string | null>(null);
   const [bulkScanIds, setBulkScanIds] = useState<(number | null)[]>([]);
@@ -199,8 +189,8 @@ export default function App() {
   // never coexists with a stale bulk grid. The single-card state reset mirrors
   // handleRescan so the toggle is a clean slate in both directions.
   const switchMode = useCallback(
-    (next: "single" | "bulk") => {
-      if (next === "bulk") {
+    (next: ScanMode) => {
+      if (next !== "single") {
         setResult(null);
         setScanId(null);
         setNote(null);
@@ -208,7 +198,8 @@ export default function App() {
         setLastImage(null);
         setAdjusting(false);
         setAdded(null);
-      } else {
+      }
+      if (next !== "bulk") {
         setBulkResults([]);
         setBulkBatchId(null);
         setBulkScanIds([]);
@@ -501,6 +492,7 @@ export default function App() {
         // ScanPane never touches it on the single-card path.
         mode,
         onToggleMode: switchMode,
+        stack,
         bulk: mode === "bulk"
           ? {
               results: bulkResults,

@@ -75,7 +75,7 @@ Site: https://lucas-bianco.github.io/pokemon-card-platform/
 
 **Printing asked after adding (spec 2.4):** `AddedPrinting.tsx` asks regular or reverse holo under "Added", only when TCGplayer lists more than one printing and none was picked before. `POST /collection` answers `rest_checked`; send it back to `POST /collection/{id}/printing` so copies settled earlier are not asked about again. Tests ignore this machine's `.env` (`conftest.py`); run any test copy on the real data with `CARDPLATFORM_DAILY_JOBS=false`.
 
-**Tests:** 1123 backend (pytest) + 498 frontend (vitest), 2026-12-25.
+**Tests:** 1126 backend (pytest) + 505 frontend (vitest), 2026-12-25.
 
 ### UI — "Grading Lab" (2026-08-01)
 
@@ -101,6 +101,15 @@ Both public surfaces share one Grading Lab design language (dark `#0b0d12`, rest
   touch targets, app chrome + bottom nav; real PWA 192/512/maskable icons + apple meta + enriched
   manifest. Honest empty states unchanged. New: `frontend/src/lib/cameraCrop.ts` (pure guide-crop
   math, tested), `frontend/scripts/gen-icons.py`.
+
+### Stack mode and warm start (2026-12-25)
+
+Scan has three modes: One card, **Stack**, Whole page. Stack (`lib/useStack.ts`, `StackPane.tsx`) keeps the
+camera open; photos are recognised one at a time in order. Only a `confident` answer is added by itself
+(regular printing, with Undo). Unsure ones wait for a pick, and the same card twice in a row is asked about,
+because it may be a second photo of one card. The hook lives in `App`, so leaving the screen loses nothing.
+`CARDPLATFORM_WARM_START=true` loads recognition at start-up (`warm_up_recognition`), so the first scan is not
+slow.
 
 ### The second look (2026-12-25) — read this before touching recognition
 

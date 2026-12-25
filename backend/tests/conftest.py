@@ -15,6 +15,7 @@ def _no_ambient_cardplatform_env(monkeypatch):
     data by itself is turned off here."""
     monkeypatch.setitem(Settings.model_config, "env_file", None)
     monkeypatch.setattr(shared_settings, "daily_jobs", False)
+    monkeypatch.setattr(shared_settings, "warm_start", False)
     for key in list(os.environ):
         if key.startswith("CARDPLATFORM_"):
             monkeypatch.delenv(key, raising=False)
