@@ -127,7 +127,7 @@ class SoldLotService:
             notes=notes,
         )
         self.session.add(row)
-        self.session.flush()
+        self.session.commit()
         return self._entry(row, card)
 
     def remove(self, lot_id: int) -> bool:
@@ -137,7 +137,7 @@ class SoldLotService:
         if row is None:
             return False
         self.session.delete(row)
-        self.session.flush()
+        self.session.commit()
         return True
 
     def list_lots(self) -> list[SoldEntry]:

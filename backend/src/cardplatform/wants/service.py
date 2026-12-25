@@ -91,7 +91,7 @@ class WantService:
             note=note,
         )
         self.session.add(row)
-        self.session.flush()
+        self.session.commit()
         return self._entry(row, card)
 
     def remove(self, card_id: str, variant: str = "normal") -> bool:
@@ -101,7 +101,7 @@ class WantService:
         if row is None:
             return False
         self.session.delete(row)
-        self.session.flush()
+        self.session.commit()
         return True
 
     def set_target_price(
@@ -113,7 +113,7 @@ class WantService:
         if row is None:
             raise LookupError(f"want slot not found: {card_id}/{variant}")
         row.target_price = target_price
-        self.session.flush()
+        self.session.commit()
         return self._entry(row, self.session.get(Card, card_id))
 
     def set_note(self, card_id: str, variant: str = "normal", note: str | None = None) -> WantEntry:
@@ -123,7 +123,7 @@ class WantService:
         if row is None:
             raise LookupError(f"want slot not found: {card_id}/{variant}")
         row.note = note
-        self.session.flush()
+        self.session.commit()
         return self._entry(row, self.session.get(Card, card_id))
 
     def list_items(self) -> list[WantEntry]:

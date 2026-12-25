@@ -1887,3 +1887,9 @@ These are ungraded prices, also for cards noted as graded.
 - **`sealed_purchases.product_slug`** ties a purchase logged with "I bought this" to its product, so Sealed I bought shows
   value and profit without eBay. An eBay valuation, once there is one, comes first. Typed-in purchases have no price.
 - Restoring a backup keeps the newer products, and a price update alone does not trigger a backup.
+
+## Sales and wants were never saved, fixed 2026-12-25
+
+`SoldLotService` and `WantService` only flushed, so the app answered "saved" and the row was gone on the next request. Their
+tests shared one session and could not see it. A service that writes must `commit()`; `tests/test_saved_for_good.py` gives
+every request its own session, so add new kinds of saved data there. Recording a sale does not remove the card from the collection.
