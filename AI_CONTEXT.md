@@ -1946,3 +1946,20 @@ that set. Where versions share a number and none is plain (staff, prerelease), t
 Base Set is skipped on purpose. `other_market` is the dearest other version with the same number (ball
 patterns); the sorter asks when it would change the bin. First run: 20,323 of 20,776 cards priced, and all
 70 prices that could be compared with TCGdex agreed (within 15% or 10 cents).
+
+## The card sorter, machine side (2026-12-26)
+
+`machine/` (package `cardsorter`, no dependencies) runs the arm side and the belt side. **Simulator only: no
+real motor, sensor or camera has run it.** See `machine/README.md` for the files.
+
+- 143 tests. Pretend runs of 150 cards, 20 seeds per side, with and without 8% clinging or slipping cards:
+  no wrong bin, no lost card, nothing touched that shouldn't be. That tests the logic, not the hardware.
+- On paper at the simulator's assumed speeds: arm about 1,030 cards an hour, belt about 1,310. Not measured.
+- The belt stands still for every landing, photo and push, so positions never depend on timing. Pushing while
+  it moves is the obvious later speed gain. A hopper load is limited by the 56 mm lift (`hopper_holds`).
+- A pusher pushes away from its resting side and must cross back while its bay is clear.
+- Two cards at once are not sent to the app; they go to "check me".
+- Klipper: `gcode_button` and `delayed_gcode` stop the board on a 12 V loss or a silent Pi program. A stop
+  needs a firmware restart, homing, and Resume.
+- Known gap: when the app answers too late, it has recorded a bin but the card went to "check me".
+- Not written: sensor and camera drivers, a real `run` command, a control screen in the app, the dock.
