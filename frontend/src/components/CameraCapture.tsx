@@ -5,10 +5,14 @@ import { guideCropRect } from "../lib/cameraCrop";
 import type { CropRect } from "../lib/cameraCrop";
 import { MEASURE_WIDTH, frameProblem, measureFrame } from "../lib/frameQuality";
 import type { FrameProblem, FrameQuality } from "../lib/frameQuality";
+import { LOOK_EVERY_MS, LOOK_HEIGHT, LOOK_WIDTH, glance, newCardWatch } from "../lib/newCard";
 
 interface Props {
-  onCapture: (image: Blob) => void;
+  /** `byItself`: the camera took this one without a tap. */
+  onCapture: (image: Blob, byItself: boolean) => void;
   busy: boolean;
+  /** Take a photo whenever a new card lies still. */
+  auto?: boolean;
 }
 
 // A real card is 2.5 x 3.5in. The guide matches that ratio so a card lined up inside
@@ -74,7 +78,21 @@ function quality(source: CanvasImageSource, area: CropRect, scratch: HTMLCanvasE
   }
 }
 
-export default function CameraCapture({ onCapture, busy }: Props) {
+function glanceAt(video: HTMLVideoElement, area: CropRect, small: HTMLCanvasElement): Float32Array | null {
+  if (small.width !== LOOK_WIDTH) small.width = LOOK_WIDTH;
+  if (small.height !== LOOK_HEIGHT) small.height = LOOK_HEIGHT;
+  const ctx = small.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return null;
+  try {
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(video, area.sx, area.sy, area.sw, area.sh, 0, 0, LOOK_WIDTH, LOOK_HEIGHT);
+    return glance(ctx.getImageData(0, 0, LOOK_WIDTH, LOOK_HEIGHT).data);
+  } catch {
+    return null;
+  }
+}
+
+export default function CameraCapture({ onCapture, busy, auto = false }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const guideRef = useRef<HTMLDivElement>(null);
@@ -90,6 +108,8 @@ export default function CameraCapture({ onCapture, busy }: Props) {
   const [taking, setTaking] = useState(false);
   const [problem, setProblem] = useState<FrameProblem>(null);
   const scratchRef = useRef<HTMLCanvasElement | null>(null);
+  const smallRef = useRef<HTMLCanvasElement | null>(null);
+  const watchRef = useRef(newCardWatch());
   const goneRef = useRef(false);
 
   useEffect(() => {
@@ -154,6 +174,53 @@ export default function CameraCapture({ onCapture, busy }: Props) {
     return () => window.clearInterval(timer);
   }, [ready, busy, taking]);
 
+  // Capture flash — a brief white fade over the frame so the user gets the
+  // shutter feedback they expect from a native camera app.
+  const showFlash = useCallback(() => {
+    setFlash(true);
+    if (flashTimer.current !== null) window.clearTimeout(flashTimer.current);
+    flashTimer.current = window.setTimeout(() => setFlash(false), 180);
+  }, []);
+
+  const send = useCallback(
+    (canvas: HTMLCanvasElement, byItself: boolean) => {
+      canvas.toBlob(
+        (blob) => {
+          setTaking(false);
+          if (blob && !goneRef.current) onCapture(blob, byItself);
+        },
+        "image/jpeg",
+        0.92,
+      );
+    },
+    [onCapture],
+  );
+
+  useEffect(() => {
+    if (!auto) watchRef.current = newCardWatch();
+  }, [auto]);
+
+  // Nothing is shaking the phone here, so one good frame will do.
+  useEffect(() => {
+    if (!auto || !ready || busy || taking) return;
+    const timer = window.setInterval(() => {
+      const video = videoRef.current;
+      if (!video?.videoWidth || document.hidden) return;
+      const area = guideArea(video, frameRef.current, guideRef.current);
+      const seen = glanceAt(video, area, (smallRef.current ??= document.createElement("canvas")));
+      if (!seen || !watchRef.current.look(seen)) return;
+      const canvas = draw(video, area);
+      if (!canvas) return;
+      const good = quality(canvas, { sx: 0, sy: 0, sw: canvas.width, sh: canvas.height }, scratch());
+      if (!good || frameProblem(good)) return;
+      watchRef.current.took();
+      setTaking(true);
+      showFlash();
+      send(canvas, true);
+    }, LOOK_EVERY_MS);
+    return () => window.clearInterval(timer);
+  }, [auto, ready, busy, taking, send, showFlash]);
+
   const capture = useCallback(async () => {
     const video = videoRef.current;
     if (!video || !video.videoWidth || !video.videoHeight) return;
@@ -162,12 +229,9 @@ export default function CameraCapture({ onCapture, busy }: Props) {
     let canvas = draw(video, area);
     if (!canvas) return;
 
-    // Capture flash — a brief white fade over the frame so the user gets the
-    // shutter feedback they expect from a native camera app.
-    setFlash(true);
-    if (flashTimer.current !== null) window.clearTimeout(flashTimer.current);
-    flashTimer.current = window.setTimeout(() => setFlash(false), 180);
-
+    // A tap counts as the photo of this card, so the camera does not take it again.
+    watchRef.current.took();
+    showFlash();
     setTaking(true);
     const whole = { sx: 0, sy: 0, sw: canvas.width, sh: canvas.height };
     let best = quality(canvas, whole, scratch())?.sharpness;
@@ -183,20 +247,13 @@ export default function CameraCapture({ onCapture, busy }: Props) {
       }
     }
 
-    canvas.toBlob(
-      (blob) => {
-        setTaking(false);
-        if (blob && !goneRef.current) onCapture(blob);
-      },
-      "image/jpeg",
-      0.92,
-    );
-  }, [onCapture]);
+    send(canvas, false);
+  }, [send, showFlash]);
 
   const pickFile = useCallback(
     (event: ChangeEvent<HTMLInputElement>) => {
       const file = event.target.files?.[0];
-      if (file) onCapture(file);
+      if (file) onCapture(file, false);
     },
     [onCapture],
   );
@@ -233,7 +290,11 @@ export default function CameraCapture({ onCapture, busy }: Props) {
         />
         <div className="guide-corners" aria-hidden="true" />
         <p className={`guide-hint${problem ? " is-warning" : ""}`} aria-live="polite">
-          {problem ? HINTS[problem] : "Fill the frame. A dark background works best."}
+          {problem
+            ? HINTS[problem]
+            : auto
+              ? "Lay down a card and hold still."
+              : "Fill the frame. A dark background works best."}
         </p>
         {warming && (
           <div className="camera-warming" aria-live="polite">

@@ -3190,6 +3190,7 @@ p.sold-comps { margin: 0; padding: var(--sp-3) var(--sp-4); }
 .stack-latest { display: flex; justify-content: space-between; gap: var(--sp-3); width: 100%; max-width: 520px; min-height: 1.5em; margin: 0 auto; }
 .stack-latest span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stack-latest strong { flex: none; font-variant-numeric: tabular-nums; }
+.stack-auto { display: flex; align-items: center; justify-content: center; gap: var(--sp-2); min-height: 44px; margin: 0 auto; cursor: pointer; }
 
 /* Trade check: two sides and what lies between them */
 .trade { display: grid; gap: var(--sp-5); width: 100%; max-width: 900px; margin: 0 auto; }

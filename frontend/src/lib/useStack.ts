@@ -35,7 +35,9 @@ export interface Stack {
   /** Photos still in line, including the one being looked at. */
   pending: number;
   addedCount: number;
-  shoot: (photo: Blob) => void;
+  /** The camera took the last photo by itself and there was no card in it. */
+  missed: boolean;
+  shoot: (photo: Blob, byItself?: boolean) => void;
   pick: (key: number, cardId: string) => Promise<void>;
   skip: (key: number) => void;
   undo: (key: number) => Promise<void>;
@@ -56,7 +58,11 @@ const buzz = (pattern: number | number[]) => {
 export function useStack(): Stack {
   const [cards, setCards] = useState<StackCard[]>([]);
   const nextKey = useRef(1);
+  const [missed, setMissed] = useState(false);
   const line = useRef<Promise<void>>(Promise.resolve());
+  // Saving has its own line, so the next photo does not wait for it. One at a time: two
+  // copies of a card saved at once could end up as two entries.
+  const saving = useRef<Promise<void>>(Promise.resolve());
   // The last card a photo was sure about, to notice the same card twice in a row.
   const last = useRef<string | null>(null);
   const busy = useRef(new Set<number>());
@@ -84,7 +90,7 @@ export function useStack(): Stack {
   );
 
   const look = useCallback(
-    async (key: number, photo: Blob) => {
+    async (key: number, photo: Blob, byItself: boolean) => {
       change(key, { state: "looking", error: undefined });
       let result: RecognizeResponse;
       try {
@@ -94,35 +100,45 @@ export function useStack(): Stack {
         buzz([40, 60, 40]);
         return;
       }
-      const scan = await recordScan(photo, result).catch(() => null);
-      const scanId = scan?.id ?? null;
+      if (byItself && result.status === "not_found") {
+        // An empty table, or a hand. Say so, but leave nothing to settle.
+        setCards((prev) => prev.filter((c) => c.key !== key));
+        setMissed(true);
+        return;
+      }
       const card = result.status === "confident" ? result.card : null;
       const again = card !== null && card.id === last.current;
       last.current = card?.id ?? null;
-      if (card && !again) {
-        change(key, { result, scanId });
-        await save(key, card.id, scanId, true, "ask");
-      } else {
-        change(key, { result, scanId, state: again ? "same" : "ask" });
-        buzz([40, 60, 40]);
-      }
+      change(key, { result });
+      saving.current = saving.current.then(async () => {
+        const scan = await recordScan(photo, result).catch(() => null);
+        const scanId = scan?.id ?? null;
+        change(key, { scanId });
+        if (card && !again) {
+          await save(key, card.id, scanId, true, "ask");
+        } else {
+          change(key, { state: again ? "same" : "ask" });
+          buzz([40, 60, 40]);
+        }
+      });
     },
     [change, save],
   );
 
   const enqueue = useCallback(
-    (key: number, photo: Blob) => {
-      line.current = line.current.then(() => look(key, photo));
+    (key: number, photo: Blob, byItself = false) => {
+      line.current = line.current.then(() => look(key, photo, byItself));
     },
     [look],
   );
 
   const shoot = useCallback(
-    (photo: Blob) => {
+    (photo: Blob, byItself = false) => {
       const key = nextKey.current++;
+      setMissed(false);
       const photoUrl = URL.createObjectURL(photo);
       setCards((prev) => [{ key, photo, photoUrl, state: "waiting" }, ...prev]);
-      enqueue(key, photo);
+      enqueue(key, photo, byItself);
     },
     [enqueue],
   );
@@ -170,6 +186,7 @@ export function useStack(): Stack {
   const clear = useCallback(() => {
     cards.forEach((c) => URL.revokeObjectURL(c.photoUrl));
     setCards([]);
+    setMissed(false);
     last.current = null;
   }, [cards]);
 
@@ -177,6 +194,7 @@ export function useStack(): Stack {
     cards,
     pending: cards.filter((c) => c.state === "waiting" || c.state === "looking").length,
     addedCount: cards.filter((c) => c.state === "added").length,
+    missed,
     shoot,
     pick,
     skip,

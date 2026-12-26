@@ -9,6 +9,15 @@ import CardSearch from "./CardSearch";
 // More photos than this in line and the camera waits, so a slow computer cannot fall
 // minutes behind.
 const MAX_IN_LINE = 6;
+const AUTO_KEY = "cardplatform_auto_scan";
+
+function savedAuto(): boolean {
+  try {
+    return localStorage.getItem(AUTO_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
 
 function title({ state, result, added }: StackCard): string {
   if (added) return added.name;
@@ -105,7 +114,8 @@ function Row({ card, stack }: { card: StackCard; stack: Stack }) {
 }
 
 /** The outcome of the newest photo that has one, for the line above the camera. */
-function latest(cards: StackCard[]): string {
+function latest({ cards, missed }: Stack): string {
+  if (missed) return "No card seen. If there is one, tap Scan card";
   const card = cards.find((c) => c.state !== "waiting" && c.state !== "looking");
   if (cards[0] && card !== cards[0]) return "Looking…";
   if (!card) return "Ready for the first card";
@@ -118,16 +128,33 @@ function latest(cards: StackCard[]): string {
 /** Scan card after card. Sure ones are added straight away; the rest wait in the list. */
 export default function StackPane({ stack }: { stack: Stack }) {
   const { cards, pending, addedCount } = stack;
+  const [auto, setAuto] = useState(savedAuto);
   const toSettle = cards.filter((c) => ["ask", "same", "failed"].includes(c.state)).length;
   const count = (n: number) => `${n} card${n === 1 ? "" : "s"}`;
 
   return (
     <>
       <p className="stack-latest" role="status">
-        <span>{latest(cards)}</span>
+        <span>{latest(stack)}</span>
         {addedCount > 0 && <strong>{addedCount} added</strong>}
       </p>
-      <CameraCapture onCapture={stack.shoot} busy={pending >= MAX_IN_LINE} />
+      <CameraCapture onCapture={stack.shoot} busy={pending >= MAX_IN_LINE} auto={auto} />
+      <label className="stack-auto">
+        <input
+          type="checkbox"
+          checked={auto}
+          onChange={(event) => {
+            const on = event.target.checked;
+            setAuto(on);
+            try {
+              localStorage.setItem(AUTO_KEY, on ? "1" : "0");
+            } catch {
+              /* Not remembered, but it works. */
+            }
+          }}
+        />
+        Take the photo for me when a new card lies still
+      </label>
       {cards.length === 0 ? (
         <p className="muted small scan-first-hint">
           Scan one card after another without waiting. Sure matches are added by themselves, and you

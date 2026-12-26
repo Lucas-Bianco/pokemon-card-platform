@@ -95,6 +95,38 @@ describe("scanning a stack", () => {
     expect(adds()).toEqual(["a", "b"]);
   });
 
+  it("looks at the next card while the one before is still being saved", async () => {
+    answers = [sure("a", "Abra"), sure("b", "Bulbasaur")];
+    let saved!: () => void;
+    const real = fetch;
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).includes("/scans?") && !calls.some((c) => c.url.includes("/scans?"))) {
+        calls.push({ method: "POST", url: String(url), body: null });
+        await new Promise<void>((r) => (saved = r));
+        return reply({ id: 50 });
+      }
+      return real(url, init);
+    }));
+    const shoot = await open();
+    shoot();
+    shoot();
+    await waitFor(() => expect(calls.filter((c) => c.url.includes("/recognize"))).toHaveLength(2));
+    expect(adds()).toEqual([]);
+    await act(async () => saved());
+    await screen.findByText("2 cards added");
+    expect(adds()).toEqual(["a", "b"]);
+  });
+
+  it("remembers that the camera should take the photos", async () => {
+    await open();
+    const box = () => screen.getByRole("checkbox", { name: /take the photo for me/i }) as HTMLInputElement;
+    expect(box().checked).toBe(false);
+    fireEvent.click(box());
+    fireEvent.click(button("One card"));
+    fireEvent.click(button("Stack"));
+    expect(box().checked).toBe(true);
+  });
+
   it("never adds an unsure card until you pick it", async () => {
     answers = [unsure];
     const shoot = await open();

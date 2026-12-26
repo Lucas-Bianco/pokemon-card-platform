@@ -2,12 +2,9 @@
 
 from __future__ import annotations
 
-import copy
 import dataclasses
 import logging
 import uuid
-from concurrent.futures import ThreadPoolExecutor
-from queue import SimpleQueue
 
 import numpy as np
 from PIL import Image
@@ -131,15 +128,21 @@ class RecognitionService:
         logger.info(
             "detection strategy %r won with visual score %.3f", best_name, best_score
         )
+        return self._answer(image, best_crop, best_found)
+
+    def _answer(
+        self, photo: Image.Image, crop: Image.Image, found: tuple[Candidate, ...]
+    ) -> tuple[RecognitionResult, CenteringResult | None]:
+        """The card in `photo`, given its straightened `crop` and what that looks like."""
         # The picture first: it is quick, and it says exactly where the number is, so
         # one reading is usually enough.
-        matches = self._compare(image, best_found)
+        matches = self._compare(photo, found)
         if matches and matches[0].points >= second_look.CLEAR_POINTS:
-            settled = self._settle(image, matches, {c.card_id: c.visual_score for c in best_found})
+            settled = self._settle(photo, matches, {c.card_id: c.visual_score for c in found})
             if settled.status == "confident":
-                return settled, measure_centering(best_crop)
-        first, centering = self._fuse_for(best_crop, best_found)
-        return self._look_again(image, best_found, first, centering, matches)
+                return settled, measure_centering(crop)
+        first, centering = self._fuse_for(crop, found)
+        return self._look_again(photo, found, first, centering, matches)
 
     def _compare(self, photo: Image.Image, found: tuple[Candidate, ...]) -> list[Match]:
         if self.verifier is None or not found:
@@ -258,11 +261,11 @@ class RecognitionService:
     ) -> list[tuple[np.ndarray, RecognitionResult, CenteringResult | None]]:
         """Recognize every quad in one image (Phase 4 bulk cataloger).
 
-        Detection has already run (these are the N kept quads). Rectify each, embed
-        them in ONE batched call, search the index per vector, then fuse + OCR each
-        winning crop. OCR (~1 s/crop) is parallelized across a per-worker reader pool
-        (RapidOCR is not thread-safe). Recognition is the arbiter: a quad that embeds
-        low is a not_found per crop — geometry never auto-promotes.
+        Detection has already run (these are the N kept quads). They are embedded in one
+        call, then each card is settled exactly like a single scan, one after another: the
+        comparing already uses every core. Reading the cards side by side needed copies of
+        the text engine, which cannot be copied once loaded, and was twice as slow.
+        Recognition is the arbiter: geometry never auto-promotes a quad to a card.
 
         Returns one (quad, result, centering) per input quad, in input order.
         """
@@ -272,42 +275,11 @@ class RecognitionService:
         crops = [
             rectify_from_corners(image, quad, self.settings.rectified_size) for quad in quads
         ]
-        vectors = self.encoder.embed_many(crops)
-        found_per_crop = [
-            tuple(self.index.search(vec, top_k=self.settings.visual_top_k))
-            for vec in vectors
-        ]
-
-        workers = max(1, min(4, getattr(self.settings, "batch_ocr_workers", 1) or 1))
-        # Each worker gets its own deep-copied reader (RapidOCR is not thread-safe), and
-        # takes it from a queue: picking by card number could hand one reader to two
-        # workers at once when a slow card falls behind.
-        readers: SimpleQueue = SimpleQueue()
-        for _ in range(workers):
-            readers.put(copy.deepcopy(self.reader))
-        # Looked up here, not in the workers: a database session belongs to one thread.
-        # Shared, it came back empty now and then, and the right card was dropped.
-        catalog_numbers = self._collector_numbers(
-            list({c.card_id for found in found_per_crop for c in found})
-        )
-
-        def _job(i):
-            reader = readers.get()
-            try:
-                return self._fuse_for(crops[i], found_per_crop[i], reader, catalog_numbers)
-            finally:
-                readers.put(reader)
-
-        if workers == 1 or len(quads) == 1:
-            fused = [_job(i) for i in range(len(quads))]
-        else:
-            with ThreadPoolExecutor(max_workers=workers) as pool:
-                fused = list(pool.map(_job, range(len(quads))))
-        # One at a time, on this thread: it reads the database and shares one reader.
-        return [
-            (quad, *self._look_again(_around(image, quad), found, result, centering))
-            for quad, found, (result, centering) in zip(quads, found_per_crop, fused)
-        ]
+        answers = []
+        for quad, crop, vector in zip(quads, crops, self.encoder.embed_many(crops)):
+            found = tuple(self.index.search(vector, top_k=self.settings.visual_top_k))
+            answers.append((quad, *self._answer(_around(image, quad), crop, found)))
+        return answers
 
     def _recognize_crop(
         self, crop: Image.Image
@@ -318,18 +290,9 @@ class RecognitionService:
         return self._look_again(crop, found, *self._fuse_for(crop, found))
 
     def _fuse_for(
-        self,
-        crop: Image.Image,
-        found: tuple,
-        reader=None,
-        catalog_numbers: dict[str, str] | None = None,
+        self, crop: Image.Image, found: tuple
     ) -> tuple[RecognitionResult, CenteringResult | None]:
-        known = (
-            catalog_numbers
-            if catalog_numbers is not None
-            else self._collector_numbers([c.card_id for c in found])
-        )
-        catalog_numbers = {c.card_id: known[c.card_id] for c in found if c.card_id in known}
+        catalog_numbers = self._collector_numbers([c.card_id for c in found])
         # Drop index entries the catalog no longer knows about.
         candidates = tuple(c for c in found if c.card_id in catalog_numbers)
 
@@ -346,11 +309,7 @@ class RecognitionService:
                 ", ".join(stale),
             )
 
-        # The worker pool passes its own per-worker reader so the shared self.reader
-        # is never mutated across threads (RapidOCR is not thread-safe). The single-card
-        # recognize path calls _fuse_for without a reader and uses self.reader.
-        ocr_reader = reader if reader is not None else self.reader
-        reading = ocr_reader.read(crop)
+        reading = self.reader.read(crop)
         result = fuse(candidates, reading, catalog_numbers, config=self.fusion_config)
         # The rectified crop is the canonical input Phase 3's grader needs, and the
         # only signal worth re-measuring centering on. Persist it once, here, on the
@@ -381,7 +340,7 @@ class RecognitionService:
             directory = self.settings.rectified_image_dir
             directory.mkdir(parents=True, exist_ok=True)
             name = f"{uuid.uuid4().hex}.png"
-            crop.save(directory / name, "PNG")
+            crop.save(directory / name, "PNG", compress_level=1)
             return f"rectified/{name}"
         except Exception:
             logger.warning("failed to persist rectified crop", exc_info=True)

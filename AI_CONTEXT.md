@@ -7,7 +7,7 @@
 > **Keep it current.** Update this file after any change that alters architecture, measured
 > results, or the roadmap. A stale onboarding doc is worse than none, because it is trusted.
 >
-> Last updated: **2026-12-25**
+> Last updated: **2026-12-26**
 
 ---
 
@@ -1893,3 +1893,17 @@ These are ungraded prices, also for cards noted as graded.
 `SoldLotService` and `WantService` only flushed, so the app answered "saved" and the row was gone on the next request. Their
 tests shared one session and could not see it. A service that writes must `commit()`; `tests/test_saved_for_good.py` gives
 every request its own session, so add new kinds of saved data there. Recording a sale does not remove the card from the collection.
+
+## Faster scans, page scans repaired, and photos without a tap (2026-12-26)
+
+- **Speed, with the same answer on all 122 saved scans** (105 answered; of 53 with a known answer 50 right, 2 unsure, 1
+  "wrong", which is the open Mela/Ortega question). Every third scan, one at a time: median 0.77 to 0.49 s, slowest tenth 1.7
+  to 1.1 s. Two causes: the text engine asked for new memory on every read (`ocr._load_engine`), and cards were compared one
+  after another (`geometry.CardVerifier`, now 8 at once).
+- **Page scans failed whenever the text engine was loaded**, so after every start-up since the warm start: `recognize_many`
+  copied the reader, and a loaded engine cannot be copied. The stand-in readers in the tests could be. A page now uses the
+  same steps as a single scan (`RecognitionService._answer`), one card after another; `batch_ocr_workers` is gone. Nine
+  cards take 5 to 6 s on made-up pages.
+- **Stack mode** saves in its own line, so the next photo is looked at straight away. A switch (off at first, remembered)
+  lets the camera take the photo when a new card lies still: `lib/newCard.ts`, limits measured on saved photos, **not yet
+  tried on a phone**. A photo taken that way with no card in it is dropped with a message.

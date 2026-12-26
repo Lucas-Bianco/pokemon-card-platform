@@ -120,3 +120,34 @@ it("sends nothing when the camera is closed during the burst", async () => {
   await wait(500);
   expect(onCapture).not.toHaveBeenCalled();
 });
+
+it("takes a photo by itself once a new card lies still, and not again until it changes", async () => {
+  // Every look draws a frame; so does each photo. `light` flips cell by cell with contrast.
+  frames = [{ light: 120, contrast: 20 }];
+  const onCapture = vi.fn();
+  const view = render(<CameraCapture onCapture={onCapture} busy={false} auto />);
+  await act(async () => {});
+  fireEvent.loadedMetadata(view.container.querySelector("video")!);
+  await wait(300);
+  expect(onCapture).not.toHaveBeenCalled(); // two looks only prove one still moment
+  await wait(200);
+  expect(onCapture).toHaveBeenCalledTimes(1);
+  expect(onCapture.mock.calls[0][1]).toBe(true);
+  await wait(3000);
+  expect(onCapture).toHaveBeenCalledTimes(1); // same card, resting
+
+  frames = [{ light: 120, contrast: 60 }];
+  await wait(1000);
+  expect(onCapture).toHaveBeenCalledTimes(2);
+
+  frames = [{ light: 30, contrast: 20 }]; // a new card, but too dark to read
+  await wait(2000);
+  expect(onCapture).toHaveBeenCalledTimes(2);
+});
+
+it("does not take photos by itself unless asked to", async () => {
+  frames = [{ light: 120, contrast: 20 }];
+  const { onCapture } = await open();
+  await wait(3000);
+  expect(onCapture).not.toHaveBeenCalled();
+});

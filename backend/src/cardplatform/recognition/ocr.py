@@ -78,6 +78,28 @@ _MIN_OCR_CONFIDENCE = 0.85
 _FINDER_SIDE = 396
 
 
+def _load_engine():
+    """The text engine, allowed to keep its working memory between pictures. It asks for
+    fresh memory every time by default, which took longer than the reading itself: a strip
+    went from 233 to 120 ms with the same text on all 36 cards tried (2026-12-26)."""
+    from rapidocr_onnxruntime import RapidOCR
+    from rapidocr_onnxruntime.utils.infer_engine import OrtInferSession
+
+    plain = OrtInferSession._init_sess_opts
+
+    def keep_memory(config):
+        options = plain(config)
+        options.enable_cpu_mem_arena = True
+        return options
+
+    # The engine has no setting for this, so it is switched on while its models load.
+    OrtInferSession._init_sess_opts = staticmethod(keep_memory)
+    try:
+        return RapidOCR(det_limit_side_len=_FINDER_SIDE)
+    finally:
+        OrtInferSession._init_sess_opts = staticmethod(plain)
+
+
 def _enhance_for_ocr(crop: Image.Image) -> Image.Image:
     """Upscale and unsharp-mask the number strip before OCR.
 
@@ -157,9 +179,7 @@ class CollectorNumberReader:
 
     def _get_engine(self):
         if self._engine is None:
-            from rapidocr_onnxruntime import RapidOCR
-
-            self._engine = RapidOCR(det_limit_side_len=_FINDER_SIDE)
+            self._engine = _load_engine()
         return self._engine
 
     def _read_band(self, rectified: Image.Image, band: tuple[float, float]) -> tuple[str, ...]:

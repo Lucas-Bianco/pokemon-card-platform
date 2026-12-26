@@ -60,7 +60,7 @@ function stubScan(over: Partial<ScanFlow> = {}): ScanFlow {
     mode: "single",
     onToggleMode: () => {},
     stack: {
-      cards: [], pending: 0, addedCount: 0, shoot: () => {}, pick: async () => {}, skip: () => {},
+      cards: [], pending: 0, addedCount: 0, missed: false, shoot: () => {}, pick: async () => {}, skip: () => {},
       undo: async () => {}, retry: () => {}, clear: () => {},
     },
     bulk: null,
