@@ -15,7 +15,7 @@ from cardplatform.api import (
     get_sorter,
 )
 from cardplatform.config import Settings
-from cardplatform.db.models import Card, CardSet, PriceSnapshot, SortedCard
+from cardplatform.db.models import Card, CardSet, CatalogPrice, PriceSnapshot, SortedCard
 from cardplatform.prices.provider import PriceQuote
 from cardplatform.recognition.types import Candidate, OcrReading, RecognitionResult
 from cardplatform.sorter.rules import CHECK_ME, Bin, Facts, Placed, place
@@ -271,6 +271,24 @@ def test_an_empty_photo_can_be_left_out(client, scanner):
     )
     assert empty.status_code == 204
     assert client.get(f"/sorter/runs/{run}").json()["counts"] == [0, 0]
+
+
+def test_the_daily_prices_are_used_without_asking_the_internet(client, database, prices):
+    with database.session() as s:
+        s.add(CatalogPrice(card_id="base1-4", variant="holofoil", market=300, source_updated_at="2026/12/25"))
+        s.commit()
+    run = start(client, *VALUE)
+    assert sort(client, run, "a").json()["price"] == 300
+    assert prices.asked == []
+    # A dearer or cheaper version shares the number, and a photo does not show which it is.
+    with database.session() as s:
+        s.get(CatalogPrice, ("base1-4", "holofoil")).other_market = 0.05
+        s.commit()
+    row = sort(client, run, "b").json()
+    assert (row["bin"], row["reason"]) == (0, "printing")
+    settled = client.post(f"/sorter/cards/{row['id']}/settle",
+                          json={"card_id": "base1-4", "variant": "holofoil"}).json()  # fmt: skip
+    assert settled["bin"] > 0
 
 
 def test_saying_which_printing_it_is(client, prices):

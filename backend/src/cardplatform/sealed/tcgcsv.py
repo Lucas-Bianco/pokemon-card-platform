@@ -1,4 +1,4 @@
-"""Every sealed Pokemon product on TCGplayer, with its price, from TCGCSV.
+"""Every sealed Pokemon product on TCGplayer, and every card's price, from TCGCSV.
 
 TCGCSV (https://tcgcsv.com) republishes TCGplayer's own product and price lists once a day and
 is free to use. Its rules: a named User-Agent, a pause between requests, one sync a day, and
@@ -22,6 +22,7 @@ import httpx
 from sqlalchemy.orm import Session
 
 from cardplatform.db.models import SealedProduct
+from cardplatform.prices import catalog_prices
 
 log = logging.getLogger(__name__)
 
@@ -110,6 +111,7 @@ class SealedSync:
     priced: int
     failed_groups: int
     groups: int
+    cards_priced: int = 0
 
     @property
     def ok(self) -> bool:
@@ -139,16 +141,18 @@ def sync_sealed(open_session: Callable[[], Session], client: TcgCsvClient) -> Se
     updated_at = client.updated_at()
     groups = client.groups()
     rows: list[dict[str, Any]] = []
+    lists = []
     failed = 0
     for group in groups:
         try:
-            products = [p for p in client.products(group["groupId"]) if is_sealed(p)]
+            products = client.products(group["groupId"])
             prices = client.prices(group["groupId"]) if products else []
         except (httpx.HTTPError, ValueError, KeyError):
             log.warning("sealed products: no answer for %s", group.get("name"), exc_info=True)
             failed += 1
             continue
-        rows += _rows(group, products, prices, updated_at)
+        lists.append((group, products, prices))
+        rows += _rows(group, [p for p in products if is_sealed(p)], prices, updated_at)
 
     added = updated = 0
     with open_session() as session:
@@ -161,6 +165,7 @@ def sync_sealed(open_session: Callable[[], Session], client: TcgCsvClient) -> Se
                 for column, value in row.items():
                     setattr(known, column, value)
                 updated += 1
+        cards_priced = catalog_prices.save(session, lists, updated_at)
         session.commit()
     return SealedSync(
         added=added,
@@ -168,6 +173,7 @@ def sync_sealed(open_session: Callable[[], Session], client: TcgCsvClient) -> Se
         priced=sum(row["market_price"] is not None for row in rows),
         failed_groups=failed,
         groups=len(groups),
+        cards_priced=cards_priced,
     )
 
 

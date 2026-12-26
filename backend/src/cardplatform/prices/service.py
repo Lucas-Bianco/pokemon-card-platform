@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from cardplatform.db.models import PriceSnapshot
+from cardplatform.db.models import CatalogPrice, PriceSnapshot
 from cardplatform.prices.provider import PriceProvider
 
 
@@ -62,7 +62,25 @@ class PriceService:
         every printing at once, and every caller adds this figure up as dollars. Those
         rows stay in the table and `GET /cards/{id}/prices` shows them beside this one.
         """
-        return self._newest(card_id, "tcgplayer", self.printing(card_id, variant))
+        printing = self.printing(card_id, variant)
+        looked_up = self._newest(card_id, "tcgplayer", printing)
+        listed = self.session.get(CatalogPrice, (card_id, printing))
+        if listed is None or listed.market is None:
+            return looked_up
+        if looked_up is not None and looked_up.source_updated_at >= listed.source_updated_at:
+            return looked_up
+        return _as_snapshot(listed)
+
+    def listed(self, card_id: str) -> list[PriceSnapshot]:
+        """What the daily lists say for each printing of this card."""
+        rows = self.session.scalars(select(CatalogPrice).where(CatalogPrice.card_id == card_id))
+        return [_as_snapshot(row) for row in rows if row.market is not None]
+
+    def other_version(self, card_id: str) -> float | None:
+        """What the dearest other version with this card's number sells for, if there is one."""
+        return self.session.scalars(
+            select(CatalogPrice.other_market).where(CatalogPrice.card_id == card_id).limit(1)
+        ).first()
 
     def printings(self, card_id: str) -> set[str]:
         """Every printing TCGplayer lists for this card. Empty when it has none on file."""
@@ -71,6 +89,10 @@ class PriceService:
                 select(PriceSnapshot.variant)
                 .where(PriceSnapshot.card_id == card_id, PriceSnapshot.source == "tcgplayer")
                 .distinct()
+            ).all()
+        ) | set(
+            self.session.scalars(
+                select(CatalogPrice.variant).where(CatalogPrice.card_id == card_id)
             ).all()
         )
 
@@ -146,3 +168,19 @@ class PriceService:
             )
         ).first()
         return existing is not None
+
+
+def _as_snapshot(row: CatalogPrice) -> PriceSnapshot:
+    """The same shape every reader already uses. Never added to a session."""
+    return PriceSnapshot(
+        card_id=row.card_id,
+        source="tcgplayer",
+        variant=row.variant,
+        low=row.low,
+        mid=row.mid,
+        high=row.high,
+        market=row.market,
+        source_updated_at=row.source_updated_at,
+        fetched_at=row.fetched_at,
+        via="tcgcsv",
+    )

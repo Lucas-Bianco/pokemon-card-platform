@@ -21,7 +21,7 @@ log = logging.getLogger(__name__)
 
 # What a sync or an update can fetch again, so a change here alone is not worth a copy.
 _NOT_YOURS = {
-    "cards", "card_sets", "price_snapshots", "graded_price_snapshots", "listing_snapshots",
+    "cards", "card_sets", "price_snapshots", "catalog_prices", "graded_price_snapshots", "listing_snapshots",
     "sealed_products", "push_subscriptions", "sqlite_sequence",
 }  # fmt: skip
 _AT_LEAST_EVERY_DAYS = 7

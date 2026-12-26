@@ -131,11 +131,13 @@ class SorterService:
         """Whether this run needs a price that is missing or more than a week old."""
         if not needs_price(_bins(run)):
             return False
-        newest = self.session.scalar(
+        looked_up = self.session.scalar(
             select(func.max(PriceSnapshot.fetched_at)).where(
                 PriceSnapshot.card_id == card_id, PriceSnapshot.source == "tcgplayer"
             )
         )
+        known = [p.fetched_at for p in self.prices.listed(card_id)] + [looked_up]
+        newest = max((at for at in known if at is not None), default=None)
         return newest is None or datetime.now(timezone.utc) - newest > _PRICE_GOOD_FOR
 
     def record(
@@ -188,10 +190,14 @@ class SorterService:
         printings = self.printings(card.id)
         if variant is not None:
             printings = {variant: self.prices.latest_price(card.id, variant)}
+        worth = {v: p.market if p else None for v, p in printings.items()}
+        if variant is None and (other := self.prices.other_version(card.id)):
+            # A photo does not tell a ball pattern from the plain card either.
+            worth["another version"] = other
         placed: Placed = place(
             _bins(run),
             Facts(card.set_id, card.supertype, card.types, self._owned(run, card.id, row.id)),
-            {v: p.market if p else None for v, p in printings.items()},
+            worth,
         )
         # With several printings and none named, the plain one stands for the card: it is
         # what the card would be saved as.

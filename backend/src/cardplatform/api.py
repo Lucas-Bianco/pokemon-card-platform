@@ -1060,6 +1060,10 @@ def create_app() -> FastAPI:
         latest: dict[tuple[str, str], PriceSnapshot] = {}
         for snapshot in snapshots:
             latest.setdefault((snapshot.source, snapshot.variant), snapshot)
+        for listed in PriceService(session).listed(card_id):
+            key = (listed.source, listed.variant)
+            if key not in latest or latest[key].source_updated_at < listed.source_updated_at:
+                latest[key] = listed
         return [_price_out(s) for s in latest.values()]
 
     @app.get("/cards/{card_id}/prices/history", response_model=PriceHistoryOut)

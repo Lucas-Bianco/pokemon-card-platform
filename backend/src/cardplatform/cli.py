@@ -21,9 +21,10 @@ def sync_sealed_products(_args: argparse.Namespace) -> int:
 
     db = Database()
     db.create_all()
-    print("Fetching sealed products from TCGCSV...")
+    print("Fetching sealed products and card prices from TCGCSV...")
     r = sync_sealed(db.session, TcgCsvClient())
     print(f"{r.added} added, {r.updated} updated, {r.priced} with a market price.")
+    print(f"{r.cards_priced} cards priced.")
     if r.failed_groups:
         print(f"{r.failed_groups} of {r.groups} sets did not answer; run it again later.")
     return 0 if r.ok else 1

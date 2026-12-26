@@ -1923,7 +1923,7 @@ phone is told the bin. Nothing of the machine has been built yet.
   TCGplayer lists is tried; if they disagree the owner is asked.
 - **Prices:** fetched during the sort when the setup sorts by price and the newest is over a week old
   (0.3 to 1 s per card, off the event loop). No internet: the last known price with its date, or "check
-  me". Bulk runs at a card a second will need prices loaded ahead of time. TCGCSV has them all daily.
+  me". With the daily prices below, a lookup is now rare.
 - **Tables:** `sort_setups`, `sort_runs` (own copy of the rules), `sorted_cards`. `scanned_card_id` and
   `first_bin` are never changed by a correction: they are the run's error rate. Photos: `data/sorted`,
   small JPEGs, not in backups. Sorter photos do not go into `scan_logs`.
@@ -1935,3 +1935,14 @@ phone is told the bin. Nothing of the machine has been built yet.
   in "check me" is for the machine's fixed camera and is untested.
 
 Selling: `POST /sold-lots` takes `item_id`, and the copies leave that holding in the same commit.
+
+## Every card's price, once a day (2026-12-26)
+
+The daily sealed job (`sealed/tcgcsv.py`) reads TCGCSV's product and price lists; `prices/catalog_prices.py`
+matches the single cards in them to the catalog and replaces `catalog_prices`, one row per printing.
+`PriceService.latest_price` returns that or the newest snapshot, whichever the source dated later. History
+charts still use `price_snapshots` only. A price needs the same number and name, in a group that is mostly
+that set. Where versions share a number and none is plain (staff, prerelease), there is no price. Shadowless
+Base Set is skipped on purpose. `other_market` is the dearest other version with the same number (ball
+patterns); the sorter asks when it would change the bin. First run: 20,323 of 20,776 cards priced, and all
+70 prices that could be compared with TCGdex agreed (within 15% or 10 cents).

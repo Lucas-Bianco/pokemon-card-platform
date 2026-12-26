@@ -114,6 +114,27 @@ class PriceSnapshot(Base):
     via: Mapped[str | None] = mapped_column(String, default=None)
 
 
+class CatalogPrice(Base):
+    """Today's TCGplayer price of one printing, for every card the daily lists cover.
+
+    Replaced each day and never history: that is `price_snapshots`. Read it only through
+    `PriceService`, which picks whichever of the two is newer.
+    """
+
+    __tablename__ = "catalog_prices"
+
+    card_id: Mapped[str] = mapped_column(ForeignKey("cards.id"), primary_key=True)
+    variant: Mapped[str] = mapped_column(String, primary_key=True)
+    low: Mapped[float | None] = mapped_column(Float, default=None)
+    mid: Mapped[float | None] = mapped_column(Float, default=None)
+    high: Mapped[float | None] = mapped_column(Float, default=None)
+    market: Mapped[float | None] = mapped_column(Float, default=None)
+    #: The dearest other version with the same number (a ball pattern, say). Not this price.
+    other_market: Mapped[float | None] = mapped_column(Float, default=None)
+    source_updated_at: Mapped[str] = mapped_column(String)
+    fetched_at: Mapped[datetime] = mapped_column(UtcDateTime, default=_utcnow)
+
+
 class CollectionItem(Base):
     __tablename__ = "collection_items"
 
