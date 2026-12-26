@@ -29,7 +29,6 @@ import AcquisitionTimelineChart from "./AcquisitionTimelineChart";
 import VaultExport from "./VaultExport";
 import VaultImport from "./VaultImport";
 import SoldLedger from "./SoldLedger";
-import type { SoldPrefill } from "./SoldLedger";
 import PriceChart from "./PriceChart";
 
 interface Props {
@@ -136,7 +135,7 @@ export default function PortfolioView({ onOpenCard, onScan, onCheckPrintings }: 
   }
   // The card taken out of its pocket: its details show in the tray.
   const [openId, setOpenId] = useState<number | null>(null);
-  const [salePrefill, setSalePrefill] = useState<SoldPrefill | null>(null);
+  const [salePrefill, setSalePrefill] = useState<PortfolioItem | null>(null);
 
   const load = useCallback(async () => {
     setError(null);
@@ -324,12 +323,7 @@ export default function PortfolioView({ onOpenCard, onScan, onCheckPrintings }: 
           className="link"
           onClick={() => {
             setOpenId(null);
-            setSalePrefill({
-              card_id: item.card_id,
-              variant: item.variant,
-              card_name: item.card_name,
-              acquired_price: item.acquired_price,
-            });
+            setSalePrefill(item);
           }}
         >
           Log a sale
@@ -662,7 +656,11 @@ export default function PortfolioView({ onOpenCard, onScan, onCheckPrintings }: 
       {portfolio !== null && (
         <section className="vault-section vault-tools" aria-label="Sales, import and export">
           <h2>Sales, import and export</h2>
-          <SoldLedger prefill={salePrefill} onPrefillConsumed={() => setSalePrefill(null)} />
+          <SoldLedger
+            prefill={salePrefill}
+            onPrefillConsumed={() => setSalePrefill(null)}
+            onCollectionChange={() => void load()}
+          />
           <VaultImport />
           {hasHoldings && <VaultExport />}
         </section>

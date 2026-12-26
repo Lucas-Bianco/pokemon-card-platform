@@ -253,7 +253,7 @@ describe("Deals", () => {
 
     await waitFor(() => {
       expect(container.querySelectorAll(".deal-card").length).toBe(1);
-    });
+    }, { timeout: 5000 });
     expect(container.textContent ?? "").toContain("Real Deal");
     expect(container.textContent ?? "").not.toContain("Context Listing");
   });

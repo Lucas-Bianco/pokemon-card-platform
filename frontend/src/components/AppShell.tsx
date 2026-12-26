@@ -32,6 +32,7 @@ import SetDetail from "./SetDetail";
 import Sets from "./Sets";
 import SealedDeals from "./SealedDeals";
 import SealedLedger from "./SealedLedger";
+import Sorter from "./Sorter";
 import ShopAssistant from "./ShopAssistant";
 import WatchCardSheet from "./WatchCardSheet";
 import WelcomeOverlay from "./WelcomeOverlay";
@@ -322,6 +323,8 @@ export default function AppShell({ scan }: Props) {
         return <More />;
       case "review":
         return <ReviewScans />;
+      case "sorter":
+        return <Sorter />;
     }
   }
 

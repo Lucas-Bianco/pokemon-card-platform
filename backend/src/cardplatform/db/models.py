@@ -74,6 +74,8 @@ class Card(Base):
     rarity: Mapped[str | None] = mapped_column(String, default=None)
     supertype: Mapped[str | None] = mapped_column(String, default=None)
     subtypes: Mapped[list[str] | None] = mapped_column(JSON, default=None)
+    # Energy types ("Fire"). Trainers have none; NULL on a Pokemon means not known yet.
+    types: Mapped[list[str] | None] = mapped_column(JSON, default=None)
     artist: Mapped[str | None] = mapped_column(String, default=None)
     national_pokedex_numbers: Mapped[list[int] | None] = mapped_column(JSON, default=None)
     image_small: Mapped[str | None] = mapped_column(String, default=None)
@@ -522,4 +524,56 @@ class SealedProduct(Base):
     market_price: Mapped[float | None] = mapped_column(Float, default=None)
     low_price: Mapped[float | None] = mapped_column(Float, default=None)
     price_updated_at: Mapped[str | None] = mapped_column(String, default=None)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=_utcnow)
+
+
+class SortSetup(Base):
+    """What goes in which bin of the card sorter. `bins` is a list of `sorter.rules.Bin`."""
+
+    __tablename__ = "sort_setups"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String)
+    bins: Mapped[list[dict]] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=_utcnow)
+
+
+class SortRun(Base):
+    """One stack going through the sorter. It keeps its own copy of the rules, so editing
+    or deleting the setup never changes what an earlier run did."""
+
+    __tablename__ = "sort_runs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String)
+    bins: Mapped[list[dict]] = mapped_column(JSON)
+    started_at: Mapped[datetime] = mapped_column(UtcDateTime, default=_utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(UtcDateTime, default=None)
+
+
+class SortedCard(Base):
+    """One photo from a run and the bin it was sent to. Bin 0 is "check me"."""
+
+    __tablename__ = "sorted_cards"
+    __table_args__ = (UniqueConstraint("run_id", "photo_id", name="uq_sorted_photo"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("sort_runs.id"), index=True)
+    # Chosen by whoever took the photo, so sending one twice never sorts it twice.
+    photo_id: Mapped[str] = mapped_column(String)
+    image_path: Mapped[str | None] = mapped_column(String, default=None)
+    # What the scanner said, kept when the owner corrects it: the run's error rate.
+    scanned_card_id: Mapped[str | None] = mapped_column(ForeignKey("cards.id"), default=None)
+    first_bin: Mapped[int] = mapped_column(Integer)
+    candidates: Mapped[list[str]] = mapped_column(JSON, default=list)
+    # What holds now.
+    card_id: Mapped[str | None] = mapped_column(ForeignKey("cards.id"), index=True, default=None)
+    variant: Mapped[str | None] = mapped_column(String, default=None)
+    bin: Mapped[int] = mapped_column(Integer)
+    reason: Mapped[str | None] = mapped_column(String, default=None)
+    price: Mapped[float | None] = mapped_column(Float, default=None)
+    price_updated_at: Mapped[str | None] = mapped_column(String, default=None)
+    settled: Mapped[bool] = mapped_column(Boolean, default=False)
+    # The collection row it was added to, once it was.
+    item_id: Mapped[int | None] = mapped_column(Integer, default=None)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=_utcnow)

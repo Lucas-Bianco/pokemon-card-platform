@@ -13,20 +13,19 @@
 // `prefill` prop.
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
-import { addSoldLot, getSoldLots, getSoldSummary, removeSoldLot } from "../api/client";
-import type { SoldLot, SoldSummary } from "../api/types";
-import { formatMoney } from "../lib/format";
+import { addSoldLot, getSoldLots, getSoldSummary, removeSoldLot, restoreToCollection } from "../api/client";
+import type { PortfolioItem, SoldLot, SoldSummary } from "../api/types";
+import { finishLabel, formatMoney } from "../lib/format";
+import CardSearch from "./CardSearch";
+import { useToast } from "./Toast";
 
-export interface SoldPrefill {
-  card_id: string;
-  variant: string;
-  card_name: string;
-  acquired_price: number | null;
-}
+const VARIANTS = ["normal", "holofoil", "reverseHolofoil", "1stEditionHolofoil", "1stEditionNormal", "unlimitedHolofoil"];
 
 interface Props {
-  prefill?: SoldPrefill | null;
+  /** The holding a sale is logged for. */
+  prefill?: PortfolioItem | null;
   onPrefillConsumed?: () => void;
+  onCollectionChange?: () => void;
 }
 
 const EMPTY_FORM = {
@@ -54,7 +53,12 @@ function parseNum(value: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-export default function SoldLedger({ prefill, onPrefillConsumed }: Props) {
+export default function SoldLedger({ prefill, onPrefillConsumed, onCollectionChange }: Props) {
+  const { toast } = useToast();
+  // The holding being sold, when the form was opened from one.
+  const [holding, setHolding] = useState<PortfolioItem | null>(null);
+  const [takeOut, setTakeOut] = useState(true);
+  const [cardName, setCardName] = useState("");
   const [lots, setLots] = useState<SoldLot[] | null>(null);
   const [summary, setSummary] = useState<SoldSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -63,7 +67,7 @@ export default function SoldLedger({ prefill, onPrefillConsumed }: Props) {
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const formRef = useRef<HTMLElement | null>(null);
-  const cardInputId = useId();
+  const priceInputId = useId();
 
   const load = useCallback(async () => {
     setError(null);
@@ -83,6 +87,9 @@ export default function SoldLedger({ prefill, onPrefillConsumed }: Props) {
   // When a holding row hands us a prefill, populate the form and focus it.
   useEffect(() => {
     if (!prefill) return;
+    setHolding(prefill);
+    setTakeOut(true);
+    setCardName(prefill.card_name);
     setForm({
       ...EMPTY_FORM,
       card_id: prefill.card_id,
@@ -100,15 +107,23 @@ export default function SoldLedger({ prefill, onPrefillConsumed }: Props) {
       if (el && typeof el.scrollIntoView === "function") {
         el.scrollIntoView({ behavior: "smooth", block: "center" });
       }
-      document.getElementById(cardInputId)?.focus();
+      document.getElementById(priceInputId)?.focus();
     }, 0);
     onPrefillConsumed?.();
     return () => window.clearTimeout(t);
-  }, [prefill, cardInputId, onPrefillConsumed]);
+  }, [prefill, priceInputId, onPrefillConsumed]);
 
   const setField = (key: keyof typeof form, value: string) => {
     setForm((f) => ({ ...f, [key]: value }));
   };
+
+  function closeForm() {
+    setForm({ ...EMPTY_FORM });
+    setFormOpen(false);
+    setFormError(null);
+    setHolding(null);
+    setCardName("");
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -123,13 +138,18 @@ export default function SoldLedger({ prefill, onPrefillConsumed }: Props) {
       return;
     }
     if (form.card_id.trim() === "") {
-      setFormError("Enter a card id.");
+      setFormError("Choose the card first.");
+      return;
+    }
+    const from = takeOut ? holding : null;
+    if (from && qty > from.quantity) {
+      setFormError(`You have ${from.quantity} of this card.`);
       return;
     }
     setSubmitting(true);
     setFormError(null);
     try {
-      await addSoldLot({
+      const lot = await addSoldLot({
         card_id: form.card_id.trim(),
         variant: form.variant.trim() || "normal",
         quantity: qty,
@@ -139,9 +159,21 @@ export default function SoldLedger({ prefill, onPrefillConsumed }: Props) {
         sold_at: toIsoDate(form.sold_at),
         source: form.source.trim() || null,
         notes: form.notes.trim() || null,
+        ...(from ? { item_id: from.id } : {}),
       });
-      setForm({ ...EMPTY_FORM });
-      setFormOpen(false);
+      toast(`Sold ${cardName}`, "success", {
+        label: "Undo",
+        run: () =>
+          void removeSoldLot(lot.id)
+            .then(() => (from ? restoreToCollection(from, qty) : null))
+            .catch(() => setError(`Not fully undone. Check your sales, and that ${cardName} is in your collection.`))
+            .then(() => {
+              void load();
+              onCollectionChange?.();
+            }),
+      });
+      closeForm();
+      if (from) onCollectionChange?.();
       await load();
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "Could not record the sale.");
@@ -213,26 +245,45 @@ export default function SoldLedger({ prefill, onPrefillConsumed }: Props) {
           </button>
         ) : (
           <form ref={formRef as unknown as React.RefObject<HTMLFormElement>} className="sold-form" onSubmit={handleSubmit}>
-            <h4>Log a sale</h4>
-            <label>
-              Card id
-              <input
-                id={cardInputId}
-                value={form.card_id}
-                onChange={(e) => setField("card_id", e.target.value)}
-                placeholder="e.g. base1-4"
-                aria-label="Card id"
-              />
-            </label>
-            <label>
-              Variant
-              <input
-                value={form.variant}
-                onChange={(e) => setField("variant", e.target.value)}
-                placeholder="normal"
-                aria-label="Variant"
-              />
-            </label>
+            <h4>{cardName ? `Sell ${cardName}` : "Log a sale"}</h4>
+            {holding ? (
+              <label className="sort-check sold-form-notes">
+                <input type="checkbox" checked={takeOut} onChange={(e) => setTakeOut(e.target.checked)} />
+                Take it out of my collection
+              </label>
+            ) : (
+              <>
+                {form.card_id === "" ? (
+                  <div className="sold-form-notes">
+                    <CardSearch
+                      disabled={submitting}
+                      placeholder="Which card? Type its name"
+                      onPick={(id, card) => {
+                        setField("card_id", id);
+                        setCardName(card.name);
+                      }}
+                    />
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="link sold-form-notes"
+                    onClick={() => {
+                      setField("card_id", "");
+                      setCardName("");
+                    }}
+                  >
+                    Another card
+                  </button>
+                )}
+                <label>
+                  Printing
+                  <select value={form.variant} onChange={(e) => setField("variant", e.target.value)}>
+                    {VARIANTS.map((v) => <option key={v} value={v}>{finishLabel(v)}</option>)}
+                  </select>
+                </label>
+              </>
+            )}
             <label>
               Quantity
               <input
@@ -241,23 +292,22 @@ export default function SoldLedger({ prefill, onPrefillConsumed }: Props) {
                 step="1"
                 value={form.quantity}
                 onChange={(e) => setField("quantity", e.target.value)}
-                aria-label="Quantity"
               />
             </label>
             <label>
-              Sale price
+              Sold for, each
               <input
+                id={priceInputId}
                 type="number"
                 min="0"
                 step="0.01"
                 value={form.sale_price}
                 onChange={(e) => setField("sale_price", e.target.value)}
                 placeholder="0.00"
-                aria-label="Sale price"
               />
             </label>
             <label>
-              Sale fee (optional)
+              Fees, each (optional)
               <input
                 type="number"
                 min="0"
@@ -265,11 +315,10 @@ export default function SoldLedger({ prefill, onPrefillConsumed }: Props) {
                 value={form.sale_fee}
                 onChange={(e) => setField("sale_fee", e.target.value)}
                 placeholder="0.00"
-                aria-label="Sale fee"
               />
             </label>
             <label>
-              Cost basis / each (optional)
+              You paid, each (optional)
               <input
                 type="number"
                 min="0"
@@ -277,7 +326,6 @@ export default function SoldLedger({ prefill, onPrefillConsumed }: Props) {
                 value={form.acquired_price}
                 onChange={(e) => setField("acquired_price", e.target.value)}
                 placeholder="what you paid"
-                aria-label="Cost basis per unit"
               />
             </label>
             <label>
@@ -286,7 +334,6 @@ export default function SoldLedger({ prefill, onPrefillConsumed }: Props) {
                 type="date"
                 value={form.sold_at}
                 onChange={(e) => setField("sold_at", e.target.value)}
-                aria-label="Sold on"
               />
             </label>
             <label>
@@ -295,7 +342,6 @@ export default function SoldLedger({ prefill, onPrefillConsumed }: Props) {
                 value={form.source}
                 onChange={(e) => setField("source", e.target.value)}
                 placeholder="eBay, TCGplayer…"
-                aria-label="Source"
               />
             </label>
             <label className="sold-form-notes">
@@ -304,7 +350,6 @@ export default function SoldLedger({ prefill, onPrefillConsumed }: Props) {
                 value={form.notes}
                 onChange={(e) => setField("notes", e.target.value)}
                 rows={2}
-                aria-label="Notes"
               />
             </label>
             {formError && <p className="error small">{formError}</p>}
@@ -315,13 +360,9 @@ export default function SoldLedger({ prefill, onPrefillConsumed }: Props) {
               <button
                 type="button"
                 className="link"
-                onClick={() => {
-                  setFormOpen(false);
-                  setForm({ ...EMPTY_FORM });
-                  setFormError(null);
-                }}
+                onClick={closeForm}
               >
-                cancel
+                Cancel
               </button>
             </div>
           </form>
@@ -358,7 +399,7 @@ export default function SoldLedger({ prefill, onPrefillConsumed }: Props) {
                     {lot.source && <span className="muted small"> · {lot.source}</span>}
                   </td>
                   <td data-label="Variant" className="col-variant">
-                    {lot.variant}
+                    {finishLabel(lot.variant)}
                   </td>
                   <td data-label="Set" className="muted col-set">
                     {lot.set_name}

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
+import type { PortfolioItem } from "../api/types";
 import SoldLedger from "../components/SoldLedger";
 
 // A fetch router: routes by URL so the mount-time Promise.all of
@@ -26,7 +27,9 @@ function makeFetcher(opts: { lots?: any[]; summary?: any } = {}) {
     calls.push({ url, method, body: init?.body as string | undefined });
     let json: any;
     let status = 200;
-    if (url.endsWith("/sold-lots/summary")) {
+    if (url.includes("/cards?")) {
+      json = [{ id: "base1-4", name: "Charizard", set_name: "Base", number: "4", image_small: null }];
+    } else if (url.endsWith("/sold-lots/summary")) {
       json = summary;
     } else if (url.endsWith("/sold-lots")) {
       if (method === "POST") {
@@ -143,12 +146,9 @@ describe("SoldLedger", () => {
     await waitFor(() => {
       expect(document.querySelector("form.sold-form")).not.toBeNull();
     });
-    // Fill required fields.
-    const inputs = document.querySelectorAll("input");
-    const cardInput = [...inputs].find((i) => i.getAttribute("aria-label") === "Card id")!;
-    const priceInput = [...inputs].find((i) => i.getAttribute("aria-label") === "Sale price")!;
-    fireEvent.change(cardInput, { target: { value: "base1-4" } });
-    fireEvent.change(priceInput, { target: { value: "50" } });
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "char" } });
+    fireEvent.click(await screen.findByRole("button", { name: /Charizard, Base 4/ }));
+    fireEvent.change(screen.getByLabelText("Sold for, each"), { target: { value: "50" } });
     const submit = [...document.querySelectorAll("button")].find((b) =>
       /save sale/i.test(b.textContent ?? ""),
     )!;
@@ -160,39 +160,40 @@ describe("SoldLedger", () => {
     const body = JSON.parse(post.body!);
     expect(body.card_id).toBe("base1-4");
     expect(body.sale_price).toBe(50);
+    expect(body).not.toHaveProperty("item_id");
   });
 
-  it("prefill populates card id / variant / cost basis and opens the form", async () => {
-    makeFetcher();
-    const { rerender } = render(<SoldLedger />);
-    await waitFor(() => {
-      expect(document.body.textContent ?? "").toMatch(/no sales recorded yet/i);
-    });
-    rerender(
-      <SoldLedger
-        prefill={{
-          card_id: "base1-4",
-          variant: "reverseHolofoil",
-          card_name: "Charizard",
-          acquired_price: 20,
-        }}
-      />,
-    );
-    await waitFor(() => {
-      expect(document.querySelector("form.sold-form")).not.toBeNull();
-    });
-    const cardInput = [...document.querySelectorAll("input")].find(
-      (i) => i.getAttribute("aria-label") === "Card id",
-    )! as HTMLInputElement;
-    const variantInput = [...document.querySelectorAll("input")].find(
-      (i) => i.getAttribute("aria-label") === "Variant",
-    )! as HTMLInputElement;
-    const costInput = [...document.querySelectorAll("input")].find(
-      (i) => i.getAttribute("aria-label") === "Cost basis per unit",
-    )! as HTMLInputElement;
-    expect(cardInput.value).toBe("base1-4");
-    expect(variantInput.value).toBe("reverseHolofoil");
-    expect(costInput.value).toBe("20");
+  const holding = {
+    id: 7, card_id: "base1-4", card_name: "Charizard", set_id: "base1", set_name: "Base", variant: "reverseHolofoil",
+    quantity: 2, acquired_price: 20, acquired_at: null, condition: null, notes: null, market_price: null,
+    market_source: null, market_source_updated_at: null, unrealized: null, priced: false,
+  } as unknown as PortfolioItem;
+
+  it("sells a card you have and takes it out of the collection in one step", async () => {
+    const { calls } = makeFetcher();
+    const changed = vi.fn();
+    render(<SoldLedger prefill={holding} onCollectionChange={changed} />);
+    await screen.findByText("Sell Charizard");
+    expect((screen.getByLabelText("You paid, each (optional)") as HTMLInputElement).value).toBe("20");
+    fireEvent.change(screen.getByLabelText("Sold for, each"), { target: { value: "50" } });
+    fireEvent.change(screen.getByLabelText("Quantity"), { target: { value: "3" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save sale" }));
+    await screen.findByText("You have 2 of this card.");
+    fireEvent.change(screen.getByLabelText("Quantity"), { target: { value: "1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save sale" }));
+    await waitFor(() => expect(changed).toHaveBeenCalled());
+    const body = JSON.parse(calls.find((c) => c.method === "POST")!.body!);
+    expect(body).toMatchObject({ card_id: "base1-4", variant: "reverseHolofoil", acquired_price: 20, item_id: 7 });
+  });
+
+  it("can log the sale and leave the collection alone", async () => {
+    const { calls } = makeFetcher();
+    render(<SoldLedger prefill={holding} />);
+    fireEvent.click(await screen.findByLabelText("Take it out of my collection"));
+    fireEvent.change(screen.getByLabelText("Sold for, each"), { target: { value: "50" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save sale" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
+    expect(JSON.parse(calls.find((c) => c.method === "POST")!.body!)).not.toHaveProperty("item_id");
   });
 
   it("rejects an empty sale price with an honest form error (no POST)", async () => {
@@ -205,10 +206,6 @@ describe("SoldLedger", () => {
       [...document.querySelectorAll("button")].find((b) => /log a sale/i.test(b.textContent ?? ""))!,
     );
     await waitFor(() => expect(document.querySelector("form.sold-form")).not.toBeNull());
-    const cardInput = [...document.querySelectorAll("input")].find(
-      (i) => i.getAttribute("aria-label") === "Card id",
-    )!;
-    fireEvent.change(cardInput, { target: { value: "base1-4" } });
     fireEvent.click(
       [...document.querySelectorAll("button")].find((b) => /save sale/i.test(b.textContent ?? ""))!,
     );

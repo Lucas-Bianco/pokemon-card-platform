@@ -200,6 +200,27 @@ export default function CameraCapture({ onCapture, busy, auto = false }: Props) 
     if (!auto) watchRef.current = newCardWatch();
   }, [auto]);
 
+  // On a stand nobody touches the phone, so it would switch its screen off.
+  useEffect(() => {
+    if (!auto) return;
+    let lock: WakeLockSentinel | null = null;
+    let over = false;
+    const hold = () => {
+      if (document.hidden) return;
+      navigator.wakeLock
+        ?.request("screen")
+        .then((got) => (over ? void got.release() : void (lock = got)))
+        .catch(() => undefined);
+    };
+    hold();
+    document.addEventListener("visibilitychange", hold);
+    return () => {
+      over = true;
+      document.removeEventListener("visibilitychange", hold);
+      void lock?.release();
+    };
+  }, [auto]);
+
   // Nothing is shaking the phone here, so one good frame will do.
   useEffect(() => {
     if (!auto || !ready || busy || taking) return;

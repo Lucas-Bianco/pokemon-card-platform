@@ -1907,3 +1907,31 @@ every request its own session, so add new kinds of saved data there. Recording a
 - **Stack mode** saves in its own line, so the next photo is looked at straight away. A switch (off at first, remembered)
   lets the camera take the photo when a new card lies still: `lib/newCard.ts`, limits measured on saved photos, **not yet
   tried on a phone**. A photo taken that way with no card in it is dropped with a message.
+
+## The card sorter, app side (2026-12-26)
+
+More > Sort cards. The app decides, the machine moves. It works without the machine: a person with a
+phone is told the bin. Nothing of the machine has been built yet.
+
+- **The one call:** `POST /sorter/runs/{id}/cards?photo_id=...` with the photo as `file`. Answer: `bin`
+  (0 is "check me"), `bin_name`, `reason`, `card`, `price`, `price_updated_at`. The caller makes up
+  `photo_id`; sending it again returns the first answer, so a retry never sorts a card twice. A machine
+  must treat no answer in time as "check me". `skip_empty=true` answers 204 for a photo with no card.
+- **Rules** (`sorter/rules.py`, no database): bins in order, first match wins. Conditions: price range,
+  sets, kind, energy type, not owned yet. A condition nobody can judge (no price, no type) sends the card
+  to "check me" instead of on to the next bin. A photo does not show the printing, so every printing
+  TCGplayer lists is tried; if they disagree the owner is asked.
+- **Prices:** fetched during the sort when the setup sorts by price and the newest is over a week old
+  (0.3 to 1 s per card, off the event loop). No internet: the last known price with its date, or "check
+  me". Bulk runs at a card a second will need prices loaded ahead of time. TCGCSV has them all daily.
+- **Tables:** `sort_setups`, `sort_runs` (own copy of the rules), `sorted_cards`. `scanned_card_id` and
+  `first_bin` are never changed by a correction: they are the run's error rate. Photos: `data/sorted`,
+  small JPEGs, not in backups. Sorter photos do not go into `scan_logs`.
+- **Into the collection:** `/collect` adds each card once; `/uncollect` takes out only rows that are
+  still that card and printing.
+- `cards.types` is new, filled by `sync-catalog`.
+- **Measured** on 45 saved phone photos with known cards, sorted by value: 25 in a bin, none with the
+  wrong card; 20 in "check me" (18 unsure which card, 2 no price). Median 0.58 s. The spec's goal of 15%
+  in "check me" is for the machine's fixed camera and is untested.
+
+Selling: `POST /sold-lots` takes `item_id`, and the copies leave that holding in the same commit.

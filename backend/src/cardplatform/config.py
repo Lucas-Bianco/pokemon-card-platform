@@ -181,6 +181,11 @@ class Settings(BaseSettings):
         return self.data_dir / "rectified"
 
     @property
+    def sorted_image_dir(self) -> Path:
+        """Photos of cards that went through the sorter, one small JPEG each."""
+        return self.data_dir / "sorted"
+
+    @property
     def index_path(self) -> Path:
         return self.data_dir / "card_index.faiss"
 

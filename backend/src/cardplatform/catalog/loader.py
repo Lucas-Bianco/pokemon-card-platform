@@ -81,6 +81,7 @@ class CatalogLoader:
         target.rarity = raw.get("rarity")
         target.supertype = raw.get("supertype")
         target.subtypes = raw.get("subtypes")
+        target.types = raw.get("types")
         target.artist = raw.get("artist")
         target.national_pokedex_numbers = raw.get("nationalPokedexNumbers")
         target.image_small = images.get("small")

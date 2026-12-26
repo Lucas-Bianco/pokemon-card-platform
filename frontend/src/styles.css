@@ -3213,3 +3213,72 @@ p.sold-comps { margin: 0; padding: var(--sp-3) var(--sp-4); }
 .trade-search { display: grid; gap: var(--sp-3); margin-top: var(--sp-3); }
 .trade-search input { width: 100%; }
 .trade-side > button { width: 100%; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--r-2); background: var(--surface); color: var(--fg); font: inherit; font-weight: 650; cursor: pointer; }
+
+/* The card sorter */
+.sorter { display: grid; gap: var(--sp-4); width: 100%; max-width: 620px; margin: 0 auto; }
+.sorter > *, .sort-rules > * { min-width: 0; }
+.sorter p { margin: 0; }
+.sorter > .link { justify-self: start; }
+.sort-setup { display: grid; gap: var(--sp-3); padding-bottom: var(--sp-4); border-bottom: 1px solid var(--line); }
+.sort-setup ol { margin: 0; padding-left: 1.6em; }
+.sort-setup li { padding: 2px 0; }
+.sort-form-actions, .sort-bin-actions { display: flex; flex-wrap: wrap; gap: var(--sp-3); }
+.sort-form-actions .primary { flex: 1 1 160px; }
+.sort-list ul { display: grid; gap: var(--sp-2); margin: var(--sp-3) 0 0; padding: 0; list-style: none; }
+.sort-list button { display: grid; gap: 2px; width: 100%; min-height: 56px; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--r-2); background: var(--surface); color: var(--fg); text-align: left; }
+.sort-list button span { color: var(--fg-dim); font-size: 0.9rem; }
+
+.sort-form label:not(.sort-check) { display: grid; gap: 4px; color: var(--fg-dim); font-size: 0.86rem; }
+.sort-form input:not([type="checkbox"]), .sort-form select { width: 100%; min-width: 0; }
+.sort-bins { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.sort-bins details { border: 1px solid var(--line); border-radius: var(--r-2); background: var(--surface); }
+.sort-bins summary { display: flex; align-items: center; gap: var(--sp-3); min-height: 56px; padding: 8px 14px; list-style: none; }
+.sort-bins summary::-webkit-details-marker { display: none; }
+.sort-bins summary::after { content: ""; flex: none; width: 8px; height: 8px; margin: 0 4px 0 auto; border: solid var(--fg-dim); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.sort-bins details[open] summary::after { transform: rotate(225deg); }
+.sort-bins summary > span:last-of-type { display: grid; min-width: 0; }
+.sort-bins summary .muted { font-size: 0.9rem; }
+.sort-number { flex: none; min-width: 1.2em; font-size: 1.3rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sort-rules { display: grid; gap: var(--sp-4); padding: var(--sp-2) 14px var(--sp-4); }
+.sort-prices { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
+.sort-chips, .sort-sets { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.sort-chips > span, .sort-sets > label { flex: 1 0 100%; color: var(--fg-dim); font-size: 0.86rem; }
+.sort-chips button, .sort-sets button { min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); color: var(--fg); }
+.sort-chips button[aria-pressed="true"] { border-color: transparent; background: var(--action); color: var(--on-action); font-weight: 650; }
+.sort-check { display: flex; align-items: center; gap: var(--sp-3); min-height: 44px; cursor: pointer; }
+.sort-check input { flex: none; width: 20px; height: 20px; accent-color: var(--accent); }
+
+.sort-head { display: flex; align-items: center; gap: var(--sp-3); }
+.sort-head h2 { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.sort-head strong { font-variant-numeric: tabular-nums; }
+/* Read at arm's length, with a card in the other hand. */
+.sort-answer { display: grid; align-content: center; min-height: 84px; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-3); background: var(--sheet); }
+.sort-answer strong { font-size: 1.6rem; font-stretch: 112%; line-height: 1.15; overflow-wrap: anywhere; }
+.sort-answer.is-check strong { color: var(--warn); }
+.sort-unsent, .sort-added { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-3); }
+.sort-unsent { padding: var(--sp-2) var(--sp-3); border-radius: var(--r-2); }
+.sort-switches { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 var(--sp-5); }
+.sort-switches .stack-auto { margin: 0; }
+.sort-collect { display: grid; gap: var(--sp-2); }
+.sort-collect .primary { justify-self: stretch; }
+.sort-no-photo { flex: none; width: 44px; height: 62px; border-radius: 4px; background: var(--sleeve); }
+
+/* The belt runs down the middle, as on the machine. */
+.sort-belt { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2) 52px; }
+.sort-belt::before { content: ""; position: absolute; inset: 0 calc(50% - 18px); border-radius: var(--r-1); background: repeating-linear-gradient(var(--sheet) 0 18px, var(--line) 18px 20px); }
+.sort-bin { position: relative; display: flex; align-items: center; gap: var(--sp-2); min-width: 0; min-height: 84px; padding: 8px; border: 2px solid var(--line); border-radius: var(--r-2); background: var(--surface); color: var(--fg); text-align: left; }
+.sort-bin.is-check { grid-column: 1 / -1; border-color: var(--warn); }
+.sort-bin.is-latest { border-color: var(--ok); }
+.sort-bin.is-check.is-latest { background: color-mix(in srgb, var(--warn) 16%, var(--surface)); }
+.sort-bin[aria-pressed="true"] { background: var(--sheet); }
+.sort-bin-top { flex: none; width: 46px; aspect-ratio: 5 / 7; border-radius: 4px; background: var(--sleeve); overflow: hidden; }
+.sort-bin-top .card-art { display: block; width: 100%; height: 100%; object-fit: cover; font-size: 0.55rem; }
+.sort-bin-text { display: grid; min-width: 0; }
+.sort-bin-name { font-size: 0.9rem; line-height: 1.2; overflow-wrap: anywhere; }
+.sort-bin strong { font-size: 1.3rem; font-variant-numeric: tabular-nums; }
+@media (max-width: 380px) { .sort-belt { column-gap: 32px; } .sort-belt::before { inset-inline: calc(50% - 10px); } .sort-bin-top { width: 34px; } }
+/* The number tells lookalikes apart, so it is never cut off here. */
+.stack-choose .checklist-name { display: block; }
+.sold-form label.sort-check { flex-direction: row; display: flex; color: var(--fg); font-size: 1rem; }
+.sold-form .sort-check input { width: 20px; min-height: 0; }
+.sold-form > button.link { justify-self: start; }

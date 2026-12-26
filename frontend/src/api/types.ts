@@ -1321,6 +1321,8 @@ export interface SoldAddRequest {
   sold_at?: string | null;
   source?: string | null;
   notes?: string | null;
+  /** The holding the copies came from: they leave it with the sale. */
+  item_id?: number | null;
 }
 
 export interface SoldSummary {

@@ -30,7 +30,7 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from cardplatform.db.models import Card, SoldLot
+from cardplatform.db.models import Card, CollectionItem, SoldLot
 
 
 _SOLD_CAVEAT = (
@@ -102,6 +102,7 @@ class SoldLotService:
         sold_at: datetime | None = None,
         source: str | None = None,
         notes: str | None = None,
+        item_id: int | None = None,
     ) -> SoldEntry:
         """Record a sale. Raises `LookupError` if the card isn't in the
         catalog, `ValueError` for a non-positive quantity or negative sale
@@ -113,6 +114,16 @@ class SoldLotService:
             raise ValueError(f"quantity must be >= 1, got {quantity}")
         if sale_price < 0:
             raise ValueError(f"sale_price must be >= 0, got {sale_price}")
+        if item_id is not None:
+            item = self.session.get(CollectionItem, item_id)
+            if item is None or (item.card_id, item.variant) != (card_id, variant):
+                raise ValueError("That card is no longer in your collection as it was.")
+            if quantity > item.quantity:
+                raise ValueError(f"You have {item.quantity} of this card, not {quantity}.")
+            # Saved together with the sale below, or not at all.
+            item.quantity -= quantity
+            if item.quantity == 0:
+                self.session.delete(item)
         if sold_at is None:
             sold_at = datetime.now(timezone.utc)
         row = SoldLot(

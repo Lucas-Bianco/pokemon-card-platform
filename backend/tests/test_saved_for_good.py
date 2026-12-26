@@ -35,6 +35,21 @@ def test_a_sale(client):
     assert client.get("/sold-lots").json()["items"] == []
 
 
+def test_selling_a_card_you_have_takes_it_out(client):
+    row = client.post("/collection", json={"card_id": "base1-4", "quantity": 3}).json()
+    sale = {"card_id": "base1-4", "sale_price": 120, "item_id": row["id"]}
+    assert client.post("/sold-lots", json={**sale, "quantity": 2}).status_code == 201
+    assert [i["quantity"] for i in client.get("/collection").json()] == [1]
+    # More than there are, or another printing: neither a sale nor a card gone.
+    for wrong in ({"quantity": 2}, {"variant": "holofoil"}, {"item_id": 99}):
+        assert client.post("/sold-lots", json={**sale, **wrong}).status_code == 400
+    assert [i["quantity"] for i in client.get("/collection").json()] == [1]
+    assert len(client.get("/sold-lots").json()["items"]) == 1
+    assert client.post("/sold-lots", json=sale).status_code == 201
+    assert client.get("/collection").json() == []
+    assert len(client.get("/sold-lots").json()["items"]) == 2
+
+
 def test_a_wanted_card_and_its_changes(client):
     want = "/wants/items/base1-4/normal"
     assert client.post("/wants/items", json={"card_id": "base1-4"}).status_code == 201

@@ -63,6 +63,8 @@ class SoldAddIn(BaseModel):
     sold_at: datetime | None = None
     source: str | None = None
     notes: str | None = None
+    #: The collection row the copies came from. They are taken out of it with the sale.
+    item_id: int | None = None
 
 
 class SoldSummaryOut(BaseModel):

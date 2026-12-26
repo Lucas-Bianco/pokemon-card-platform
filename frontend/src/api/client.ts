@@ -409,6 +409,7 @@ export async function addSoldLot(req: SoldAddRequest): Promise<SoldLot> {
       sold_at: req.sold_at ?? null,
       source: req.source ?? null,
       notes: req.notes ?? null,
+      ...(req.item_id == null ? {} : { item_id: req.item_id }),
     }),
   });
   return expectJson<SoldLot>(response);

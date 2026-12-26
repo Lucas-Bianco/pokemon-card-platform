@@ -11,16 +11,18 @@ import math
 import re
 import threading
 import uuid
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Annotated, Iterator, Literal
 
+from fastapi.concurrency import run_in_threadpool
 from fastapi import Body, Depends, FastAPI, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from PIL import Image, UnidentifiedImageError
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, computed_field, field_validator
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from cardplatform.alerts.api_models import (
     AlertCheckResult,
@@ -78,6 +80,8 @@ from cardplatform.db.models import (
     PushSubscription,
     ScanLog,
     Watch,
+    SortedCard,
+    SortRun,
 )
 from cardplatform.db.session import Database
 from cardplatform.prices import sold_comps_api_models as sold_models
@@ -123,6 +127,9 @@ from cardplatform.wants import api_models as want_models
 from cardplatform.wants.service import WantService
 from cardplatform.sold import api_models as sold_lot_models
 from cardplatform.sold.service import SoldLotService
+from cardplatform.sorter import api_models as sorter_models
+from cardplatform.sorter.rules import CHECK_ME
+from cardplatform.sorter.service import Refused, SorterService
 from cardplatform.collection.importer import ImportRow, import_holdings
 from cardplatform.collection import api_models as collection_import_models
 from cardplatform.cards.lookup import CardLookupService
@@ -251,6 +258,11 @@ def get_scan_store(session: Session = Depends(get_session)) -> ScanStore:
     settings singleton wins and test runs litter the real data directory.
     """
     return ScanStore(session)
+
+
+def get_sorter(session: Session = Depends(get_session)) -> SorterService:
+    """A dependency for the same reason as `get_scan_store`: it writes photos."""
+    return SorterService(session)
 
 
 def get_recognition_service(session: Session = Depends(get_session)):
@@ -1438,6 +1450,7 @@ def create_app() -> FastAPI:
                 payload.sold_at,
                 payload.source,
                 payload.notes,
+                payload.item_id,
             )
         except LookupError:
             raise HTTPException(status_code=404, detail=f"unknown card: {payload.card_id!r}")
@@ -1733,6 +1746,135 @@ def create_app() -> FastAPI:
             rectified_path=result.rectified_path,
             reason=explain(result.status, result.photo_problem, [c.name for c in candidates]),
         )
+
+    # -- the card sorter -----------------------------------------------------
+
+    @app.get("/sorter/setups", response_model=list[sorter_models.SetupOut])
+    def list_sort_setups(sorter: SorterService = Depends(get_sorter)):
+        return sorter.setups()
+
+    @app.post("/sorter/setups", response_model=sorter_models.SetupOut, status_code=201)
+    def add_sort_setup(
+        payload: sorter_models.SetupIn, sorter: SorterService = Depends(get_sorter)
+    ):
+        return sorter.save_setup(payload.name, payload.bins)
+
+    @app.put("/sorter/setups/{setup_id}", response_model=sorter_models.SetupOut)
+    def change_sort_setup(
+        setup_id: int, payload: sorter_models.SetupIn, sorter: SorterService = Depends(get_sorter)
+    ):
+        with _sorter_errors():
+            return sorter.save_setup(payload.name, payload.bins, setup_id)
+
+    @app.delete("/sorter/setups/{setup_id}", status_code=204)
+    def delete_sort_setup(setup_id: int, sorter: SorterService = Depends(get_sorter)) -> None:
+        with _sorter_errors():
+            sorter.delete_setup(setup_id)
+
+    @app.get("/sorter/runs", response_model=list[sorter_models.RunOut])
+    def list_sort_runs(sorter: SorterService = Depends(get_sorter)):
+        runs = sorter.runs()
+        counts = sorter.counts([r.id for r in runs])
+        return [_run_out(r, counts[r.id]) for r in runs]
+
+    @app.post("/sorter/runs", response_model=sorter_models.RunOut, status_code=201)
+    def start_sort_run(payload: sorter_models.RunIn, sorter: SorterService = Depends(get_sorter)):
+        with _sorter_errors():
+            return _run_out(sorter.start(payload.setup_id), {})
+
+    @app.get("/sorter/runs/{run_id}", response_model=sorter_models.RunOut)
+    def get_sort_run(run_id: int, sorter: SorterService = Depends(get_sorter)):
+        """The counts alone, cheap enough to ask for every few seconds."""
+        with _sorter_errors():
+            return _run_out(sorter.run(run_id), sorter.counts([run_id])[run_id])
+
+    @app.get("/sorter/runs/{run_id}/cards", response_model=sorter_models.RunDetailOut)
+    def get_sort_run_cards(run_id: int, sorter: SorterService = Depends(get_sorter)):
+        with _sorter_errors():
+            run = sorter.run(run_id)
+        cards = sorter.cards(run_id)
+        return sorter_models.RunDetailOut(
+            **_run_out(run, sorter.counts([run_id])[run_id]).model_dump(),
+            cards=_sorted_out(sorter, run, cards),
+        )
+
+    @app.post("/sorter/runs/{run_id}/finish", response_model=sorter_models.RunOut)
+    def finish_sort_run(run_id: int, sorter: SorterService = Depends(get_sorter)):
+        with _sorter_errors():
+            return _run_out(sorter.finish(run_id), sorter.counts([run_id])[run_id])
+
+    @app.post("/sorter/runs/{run_id}/cards", response_model=sorter_models.SortedCardOut)
+    async def sort_card(
+        run_id: int,
+        file: UploadFile = File(),
+        photo_id: str = Query(min_length=1, max_length=64),
+        skip_empty: bool = Query(default=False),
+        session: Session = Depends(get_session),
+        sorter: SorterService = Depends(get_sorter),
+        service=Depends(get_recognition_service),
+        provider=Depends(get_price_provider),
+    ):
+        """A photo in, a bin out. The same `photo_id` always gets the answer it got first.
+        With `skip_empty` a photo with no card in it is not written down: 204.
+
+        async like /recognize, so the two never run the shared OCR reader at once.
+        """
+        raw = await file.read()
+        with _sorter_errors():
+            run = sorter.run(run_id)
+        if (row := sorter.already(run_id, photo_id)) is None:
+            if run.finished_at is not None:
+                raise HTTPException(status_code=409, detail="This run is finished.")
+            image = _decode_upload(raw)
+            service.persist_crops = False
+            result, _centering = service.recognize(image)
+            if skip_empty and result.status == "not_found":
+                return Response(status_code=204)
+            if result.card_id and sorter.price_wanted(run, result.card_id):
+                # Off the event loop: the internet can be slow, and other scans need not wait.
+                await run_in_threadpool(_try_refresh, session, provider, result.card_id)
+            names = [c.name for c in _candidates_out(session, result.candidates)]
+            # Asked again: the same photo may have come in twice while the price was fetched.
+            row = sorter.already(run_id, photo_id) or sorter.record(
+                run, photo_id, image, result, explain(result.status, result.photo_problem, names)
+            )
+        return _sorted_out(sorter, run, [row])[0]
+
+    @app.get("/sorter/cards/{sorted_id}/photo")
+    def sorted_card_photo(sorted_id: int, sorter: SorterService = Depends(get_sorter)):
+        with _sorter_errors():
+            path = sorter.photo(sorted_id)
+        if path is None:
+            raise HTTPException(status_code=404, detail="The photo was not kept.")
+        return FileResponse(path, headers={"Cache-Control": "private, max-age=86400"})
+
+    @app.post("/sorter/cards/{sorted_id}/settle", response_model=sorter_models.SortedCardOut)
+    def settle_sorted_card(
+        sorted_id: int,
+        payload: sorter_models.SettleIn,
+        session: Session = Depends(get_session),
+        sorter: SorterService = Depends(get_sorter),
+        provider=Depends(get_price_provider),
+    ):
+        """You say which card it is; the rules say which bin it goes in."""
+        with _sorter_errors():
+            run = sorter.run_of(sorted_id)
+            if sorter.price_wanted(run, payload.card_id):
+                _try_refresh(session, provider, payload.card_id)
+            row = sorter.settle(sorted_id, payload.card_id, payload.variant)
+        return _sorted_out(sorter, run, [row])[0]
+
+    @app.post("/sorter/runs/{run_id}/collect", response_model=sorter_models.CollectedOut)
+    def collect_sort_run(
+        run_id: int, payload: sorter_models.CollectIn, sorter: SorterService = Depends(get_sorter)
+    ):
+        with _sorter_errors():
+            return sorter_models.CollectedOut(cards=sorter.collect(run_id, payload.bins))
+
+    @app.post("/sorter/runs/{run_id}/uncollect", response_model=sorter_models.CollectedOut)
+    def uncollect_sort_run(run_id: int, sorter: SorterService = Depends(get_sorter)):
+        with _sorter_errors():
+            return sorter_models.CollectedOut(cards=sorter.uncollect(run_id))
 
     @app.post("/recognize/batch", response_model=BatchRecognizeOut)
     async def recognize_batch(
@@ -2959,6 +3101,81 @@ def create_app() -> FastAPI:
             daily_task.cancel()
 
     return app
+
+
+@contextmanager
+def _sorter_errors():
+    try:
+        yield
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except Refused as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+def _try_refresh(session: Session, provider, card_id: str) -> None:
+    """A price that cannot be fetched leaves the last one known, or none."""
+    try:
+        PriceService(session, provider).refresh_card(card_id)
+    except Exception:
+        session.rollback()
+        log.warning("no fresh price for %s while sorting", card_id, exc_info=True)
+
+
+def _run_out(run: SortRun, counts: dict[int, int]) -> sorter_models.RunOut:
+    return sorter_models.RunOut(
+        id=run.id,
+        name=run.name,
+        bins=run.bins,
+        started_at=run.started_at,
+        finished_at=run.finished_at,
+        counts=[counts.get(n, 0) for n in range(len(run.bins) + 1)],
+    )
+
+
+def _sorted_out(
+    sorter: SorterService, run: SortRun, rows: list[SortedCard]
+) -> list[sorter_models.SortedCardOut]:
+    ids = {r.card_id for r in rows} | {i for r in rows if r.bin == CHECK_ME for i in r.candidates}
+    known: dict[str, sorter_models.SorterCardOut] = {}
+    wanted = sorted(ids - {None})
+    for at in range(0, len(wanted), 500):  # SQLite limits how many values one question holds
+        for card in sorter.session.scalars(
+            select(Card).options(joinedload(Card.card_set)).where(Card.id.in_(wanted[at : at + 500]))
+        ):
+            known[card.id] = sorter_models.SorterCardOut(
+                card_id=card.id,
+                name=card.name,
+                set_name=card.card_set.name,
+                number=card.number,
+                image_small=card.image_small,
+            )
+    out = []
+    for row in rows:
+        checking = row.bin == CHECK_ME
+        printings = sorter.printings(row.card_id) if row.reason == "printing" else {}
+        out.append(
+            sorter_models.SortedCardOut(
+                id=row.id,
+                photo_id=row.photo_id,
+                bin=row.bin,
+                bin_name="Check me" if checking else run.bins[row.bin - 1]["name"],
+                reason=row.reason,
+                card=known.get(row.card_id),
+                variant=row.variant,
+                price=row.price,
+                price_updated_at=row.price_updated_at or None,
+                settled=row.settled,
+                in_collection=row.item_id is not None,
+                has_photo=row.image_path is not None,
+                candidates=[known[i] for i in row.candidates if checking and i in known],
+                printings=[
+                    sorter_models.PrintingOut(variant=v, price=p.market if p else None)
+                    for v, p in printings.items()
+                ],
+            )
+        )
+    return out
 
 
 def _decode_upload(raw: bytes) -> Image.Image:

@@ -51,6 +51,7 @@ _ADDITIVE_COLUMNS: tuple[tuple[str, str, str], ...] = (
     ("sealed_products", "low_price", "FLOAT"),
     ("sealed_products", "price_updated_at", "VARCHAR"),
     ("sealed_purchases", "product_slug", "VARCHAR"),
+    ("cards", "types", "JSON"),
 )
 
 
