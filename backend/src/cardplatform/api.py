@@ -1859,6 +1859,7 @@ def create_app() -> FastAPI:
         """You say which card it is; the rules say which bin it goes in."""
         with _sorter_errors():
             run = sorter.run_of(sorted_id)
+            _require_card(session, payload.card_id)  # before anything is asked of the internet
             if sorter.price_wanted(run, payload.card_id):
                 _try_refresh(session, provider, payload.card_id)
             row = sorter.settle(sorted_id, payload.card_id, payload.variant)

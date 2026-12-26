@@ -7,6 +7,7 @@ written down, so a run can be checked, corrected and added to the collection aft
 from __future__ import annotations
 
 import logging
+import re
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -34,6 +35,7 @@ log = logging.getLogger(__name__)
 
 _PRICE_GOOD_FOR = timedelta(days=7)
 _PHOTO_SIZE = (900, 900)
+_PHOTO_NAME = re.compile(r"[0-9a-f]{32}\.jpg")
 
 
 class Refused(Exception):
@@ -119,8 +121,11 @@ class SorterService:
 
     def photo(self, sorted_id: int) -> Path | None:
         name = self._get(SortedCard, sorted_id).image_path
-        path = self.settings.sorted_image_dir / name if name else None
-        return path if path and path.is_file() else None
+        # Only names this app makes: a restored database could hold any path.
+        if not name or not _PHOTO_NAME.fullmatch(name):
+            return None
+        path = self.settings.sorted_image_dir / name
+        return path if path.is_file() else None
 
     def price_wanted(self, run: SortRun, card_id: str) -> bool:
         """Whether this run needs a price that is missing or more than a week old."""

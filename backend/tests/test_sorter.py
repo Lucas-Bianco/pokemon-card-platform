@@ -348,6 +348,23 @@ def test_the_photo_is_kept_small(client):
     assert max(Image.open(io.BytesIO(kept.content)).size) == 900
 
 
+def test_an_unknown_card_is_refused_before_any_price_is_asked_for(client, prices):
+    row = sort(client, start(client, *VALUE), "a").json()
+    prices.asked.clear()
+    settle = f"/sorter/cards/{row['id']}/settle"
+    assert client.post(settle, json={"card_id": "../../x"}).status_code == 404
+    assert prices.asked == []
+
+
+def test_a_photo_name_the_app_did_not_make_is_never_opened(client, database, tmp_path):
+    row = sort(client, start(client, {}), "a").json()
+    (tmp_path / "secret.jpg").write_bytes(b"x")
+    with database.session() as s:
+        s.get(SortedCard, row["id"]).image_path = "../secret.jpg"
+        s.commit()
+    assert client.get(f"/sorter/cards/{row['id']}/photo").status_code == 404
+
+
 @pytest.mark.parametrize(
     "bad",
     [
