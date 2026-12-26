@@ -71,15 +71,18 @@ class ArmSettings:
 @dataclass(frozen=True)
 class BeltSettings:
     kind: str = "raw"
-    #: Center of each pusher, measured along the belt from where a card lands.
-    bays: tuple[float, ...] = (156.0, 280.0, 404.0, 528.0, 652.0)
-    end: float = 820.0
+    #: Center of each pusher, measured along the belt from where a card lands. Whole steps of `pitch`,
+    #: so that every stop has a card at each of them and one stop does for all.
+    bays: tuple[float, ...] = (280.0, 420.0, 560.0, 700.0, 840.0)
+    end: float = 980.0
+    belt_speed: float = 300.0
+    belt_accel: float = 1500.0
     #: Long edge of the card lies along the belt.
     card_length: float = 88.0
-    pusher_length: float = 84.0
+    pusher_length: float = 42.0
     clearance: float = 5.0
     #: From one card's center to the next. A pusher has to fit in between, see `check`.
-    pitch: float = 186.0
+    pitch: float = 140.0
     #: How far off a pusher's center a card may be when it is pushed.
     push_tolerance: float = 2.0
     push_time: float = 0.35
@@ -116,6 +119,8 @@ class BeltSettings:
     def check(self) -> None:
         if self.pitch < 2 * self.clear_of_pusher:
             raise ValueError("cards would be too close together for a pusher to cross between them")
+        if self.card_length > self.pitch:
+            raise ValueError("two stuck cards would need more than two steps of room")
         if self.bays[0] - self.clear_of_pusher <= 0:
             raise ValueError("the first pusher reaches the place where cards land")
         if list(self.bays) != sorted(self.bays) or self.end <= self.bays[-1]:

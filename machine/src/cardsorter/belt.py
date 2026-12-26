@@ -1,7 +1,8 @@
 """The belt side: a roller feeder drops cards on a belt, and pushers sweep them into bins.
 
-The belt stands still whenever a card lands, is photographed or is pushed. That costs a little speed,
-and means that where each card lies never depends on timing.
+The belt stands still whenever a card lands, is photographed or is pushed, so where each card lies
+never depends on timing. All of that happens during the same stop: the pushers are as far apart as
+the cards, and work while the next card comes out of the feeder.
 
 A pusher rests at one side of the belt and pushes toward the other. To push the same way twice it
 first has to cross back, and it may only do that while no card is under it.
@@ -47,6 +48,8 @@ class BeltSorter(Side):
         self.move_time_limit, self.answer_time = self._s.move_time_limit, self._s.answer_time
         self._cards: list[_Riding] = []
         self._sides = [0] * len(self._s.bays)
+        #: Pushers on their way: when each is there, and the card it takes along.
+        self._swinging: dict[int, tuple[float, _Riding | None]] = {}
         self._lift = 0.0
         self._empty = False
         self._no_card = 0
@@ -70,6 +73,7 @@ class BeltSorter(Side):
     def _work(self) -> None:
         """After a stop nobody knows where the cards are, so the owner clears the belt first."""
         self._cards, self._lift, self._empty, self._no_card = [], 0.0, False, 0
+        self._swinging = {}
         if self._nip() > self._s.card_seen * self._s.card.thickness:
             self._stop("There is a card between the feed rolls. Take it out first.")
         self._hw.start_home()
@@ -81,14 +85,16 @@ class BeltSorter(Side):
         self._finish_moves()
         while True:
             self._read_answers()
-            if self._push_and_cross():
-                continue  # A pusher that just pushed may have to cross back before the belt moves.
+            self._push_and_cross()
             if self.control.pause_wanted:
                 self._hold()
                 continue
             if self._may_feed():
                 self._feed()
                 continue
+            if self._swinging:
+                self._tick()
+                continue  # A pusher that just pushed may have to cross back before the belt moves.
             if self._empty and not self._cards:
                 break
             distance = self._how_far()
@@ -131,43 +137,56 @@ class BeltSorter(Side):
                 return card, goal[1]
         return None
 
-    def _clear(self, bay: int) -> bool:
+    def _clear(self, bay: int, but: _Riding | None = None) -> bool:
         center = self._s.bays[bay]
-        return all(abs(c.at - center) >= self._room(c) - 0.01 for c in self._cards)
+        return all(abs(c.at - center) >= self._room(c) - 0.01 for c in self._cards if c is not but)
+
+    def _gap(self) -> float:
+        """How far the last card must be before the next may land. In whole steps, see `bays`."""
+        return self._s.pitch * (2 if self._cards[-1].extra else 1)
 
     def _room(self, card: _Riding) -> float:
         return self._s.clear_of_pusher + card.extra
 
-    def _push_and_cross(self) -> bool:
-        """Everything the pushers can do while the belt stands here. False if that was nothing."""
-        s, pushed, moved = self._s, [], False
+    def _push_and_cross(self, may_pause: bool = True) -> None:
+        """Starts everything the pushers can do while the belt stands here. Doesn't wait for them."""
+        s = self._s
+        self._arrive()
         for bay, center in enumerate(s.bays):
-            coming = self._next_for(bay)
+            coming = None if bay in self._swinging else self._next_for(bay)
             if coming is None:
                 continue
             card, side = coming
+            taken = None
             if abs(card.at - center) <= s.push_tolerance:
                 if self._sides[bay] == side:
                     # Should not happen. Let it ride to "check me" and push nothing.
                     card.answer = Answer(CHECK_ME, "The pusher was on the wrong side.")
                     continue
+                if not self._clear(bay, but=card):
+                    card.answer = Answer(CHECK_ME, "Two stuck cards were too close to it.")
+                    continue
                 if self._over_full(card.answer.bin):
+                    if not may_pause:
+                        continue
                     self._hold(f"Empty bin {card.answer.bin}, then press Resume.", card.answer.bin)
-                pushed.append((card, side))
+                taken = card
             elif self._sides[bay] == side and self._clear(bay):
                 side = 1 - side
             else:
                 continue
             self._hw.start_pusher(bay, side)
             self._sides[bay] = side
-            moved = True
-        if moved:
-            self._wait(s.push_time)
-            self._finish_moves()
-        for card, _ in pushed:
-            self._cards.remove(card)
-            self._done(card, card.answer.bin)
-        return moved
+            self._swinging[bay] = (self._hw.now() + s.push_time, taken)
+
+    def _arrive(self) -> None:
+        for bay, (there_at, card) in list(self._swinging.items()):
+            if self._hw.now() < there_at:
+                continue
+            del self._swinging[bay]
+            if card:
+                self._cards.remove(card)
+                self._done(card, card.answer.bin)
 
     def _over_full(self, number: int) -> bool:
         return self.counts.get(number, 0) >= self._s.card.belt_bin_full
@@ -205,7 +224,7 @@ class BeltSorter(Side):
                 if ahead:
                     stops.append(max(ahead))
         if not self._empty and self._cards:
-            gap = s.pitch + self._cards[-1].extra - self._cards[-1].at
+            gap = self._gap() - self._cards[-1].at
             if gap > 0:
                 stops.append(gap)
         return max(0.0, min(stops)) if stops else 0.0
@@ -226,8 +245,7 @@ class BeltSorter(Side):
     def _may_feed(self) -> bool:
         if self._empty or not self._cards:
             return not self._empty
-        last = self._cards[-1]
-        return last.at >= self._s.pitch + last.extra - 0.01
+        return self._cards[-1].at >= self._gap() - 0.01
 
     def _raise_pile(self) -> bool:
         """Keeps the pile under the pick rolls. False when the hopper is empty.
@@ -251,6 +269,7 @@ class BeltSorter(Side):
 
         def feel() -> None:
             thickest[0] = max(thickest[0], self._nip())
+            self._push_and_cross(may_pause=False)
 
         seen = s.card_seen * s.card.thickness
         self._hw.start_rolls(s.feed_length)
@@ -279,6 +298,9 @@ class BeltSorter(Side):
 
     def _hold(self, reason: str | None = None, emptied: int | None = None) -> None:
         """Pauses with the cards where they are. The lift goes down, so that it is safe to load."""
+        while self._swinging:
+            self._tick()
+            self._arrive()
         self._lift = 0.0
         self._hw.start_lift(0.0)
         self._finish_moves()

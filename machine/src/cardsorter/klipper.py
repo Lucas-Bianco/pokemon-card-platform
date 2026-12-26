@@ -327,7 +327,7 @@ class KlipperBelt(_KlipperSide):
 
     def start_belt(self, distance: float) -> None:
         self._belt += distance
-        self._job(f"MANUAL_STEPPER STEPPER=belt MOVE={self._belt:.3f} SPEED={200 * self.speed:.0f}")
+        self._job(f"MANUAL_STEPPER STEPPER=belt MOVE={self._belt:.3f} SPEED={self._s.belt_speed * self.speed:.0f}")
 
     def start_rolls(self, distance: float) -> None:
         self._rolls += distance

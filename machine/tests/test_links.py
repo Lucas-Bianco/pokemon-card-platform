@@ -199,7 +199,7 @@ def test_halt_is_an_emergency_stop_and_lets_go_of_the_pushers():
     hw.start_belt(100.0)
     hw.start_belt(50.0)
     finish(hw)
-    assert any("STEPPER=belt MOVE=150.000 SPEED=100" in s for s in far.scripts)
+    assert any("STEPPER=belt MOVE=150.000 SPEED=150" in s for s in far.scripts)
     hw.halt("test")
     wait_for(lambda: "emergency_stop" in far.methods)
     assert pushers.did == ["off"]

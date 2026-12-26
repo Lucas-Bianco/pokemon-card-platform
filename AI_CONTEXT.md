@@ -1952,13 +1952,18 @@ patterns); the sorter asks when it would change the bin. First run: 20,323 of 20
 `machine/` (package `cardsorter`, no dependencies) runs the arm side and the belt side. **Simulator only: no
 real motor, sensor or camera has run it.** See `machine/README.md` for the files.
 
-- 143 tests. Pretend runs of 150 cards, 20 seeds per side, with and without 8% clinging or slipping cards:
+- 145 tests. Pretend runs of 150 cards, 20 seeds per side, with and without 8% clinging or slipping cards:
   no wrong bin, no lost card, nothing touched that shouldn't be. That tests the logic, not the hardware.
-- On paper at the simulator's assumed speeds: arm about 1,030 cards an hour, belt about 1,310. Not measured.
-- The belt stands still for every landing, photo and push, so positions never depend on timing. Pushing while
-  it moves is the obvious later speed gain. A hopper load is limited by the 56 mm lift (`hopper_holds`).
+- On paper at the simulator's assumed speeds: arm about 1,030 cards an hour, belt about 2,370 (1,310 before
+  the pushers were lined up with the cards). Not measured.
+- The belt stands still for every landing, photo and push, so positions never depend on timing. Feeding,
+  pushing and the photo share one stop: bays are whole steps of `pitch` (140 mm) apart, from 280 to 840 mm,
+  with 42 mm pushers and a 980 mm run at 300 mm/s. **The 3D design and shopping list still have the old belt**
+  (124 mm bays, 84 mm pushers, 820 mm). A hopper load is limited by the 56 mm lift (`hopper_holds`).
 - A pusher pushes away from its resting side and must cross back while its bay is clear.
-- Two cards at once are not sent to the app; they go to "check me".
+- Two cards at once are not sent to the app; they go to "check me". So does a card just ahead of them, because
+  its pusher could touch them.
+- One scan takes about 0.35 s on the PC (median, 31 saved photos, one at a time; slowest 1.6 s).
 - Klipper: `gcode_button` and `delayed_gcode` stop the board on a 12 V loss or a silent Pi program. A stop
   needs a firmware restart, homing, and Resume.
 - Known gap: when the app answers too late, it has recorded a bin but the card went to "check me".

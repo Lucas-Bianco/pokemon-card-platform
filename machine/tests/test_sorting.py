@@ -296,3 +296,17 @@ def test_belt_pauses_at_a_full_bin_and_no_bin_gets_more():
 def test_belt_refuses_sizes_that_would_crush_a_card():
     with pytest.raises(ValueError, match="too close together"):
         BeltSettings(pitch=124.0).check()
+
+
+def test_a_card_just_ahead_of_two_stuck_ones_is_not_pushed():
+    sent = cards(3, 1, 2, 4)
+    sent[1].clings = True
+    hw, _, control, sorter = belt(sent)
+    control.resume()
+    sorter.run()
+    assert hw.harm == []
+    assert hw.bins == {CHECK_ME: ["c0", "c1", "c2"], 4: ["c3"]}
+
+
+def test_belt_keeps_its_speed():
+    assert pretend("belt", 150)["seconds"] < 240

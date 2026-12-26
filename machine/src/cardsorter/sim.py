@@ -227,7 +227,7 @@ class SimBelt(SimMachine):
             self.harm.append("the belt moved during a push")
         if self.nip_reading() > 0.01:
             self.harm.append("the belt pulled on a card still in the rolls")
-        self._takes(distance / 200 + 0.2)
+        self._takes(distance / self.s.belt_speed + self.s.belt_speed / self.s.belt_accel)
         self._belt_until = self._until
         moved = [(names, at + distance) for names, at in self.on_belt]
         for names, at in moved:
