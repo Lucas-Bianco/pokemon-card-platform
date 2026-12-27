@@ -88,6 +88,9 @@ def test_subscribe_new_endpoint_inserts(seeded, client):
     "https://fcm.googleapis.com.evil.example/x", "https://evilpush.apple.com/x",
     "https://fcm.googleapis.com@evil.example/x", "https://evil.example\\@fcm.googleapis.com/x",
     "https://fcm.googleapis.com:8000/x", "https://evil.example/#.push.apple.com", "https://[bad", "",
+    "https://[::1%25.push.apple.com]/x", "https://[fe80::1%.push.apple.com]/x", "https://[::1%.push.apple.com]/",
+    "https://127.0.0.1%2f.push.apple.com/x", "https://127.0.0.1\\.push.apple.com/x", "https://web.push.apple.com/x\n",
+    "https://127.0.0.1?.push.apple.com/x", "https://127.0.0.1;.push.apple.com/x", "https://.push.apple.com/x",
 ])
 def test_an_address_that_is_not_a_push_service_is_refused(client, address):
     body = {"endpoint": address, "p256dh": "k", "auth": "a"}
