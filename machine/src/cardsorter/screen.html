@@ -114,7 +114,7 @@ function words(s) {
   if (s.state === "ready") return ["", "Ready", "Choose how to sort, load the feeders and check that the bins are empty."];
   if (s.state === "running") return s.pausing ? ["wait", "Pausing", "Finishing the cards in the trays."] : ["go", "Sorting", s.run.name];
   if (s.state === "finished") return ["", "Done", s.reason];
-  if (s.state === "paused") return ["wait", s.reason === "Paused." ? "Paused" : "Needs you", s.reason];
+  if (s.state === "paused") return s.reason === "Paused." ? ["wait", "Paused", "You can take bins out now. Put them back, press START, then Resume."] : ["wait", "Needs you", s.reason];
   return ["stop", "Stopped", s.reason];
 }
 
