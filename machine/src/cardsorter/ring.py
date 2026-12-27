@@ -377,6 +377,9 @@ class RingSorter(Side):
                 self._tick()
             if left is None:
                 self._stop(f"The card sensor of feeder {i + 1} doesn't answer.")
+        if loads:
+            # The sensor sits just outside the tray, so the card still has a few millimeters to go.
+            self._wait(self._s.clear_time)
 
     def _photograph(self) -> None:
         """While feeders and trays work: they are other trays than the ones under a camera."""

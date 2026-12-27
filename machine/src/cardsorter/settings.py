@@ -165,6 +165,7 @@ class RingSettings:
     settle_time: float = 0.05
     #: A loaded card has to be out of the rollers by then.
     leave_time_limit: float = 1.0
+    clear_time: float = 0.05
     misses_before_help: int = 3
     #: Stops in a row a bin's sensor must be covered. A falling card covers it for one.
     covered_stops: int = 3

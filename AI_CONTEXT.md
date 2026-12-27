@@ -1958,8 +1958,8 @@ code, **simulator only**; the arm and belt below are older designs.
   after "I emptied it" is pressed; a full bin that comes back empty stays with its pile.
 - **Trays:** a sensor per feeder must see an empty tray before a card is loaded. After any stop the first lap empties
   every tray into "check me".
-- **Speed in simulation** (1.3 s pick, no missed picks, 0.45 s to drop): 2,110 / 2,850 / 3,750 an hour with 1 / 2 / 4
-  feeders. With the 0.27 s drop that was assumed before: 2,170 / 3,110 / 4,140. Neither is measured.
+- **Speed in simulation** (1.3 s pick, no missed picks, 0.45 s to drop): 2,050 / 2,740 / 3,600 an hour with 1 / 2 / 4
+  feeders. With the 0.27 s drop that was assumed before: 2,110 / 2,960 / 4,000. Neither is measured.
 - **After the safety review (2026-12-27):** taking out any bin cuts motor power (reed loop); START on the machine, then
   Resume. "Pause" first finishes the cards in the trays, so do that before pulling a bin. The empty-tray sensor sits one
   place BEFORE its feeder, so a tray that opened there is skipped once. The ring only moves when the rollers are clear.
