@@ -4,12 +4,17 @@ from __future__ import annotations
 
 import argparse
 import random
+import threading
+import time
 
 from cardsorter.arm import ArmSorter
+from cardsorter.app import App, CardApp
 from cardsorter.belt import BeltSorter
 from cardsorter.control import Control, State
-from cardsorter.settings import CHECK_ME
-from cardsorter.sim import SimArm, SimBelt, SimBrain, SimCard
+from cardsorter.machine import Machine
+from cardsorter.screen import PORT, serve
+from cardsorter.settings import CHECK_ME, RingSettings
+from cardsorter.sim import SimArm, SimBelt, SimBrain, SimCard, SimRing
 
 
 def pretend(side: str, count: int, seed: int = 1, trouble: float = 0.0) -> dict:
@@ -58,13 +63,96 @@ def pretend(side: str, count: int, seed: int = 1, trouble: float = 0.0) -> dict:
     }
 
 
+class LiveRing(SimRing):
+    """The pretend ring at the speed of a clock, or `speed` times that."""
+
+    speed = 1.0
+
+    def sleep(self, seconds: float) -> None:
+        super().sleep(seconds)
+        self._behind = getattr(self, "_behind", 0.0) + seconds / self.speed
+        if self._behind > 0.03:
+            before = time.monotonic()
+            time.sleep(self._behind)
+            self._behind -= time.monotonic() - before
+
+
+class NoApp:
+    """Stands in for the card app, so that the screen can be tried alone."""
+
+    def setups(self) -> list[dict]:
+        return [
+            {"id": 1, "name": "By type", "piles": [
+                "Grass", "Fire", "Water", "Lightning", "Psychic", "Fighting", "Darkness", "Metal",
+                "Other Pokémon", "Trainers, energy"]},
+            {"id": 2, "name": "Keep or bulk", "piles": ["Keep", "Bulk"]},
+        ]
+
+    def start(self, setup_id: int) -> int:
+        return 1
+
+    def finish(self, run_id: int) -> None:
+        pass
+
+    def report(self, status: dict, messages: list[dict]) -> dict:
+        return {"heard": [m["id"] for m in messages]}
+
+
+def screen(args: argparse.Namespace) -> None:
+    app: App = CardApp(args.app) if args.app else NoApp()
+    rings: list[LiveRing] = []
+
+    def make(settings: RingSettings, run_id: int, piles: list[str]):
+        rng = random.Random(args.seed)
+        # Mostly one thing, so that bins fill up.
+        weights = [0.3, 8] + [1] * (len(piles) - 1)
+        loads = [
+            [
+                SimCard(f"feeder {f + 1} card {i + 1}", rng.choices(range(len(piles) + 1), weights)[0],
+                        clings=rng.random() < args.trouble, slips=rng.random() < args.trouble)
+                for i in range(args.cards // len(settings.feeders))
+            ]
+            for f in range(len(settings.feeders))
+        ]
+        ring = LiveRing(loads, settings)
+        ring.speed = args.speed
+        rings[:] = [ring]
+        return ring, SimBrain(ring, [c for load in loads for c in load])
+
+    settings = RingSettings(
+        feeders=(0, 4, 8, 12) if args.feeders == 4 else (0, 8), bin_holds=args.bin_holds
+    )
+    machine = Machine(app, make, settings, emptied=lambda number: rings[0].put_back(number))
+
+    def report() -> None:
+        while True:
+            machine.report()
+            time.sleep(2)
+
+    threading.Thread(target=machine.work, daemon=True).start()
+    threading.Thread(target=report, daemon=True).start()
+    server = serve(machine, args.port)
+    print(f"Pretend sorter. Its screen: http://localhost:{args.port}", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        machine.close()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="cardsorter", description=__doc__)
-    parser.add_argument("side", choices=["arm", "belt"])
+    parser.add_argument("side", choices=["screen", "arm", "belt"])
     parser.add_argument("--cards", type=int, default=100)
     parser.add_argument("--trouble", type=float, default=0.0, help="share of difficult cards, 0 to 1")
     parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--app", help="screen: the card app's address; made-up sorts without it")
+    parser.add_argument("--feeders", type=int, choices=[2, 4], default=2, help="screen only")
+    parser.add_argument("--bin-holds", type=int, help="screen: smaller bins, to see them fill")
+    parser.add_argument("--speed", type=float, default=1.0, help="screen: how many times real speed")
+    parser.add_argument("--port", type=int, default=PORT, help="screen only")
     args = parser.parse_args()
+    if args.side == "screen":
+        return screen(args)
     said = pretend(args.side, args.cards, args.seed, args.trouble)
     print(f"Pretend {args.side} side: {said['state']}. {said['reason']}")
     print(f"{said['cards']} cards in {said['seconds']:.0f} s, "

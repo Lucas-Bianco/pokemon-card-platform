@@ -390,7 +390,7 @@ def test_a_photo_name_the_app_did_not_make_is_never_opened(client, database, tmp
         [{"name": " "}],
         [{"name": "x", "min_price": 5, "max_price": 5}],
         [{"name": "x", "types": ["Lava"]}],
-        [{"name": "x"}] * 11,
+        [{"name": "x"}] * 16,
     ],
 )
 def test_impossible_setups_are_refused(client, bad):

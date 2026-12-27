@@ -1947,6 +1947,27 @@ Base Set is skipped on purpose. `other_market` is the dearest other version with
 patterns); the sorter asks when it would change the bin. First run: 20,323 of 20,776 cards priced, and all
 70 prices that could be compared with TCGdex agreed (within 15% or 10 cents).
 
+## The card sorter: tray ring, full bins, screen, phone alerts (2026-12-26)
+
+The design changed to a **tray ring** (16 trays, 15 bins and "check me", 2 or 4 feeders). `machine/` has its control
+code, **simulator only**; the arm and belt below are older designs.
+
+- **Full bins** (`machine/.../bins.py`): full by count OR by a sensor covered for 3 stops. The pile then moves to a
+  free bin, first one without a pile, then one of a pile that had no card yet. No bin left: finish the trays, stop
+  feeding, pause, tell the phone. `spill` sends the rest to "check me" instead. A bin goes to another pile only
+  after "I emptied it" is pressed; a full bin that comes back empty stays with its pile.
+- **Trays:** a sensor per feeder must see an empty tray before a card is loaded. After any stop the first lap empties
+  every tray into "check me".
+- **Speed in simulation** (1.3 s pick, no missed picks): 2,230 / 3,210 / 4,490 an hour with 1 / 2 / 4 feeders.
+- **Screen:** the machine serves its own page on port 8020, localhost only, so it works without the app.
+- **App:** the machine posts to `/sorter/machine` every 2 s; status is in memory only. More > Sort cards shows it. The app
+  can pause but **never start** the machine: that takes a person standing there.
+- **Phone alerts:** web push never showed anything before, because the service worker had no `push` handler. It is
+  `frontend/public/push-sw.js` now. Sending needs VAPID keys in `.env` (`cardplatform gen-vapid`); none are set yet.
+  "Send a test" is in Settings. Messages carry an id, so a resend rings once.
+- `MAX_BINS` is 15.
+- Not written: motor, sensor and camera drivers; bin counts do not survive a restart of the machine program.
+
 ## The card sorter, machine side (2026-12-26)
 
 `machine/` (package `cardsorter`, no dependencies) runs the arm side and the belt side. **Simulator only: no

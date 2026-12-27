@@ -6,6 +6,7 @@ import {
   getWatches,
   patchWatch,
   subscribePush,
+  testPush,
   unsubscribePush,
 } from "../api/client";
 import type { Watch } from "../api/types";
@@ -118,6 +119,14 @@ export default function More() {
     }
   }
 
+  async function tryPush() {
+    const sent = await testPush().catch(() => false);
+    setPush({
+      status: "enabled",
+      message: sent ? "Sent. It should show up in a few seconds." : "The test was not sent. Turn alerts off and on again.",
+    });
+  }
+
   async function enablePush() {
     setPush({ status: "enabling" });
     try {
@@ -134,7 +143,7 @@ export default function More() {
       if (!vapid) {
         setPush({
           status: "error",
-          message: "Push not configured on the server (set CARDPLATFORM_VAPID_* and run gen-vapid).",
+          message: "Alerts are not set up on your computer yet.",
         });
         return;
       }
@@ -222,37 +231,30 @@ export default function More() {
 
       <h2>Notifications</h2>
 
-      {/* Push — queries the VAPID endpoint; honest about unconfigured. */}
       <div className="channel-card">
         <div className="channel-head">
-          <strong>Push</strong>
+          <strong>Alerts on this device</strong>
           {push.status === "enabled" ? (
-            <span className="channel-on">Enabled</span>
-          ) : push.status === "enabling" ? (
-            <span className="muted small">Enabling…</span>
-          ) : push.status === "disabling" ? (
-            <span className="muted small">Turning off…</span>
+            <span className="channel-on">On</span>
+          ) : push.status === "enabling" || push.status === "disabling" ? (
+            <span className="muted small">One moment…</span>
           ) : (
             <span className="channel-off">Off</span>
           )}
         </div>
-        {push.status === "enabled" ? (
-          <p className="muted small">You'll receive push notifications for fired alerts.</p>
-        ) : push.status === "error" && push.message ? (
-          <p className="error small">{push.message}</p>
-        ) : (
-          <p className="muted small">
-            Get pinged in-browser or on your installed PWA when an alert fires.
-          </p>
+        <p className="muted small">
+          When a card reaches your price, and when the sorting machine is done, has a full bin or needs you.
+        </p>
+        {push.message && (
+          <p className={push.status === "error" ? "error small" : "small"} role="status">{push.message}</p>
         )}
         {push.status === "enabled" ? (
-          <button className="link" onClick={() => void disablePush()}>
-            Disable push
-          </button>
+          <div className="channel-actions">
+            <button className="link" onClick={() => void tryPush()}>Send a test</button>
+            <button className="link" onClick={() => void disablePush()}>Turn off</button>
+          </div>
         ) : push.status === "enabling" || push.status === "disabling" ? null : (
-          <button className="link" onClick={() => void enablePush()}>
-            Enable push
-          </button>
+          <button className="link" onClick={() => void enablePush()}>Turn on</button>
         )}
       </div>
 

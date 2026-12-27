@@ -14,7 +14,7 @@ export default defineConfig({
       registerType: "autoUpdate",
       manifest: false, // supplied by public/manifest.webmanifest
       // The default leaves the bundled font out, so an offline launch would lose it.
-      workbox: { globPatterns: ["**/*.{js,css,html,woff2}"] },
+      workbox: { globPatterns: ["**/*.{js,css,html,woff2}"], importScripts: ["push-sw.js"] },
     }),
   ],
   server: {

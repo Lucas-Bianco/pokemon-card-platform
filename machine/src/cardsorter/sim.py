@@ -1,4 +1,4 @@
-"""A pretend machine for both sides. It keeps its own truth about where every card is.
+"""A pretend machine. It keeps its own truth about where every card is.
 
 The sorting code only sees what the real sensors would show. `harm` lists everything that could have
 hurt a card or the machine, such as a pusher touching a card it wasn't aimed at.
@@ -9,7 +9,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from cardsorter.brain import Answer
-from cardsorter.settings import CHECK_ME, ArmSettings, BeltSettings
+from cardsorter.hardware import Pick
+from cardsorter.settings import CHECK_ME, ArmSettings, BeltSettings, RingSettings
 
 
 @dataclass
@@ -313,3 +314,140 @@ class SimBelt(SimMachine):
         self._settle_rolls()
         here = [names for names, at in self.on_belt if at == 0]
         return (here[0][0] if here and self.camera_sees else "").encode()
+
+
+class SimRing(SimMachine):
+    """`piles[0][0]` is the top card of the first feeder. `bins` goes by bin number, as on the labels."""
+
+    #: One step, starting and stopping gently, and one pick. Both are guesses.
+    step_time = 0.61
+    pick_time = 1.3
+
+    def __init__(self, piles: list[list[SimCard]], settings: RingSettings | None = None) -> None:
+        super().__init__([c for pile in piles for c in pile])
+        self.s = settings or RingSettings()
+        self.piles = [list(p) for p in piles]
+        self.number_at = {place: n for n, place in self.s.place_of.items()}
+        self.trays: list[list[str]] = [[] for _ in range(self.s.places)]
+        self.open = [False] * self.s.places
+        self.moved = 0
+        self.held: dict[int, list[SimCard]] = {}
+        self._picks: dict[int, tuple[float, Pick]] = {}
+        self._still_until = self._step_until = 0.0
+        self.out: set[int] = set()
+        self.dead: set[str] = set()
+        #: Trays that keep their card this many more times.
+        self.sticky: dict[int, int] = {}
+        #: Cards a bin really has room for, and how many reach its sensor.
+        self.level, self.brim = self.s.bin_full, int(self.s.bin_full * 4 / 3)
+        #: Bins whose sensor shows a card that stands up.
+        self.standing: set[int] = set()
+        self.camera_sees = True
+        self.fullest = 0
+
+    def start_home(self) -> None:
+        for i, cards in self.held.items():
+            self.piles[i] = cards + self.piles[i]
+        self.held, self._picks = {}, {}
+        self._takes(2.0)
+
+    def _tray(self, place: int) -> int:
+        return (place - self.moved) % self.s.places
+
+    def start_step(self) -> None:
+        if self._now < self._still_until - 1e-9:
+            self.harm.append("the ring moved while a card was dropping or loading")
+        self.moved += 1
+        for f in self.s.feeders:
+            self.open[self._tray(f)] = False
+        self._takes(self.step_time)
+        self._step_until = self._until
+
+    def _still(self, seconds: float) -> None:
+        if self._now < self._step_until - 1e-9:
+            self.harm.append("a card dropped or loaded while the ring moved")
+        self._takes(seconds)
+        self._still_until = max(self._still_until, self._now + seconds)
+
+    def start_pick(self, feeder: int) -> None:
+        if feeder in self.held:
+            self.harm.append("a feeder picked with a card in its hand")
+        pile = self.piles[feeder]
+        if not pile:
+            self._picks[feeder] = (self._now + 0.3, Pick.EMPTY)
+            return
+        if pile[0].slips:
+            pile[0].slips = False
+            self._picks[feeder] = (self._now + self.pick_time, Pick.MISSED)
+            return
+        take = 2 if pile[0].clings and len(pile) > 1 else 1
+        self.held[feeder], self.piles[feeder] = pile[:take], pile[take:]
+        self._picks[feeder] = (self._now + self.pick_time, Pick.TWO if take == 2 else Pick.ONE)
+
+    def picked(self, feeder: int) -> Pick | None:
+        if "suction" in self.dead:
+            return None
+        ready, said = self._picks[feeder]
+        return said if self._now >= ready else Pick.BUSY
+
+    def start_load(self, feeder: int) -> None:
+        self._still(0.25)
+        cards = [c.name for c in self.held.pop(feeder)]
+        place = self.s.feeders[feeder]
+        tray = self._tray(place)
+        if self.trays[tray]:
+            self.harm.append("a card was loaded on top of another")
+        if self.open[tray]:
+            self.harm.append("a card was loaded in an open tray")
+        self.trays[tray] += cards
+
+    def tray_empty(self, feeder: int) -> bool | None:
+        if "tray" in self.dead:
+            return None
+        return not self.trays[self._tray(self.s.feeders[feeder])]
+
+    def photo_at(self, feeder: int) -> bytes:
+        if self._now < self._step_until + 0.04:
+            self.harm.append("a photo was taken before the ring stood still")
+        names = self.trays[self._tray(self.s.feeders[feeder] + 1)]
+        return (names[-1] if names and self.camera_sees else "").encode()
+
+    def start_drop(self, place: int) -> None:
+        self._still(0.25)
+        tray, number = self._tray(place), self.number_at[place]
+        if self.sticky.get(tray) and self.trays[tray]:
+            self.sticky[tray] -= 1
+            return
+        self.open[tray] = True
+        names, self.trays[tray] = self.trays[tray], []
+        if names and number in self.out:
+            self.harm.append(f"dropped {names} where no bin was")
+        self._drop(number, names)
+        self.fullest = max(self.fullest, len(self.bins[number]))
+        if len(self.bins[number]) > self.brim:
+            self.harm.append(f"bin {number} ran over")
+
+    def bin_covered(self, place: int) -> bool | None:
+        if "level" in self.dead:
+            return None
+        number = self.number_at[place]
+        if number in self.out:
+            return False
+        return number in self.standing or (
+            "level stuck" not in self.dead and len(self.bins.get(number, [])) >= self.level
+        )
+
+    def bin_there(self, place: int) -> bool | None:
+        return None if "switch" in self.dead else self.number_at[place] not in self.out
+
+    # -- what a person does -----------------------------------------------------
+
+    def take_out(self, number: int) -> list[str]:
+        self.out.add(number)
+        return self.bins.pop(number, [])
+
+    def put_back(self, number: int, emptied: bool = True) -> None:
+        if emptied:
+            self.bins[number] = []
+            self.standing.discard(number)
+        self.out.discard(number)

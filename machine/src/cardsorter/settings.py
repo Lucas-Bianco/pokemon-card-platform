@@ -19,12 +19,14 @@ class CardKind:
     #: Cards a bin takes before somebody has to empty it.
     arm_bin_full: int
     belt_bin_full: int
+    #: The tray ring's bins are 250 mm deep. This is three quarters of that.
+    ring_bin_full: int
 
 
 KINDS = {
-    "raw": CardKind(weight=1.8, thickness=0.32, arm_bin_full=100, belt_bin_full=25),
-    "sleeved": CardKind(weight=2.4, thickness=0.45, arm_bin_full=60, belt_bin_full=15),
-    "toploader": CardKind(weight=11.0, thickness=1.9, arm_bin_full=20, belt_bin_full=10),
+    "raw": CardKind(weight=1.8, thickness=0.312, arm_bin_full=100, belt_bin_full=25, ring_bin_full=600),
+    "sleeved": CardKind(weight=2.4, thickness=0.396, arm_bin_full=60, belt_bin_full=15, ring_bin_full=470),
+    "toploader": CardKind(weight=11.0, thickness=1.45, arm_bin_full=20, belt_bin_full=10, ring_bin_full=130),
 }
 
 
@@ -138,3 +140,60 @@ class BeltSettings:
     def hopper_holds(self) -> int:
         """More cards than this and the lift ends before the pile does."""
         return int((self.lift_top + self.pile_low) / self.card.thickness)
+
+
+@dataclass(frozen=True)
+class RingSettings:
+    """Trays on a ring that moves one place at a time, over bins that stand still."""
+
+    kind: str = "raw"
+    places: int = 16
+    #: Where feeders are fitted. Four fit; the machine starts with two.
+    feeders: tuple[int, ...] = (0, 8)
+    #: Bins behind these places are awkward to reach, fitted or not. They get the last numbers.
+    feeder_places: tuple[int, ...] = (0, 4, 8, 12)
+    check_place: int = 15
+
+    #: The place in front of the screen. The picture on it is turned to match.
+    front_place: float = 14.0
+    #: Cards a bin takes. None is what the card kind says.
+    bin_holds: int | None = None
+
+    drop_time: float = 0.27
+    load_time: float = 0.27
+    settle_time: float = 0.05
+    misses_before_help: int = 3
+    #: Stops in a row a bin's sensor must be covered. A falling card covers it for one.
+    covered_stops: int = 3
+    #: A bin has to be back this long before it counts.
+    back_for: float = 0.5
+    #: Cards that may wait in trays for a bin somebody took out, and for how long.
+    wait_for_bin_cards: int = 6
+    wait_for_bin: float = 120.0
+    #: Send cards without a bin to "check me" instead of stopping.
+    spill: bool = False
+
+    answer_time: float = 8.0
+    move_time_limit: float = 5.0
+    pick_time_limit: float = 10.0
+
+    @property
+    def card(self) -> CardKind:
+        return KINDS[self.kind]
+
+    @property
+    def bin_full(self) -> int:
+        return self.bin_holds or self.card.ring_bin_full
+
+    @property
+    def place_of(self) -> dict[int, int]:
+        """Bin number to place on the ring. The easy ones to reach come first."""
+        rest = [p for p in range(self.places) if p != self.check_place]
+        rest.sort(key=lambda p: (p in self.feeder_places, p))
+        return {CHECK_ME: self.check_place} | {n: p for n, p in enumerate(rest, start=1)}
+
+    def check(self) -> None:
+        if not self.feeders or not set(self.feeders) <= set(self.feeder_places):
+            raise ValueError("feeders only fit at the feeder places")
+        if self.check_place in self.feeder_places:
+            raise ValueError("check me would be behind a feeder")

@@ -1,0 +1,396 @@
+"""The tray ring: feeders lay cards in trays, and each tray opens above its card's bin.
+
+The ring moves one place and stands still. During a stop, trays above the right bin open, feeders fill
+empty trays, and cameras photograph what was loaded one stop earlier. A card whose answer is late, or
+whose bin is out, just goes round again.
+"""
+
+from __future__ import annotations
+
+from collections import deque
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from cardsorter.bins import Bins, Nowhere
+from cardsorter.brain import Answer, Brain, Question
+from cardsorter.control import Control
+from cardsorter.hardware import Pick, RingHardware
+from cardsorter.settings import CHECK_ME, RingSettings
+from cardsorter.side import HOME_TIME, Side, Sorted
+
+
+@dataclass
+class _Card:
+    question: Question | None = None
+    answer: Answer | None = None
+    asked_at: float = 0.0
+
+
+@dataclass
+class _Tray:
+    card: _Card | None = None
+    open: bool = False
+    #: Times it kept a card it should have dropped.
+    stuck: int = 0
+
+
+@dataclass
+class _Feeder:
+    place: int
+    #: BUSY while it lifts a card, ONE or TWO while it holds one, None while it does nothing.
+    hand: Pick | None = None
+    since: float = 0.0
+    misses: int = 0
+    empty: bool = False
+
+
+class RingSorter(Side):
+    def __init__(
+        self,
+        hw: RingHardware,
+        brain: Brain,
+        control: Control,
+        names: list[str],
+        settings: RingSettings | None = None,
+        log: Callable[[Sorted], None] | None = None,
+        tell: Callable[[str, bool], None] | None = None,
+    ) -> None:
+        """`tell` gets messages for the owner, and whether the machine waits for them."""
+        super().__init__(hw, control, log)
+        self._hw: RingHardware = hw
+        self._brain = brain
+        self._s = s = settings or RingSettings()
+        s.check()
+        self.move_time_limit, self.answer_time = s.move_time_limit, s.answer_time
+        self._place_of = s.place_of
+        if len(names) >= len(self._place_of):
+            raise ValueError(f"this machine has {len(self._place_of) - 1} bins, and one for check me")
+        self._tell = tell or (lambda text, urgent: None)
+        self.bins = Bins(
+            list(self._place_of), names, s.bin_full, spill=s.spill,
+            covered_stops=s.covered_stops, back_for=s.back_for, tell=lambda text: self._tell(text, False),
+        )
+        self.feeders = [_Feeder(place) for place in s.feeders]
+        self._trays: list[_Tray] = []
+        self._moved = 0
+        self._no_card = 0
+        self._waiting_since: float | None = None
+        self.done_at: deque[float] = deque(maxlen=60)
+        self._asks: deque[tuple[str, int]] = deque()
+        #: Cards that went to check me, wherever its pile is now.
+        self.checked = 0
+        self._photos: list[tuple[int, _Tray]] = []
+        self._photos_from = 0.0
+
+    @property
+    def total(self) -> int:
+        return sum(list(self.counts.values()))
+
+    # -- from the screen, on another thread --------------------------------------
+
+    def ask(self, what: str, number: int) -> None:
+        """"emptied" or "kept" with a bin number, or "refilled" with a feeder."""
+        self._asks.append((what, number))
+
+    def _do_asks(self) -> None:
+        while self._asks:
+            what, number = self._asks.popleft()
+            if what == "refilled" and 0 <= number < len(self.feeders):
+                self.feeders[number].empty = False
+            elif number not in self.bins.bins:
+                continue
+            elif what == "kept":
+                self.bins.not_emptied(number)
+            elif what == "emptied" and not self.bins.emptied(
+                number, self._hw.bin_covered(self._place_of[number]) is not False
+            ):
+                self._tell(f"{self.bins.label(number)} still looks full. Look for a card standing up.", False)
+
+    def idle(self) -> None:
+        """While it is stopped or finished: that is when people empty bins. Moves nothing."""
+        for number, place in self._place_of.items():
+            there, covered = self._hw.bin_there(place), self._hw.bin_covered(place)
+            if there is not None and covered is not None:
+                self.bins.present(number, there, covered, self._hw.now())
+        self._do_asks()
+        self._hw.sleep(0.05)
+
+    # -- sensors --------------------------------------------------------------
+
+    def _tick(self) -> None:
+        self._look_for_bins()
+        self._do_asks()
+        self._photograph()
+        super()._tick()
+
+    def _covered(self, number: int) -> bool:
+        covered = self._hw.bin_covered(self._place_of[number])
+        if covered is None:
+            self._stop(f"The sensor of {self.bins.label(number)} doesn't answer.")
+        return covered
+
+    def _look_for_bins(self) -> None:
+        for number, place in self._place_of.items():
+            there = self._hw.bin_there(place)
+            if there is None:
+                self._stop(f"The switch of {self.bins.label(number)} doesn't answer.")
+            if not there or not self.bins.bins[number].there:
+                self.bins.present(number, there, self._covered(number), self._hw.now())
+
+    # -- one run --------------------------------------------------------------
+
+    def _work(self) -> None:
+        left = sum(t.card is not None for t in self._trays)
+        self._trays, self._photos = [_Tray() for _ in range(self._s.places)], []
+        self._moved, self._no_card, self._waiting_since = 0, 0, None
+        self._start_feeders()
+        self._look_for_bins()
+        self._hw.start_home()
+        self._finish_moves(limit=HOME_TIME)
+        self._clear_trays()
+        self.checked += left
+        for _ in range(left):
+            self.bins.dropped(CHECK_ME)
+            self._count(Sorted("", CHECK_ME, CHECK_ME, "It was in a tray when the machine stopped."))
+        while True:
+            if self.control.pause_wanted:
+                self._hold()
+            self._read_answers()
+            self._drop_load_and_photograph()
+            if self._finished():
+                break
+            if not self._wait_for_a_bin():
+                self._step()
+        text = f"Done. {self.total:,} cards sorted, {self.checked:,} in Check me."
+        self.control.finish(text)
+        self._tell(text, True)
+        self._hw.rest()
+
+    def _finished(self) -> bool:
+        return all(f.empty and f.hand is None for f in self.feeders) and not any(
+            t.card for t in self._trays
+        )
+
+    def _clear_trays(self) -> None:
+        """After a stop nobody knows what is in the trays, so whatever it is goes to check me."""
+        for _ in range(self._s.places):
+            self._need_check_me()
+            self._hw.start_drop(self._s.check_place)
+            self._wait(self._s.drop_time)
+            self._finish_moves()
+            self._at(self._s.check_place).open = True
+            self._step(look=False)
+
+    def _need_check_me(self) -> None:
+        while not self.bins.bins[CHECK_ME].there or self._covered(CHECK_ME):
+            self._hold("Empty Check me and put it back, then press Resume.")
+
+    def _hold(self, reason: str | None = None) -> None:
+        if reason:
+            self._tell(reason, True)
+        self._pause(reason)
+        # A bin pushed in just before Resume was pressed still has to count as back.
+        self._wait(self._s.back_for + 0.1)
+        now = self._hw.now()
+        for tray in self._trays:
+            if tray.card:
+                tray.card.asked_at = now
+        self._waiting_since = None
+        for feeder in self.feeders:
+            feeder.empty, feeder.misses = False, 0
+
+    def _halt(self, reason: str) -> None:
+        super()._halt(reason)
+        self._tell(reason, True)
+
+    # -- the ring ---------------------------------------------------------------
+
+    def _at(self, place: int) -> _Tray:
+        return self._trays[(place - self._moved) % self._s.places]
+
+    def _step(self, look: bool = True) -> None:
+        self._hw.start_step()
+        self._finish_moves()
+        self._moved += 1
+        for feeder in self.feeders:
+            self._at(feeder.place).open = False
+            if look:
+                self._check_tray(feeder)
+
+    def _check_tray(self, feeder: _Feeder) -> None:
+        tray = self._at(feeder.place)
+        empty = self._hw.tray_empty(self.feeders.index(feeder))
+        if empty is None:
+            self._stop("The sensor that looks into the trays doesn't answer.")
+        if tray.card and empty:
+            self._stop("A card fell out of its tray. Look for it, then press Resume.")
+        if tray.card is None and not empty:
+            tray.stuck += 1
+            tray.card = _Card(answer=Answer(CHECK_ME, "A tray didn't let go of it."))
+            if tray.stuck >= 2:
+                tray.stuck = 0
+                self._hold("A tray doesn't open well. Look at the one by the feeder, then press Resume.")
+
+    # -- answers ------------------------------------------------------------------
+
+    def _read_answers(self) -> None:
+        for tray in self._trays:
+            card = tray.card
+            if card is None or card.answer or card.question is None:
+                continue
+            card.answer = card.question.answer()
+            if card.answer is None and card.question.lost():
+                self._hold("Lost touch with the card app. Check it, then press Resume.")
+                card.question.again()
+                card.asked_at = self._hw.now()
+            elif card.answer is None and self._hw.now() - card.asked_at > self._s.answer_time:
+                card.answer = Answer(CHECK_ME, "The app took too long.")
+            elif card.answer and card.answer.bin > len(self.bins.names):
+                card.answer = Answer(CHECK_ME, "The app named a pile this run doesn't have.")
+            elif card.answer and card.answer.empty:
+                self._no_card += 1
+                if self._no_card >= self._s.misses_before_help:
+                    self._no_card = 0
+                    self._hold("The camera sees no cards. Check its light and lens, then press Resume.")
+            elif card.answer:
+                self._no_card = 0
+
+    def _waiting(self) -> tuple[list[int], list[int]]:
+        """Piles of cards that cannot be dropped anywhere now: no bin left, and bin taken out."""
+        none, out = [], []
+        for tray in self._trays:
+            if tray.card and tray.card.answer:
+                found = self.bins.bin_for(tray.card.answer.bin)
+                if found is Nowhere.NO_BIN:
+                    none.append(tray.card.answer.bin)
+                elif found is Nowhere.OUT:
+                    out.append(tray.card.answer.bin)
+        return none, out
+
+    def _may_feed(self) -> bool:
+        none, out = self._waiting()
+        return not none and len(out) < self._s.wait_for_bin_cards and not self.control.pause_wanted
+
+    def _wait_for_a_bin(self) -> bool:
+        """Once only cards without a bin are left. True when time was spent waiting."""
+        none, out = self._waiting()
+        others = sum(t.card is not None for t in self._trays) - len(none) - len(out)
+        if others or not (none or len(out) >= self._s.wait_for_bin_cards or (out and self._idle())):
+            self._waiting_since = None
+            return False
+        if none:
+            pile = self.bins.name(none[0])
+            self._hold(f"No bin left for {pile}. Empty a bin, put it back, then press Resume.")
+            return True
+        now = self._hw.now()
+        self._waiting_since = now if self._waiting_since is None else self._waiting_since
+        if now - self._waiting_since > self._s.wait_for_bin:
+            self._hold(f"The bin for {self.bins.name(out[0])} is out. Put it back, then press Resume.")
+        else:
+            self._tick()
+        return True
+
+    def _idle(self) -> bool:
+        return all(f.empty and f.hand is None for f in self.feeders)
+
+    # -- one stop -----------------------------------------------------------------
+
+    def _drop_load_and_photograph(self) -> None:
+        drops: list[tuple[_Tray, int]] = []
+        started = self._hw.now()
+        for number, place in self._place_of.items():
+            tray = self._at(place)
+            if tray.card and tray.card.answer and self.bins.bin_for(tray.card.answer.bin) == number:
+                self._hw.start_drop(place)
+                drops.append((tray, number))
+        self._photos = [
+            (i, tray)
+            for i, f in enumerate(self.feeders)
+            if (tray := self._at((f.place + 1) % self._s.places)).card
+            and tray.card.question is None
+            and tray.card.answer is None
+        ]
+        self._photos_from = started + self._s.settle_time
+        loads = self._load()
+        loading = self._hw.now()
+        still = [started + self._s.drop_time] * bool(drops) + [loading + self._s.load_time] * bool(loads)
+        self._wait(max(still, default=0.0) - loading)
+        while self._photos:
+            self._tick()
+        self._finish_moves()
+        for tray, number in drops:
+            card, tray.card, tray.open = tray.card, None, True
+            self.bins.dropped(number)
+            self.done_at.append(self._hw.now())
+            self.checked += number == CHECK_ME or card.answer.bin == CHECK_ME
+            self._count(
+                Sorted(
+                    card.question.photo_id if card.question else "",
+                    number, card.answer.bin, card.answer.reason,
+                )
+            )
+        for feeder in loads:
+            two = feeder.hand is Pick.TWO
+            self._at(feeder.place).card = _Card(
+                answer=Answer(CHECK_ME, "Two cards came out together.") if two else None
+            )
+            feeder.hand = None
+        for number in self.bins.bins:
+            self.bins.sense(number, self._covered(number))
+        self._pick()
+
+    def _photograph(self) -> None:
+        """While feeders and trays work: they are other trays than the ones under a camera."""
+        if self._photos and self._hw.now() >= self._photos_from:
+            photos, self._photos = self._photos, []
+            for i, tray in photos:
+                tray.card.question = self._brain.ask(self._hw.photo_at(i))
+                tray.card.asked_at = self._hw.now()
+
+    def _start_feeders(self) -> None:
+        for f in self.feeders:
+            f.hand, f.misses, f.empty = None, 0, False
+
+    def _pick(self) -> None:
+        """Lets idle feeders lift the next card, and looks how the others are doing."""
+        for i, f in enumerate(self.feeders):
+            if f.hand is Pick.BUSY:
+                said = self._hw.picked(i)
+                if said is None:
+                    self._stop(f"The suction sensor of feeder {i + 1} doesn't answer.")
+                if said is Pick.BUSY:
+                    if self._hw.now() - f.since > self._s.pick_time_limit:
+                        self._stop(f"Feeder {i + 1} got stuck while lifting a card.")
+                elif said is Pick.MISSED:
+                    f.hand, f.misses = None, f.misses + 1
+                    if f.misses >= self._s.misses_before_help:
+                        self._hold(
+                            f"Feeder {i + 1} can't pick up a card. Straighten the pile, then press Resume."
+                        )
+                elif said is Pick.EMPTY:
+                    f.hand, f.empty = None, True
+                    if not all(x.empty for x in self.feeders):
+                        self._tell(f"Feeder {i + 1} is empty. The others keep going.", False)
+                else:
+                    f.hand, f.misses = said, 0
+            if f.hand is None and not f.empty and self._may_feed():
+                self._hw.start_pick(i)
+                f.hand, f.since = Pick.BUSY, self._hw.now()
+
+    def _load(self) -> list[_Feeder]:
+        """Waits for the first feeder that could fill its tray, and lets every ready one do it."""
+        while True:
+            self._pick()
+            if not self._may_feed():
+                return []
+            could = [
+                f for f in self.feeders
+                if f.hand is not None and not (t := self._at(f.place)).card and not t.open
+            ]
+            ready = [f for f in could if f.hand is not Pick.BUSY]
+            if ready or not could:
+                break
+            self._tick()
+        for f in ready:
+            self._hw.start_load(self.feeders.index(f))
+        return ready

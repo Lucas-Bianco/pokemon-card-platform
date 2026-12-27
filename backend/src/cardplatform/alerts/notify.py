@@ -111,6 +111,32 @@ class NotificationService:
         except Exception:
             log.warning("push payload/claims build failed for event id=%s", getattr(event, "id", None), exc_info=True)
             return
+        if self._push_all(subs, payload, vapid_claims):
+            event.delivered_push = True
+
+    def push(self, title: str, body: str, *, tag: str | None = None, urgent: bool = False) -> bool:
+        """A message to every subscribed phone that is not an AlertEvent. NEVER raises.
+
+        A phone shows only the newest message with the same `tag`. Commits, because a phone
+        that is gone is taken off the list.
+        """
+        s = self.settings
+        if not (s.vapid_public_key and s.vapid_private_key):
+            return False
+        try:
+            subs = self.session.query(PushSubscription).all()
+            payload = json.dumps({"title": title, "body": body, "tag": tag, "urgent": urgent})
+            sent = self._push_all(subs, payload, {"sub": s.vapid_subject or "mailto:noreply@example.com"})
+            self.session.commit()
+            return sent
+        except Exception:
+            log.warning("push failed unexpectedly", exc_info=True)
+            self.session.rollback()
+            return False
+
+    def _push_all(self, subs, payload: str, vapid_claims: dict) -> bool:
+        """Whether at least one phone took it."""
+        s = self.settings
         any_success = False
         for sub in subs:
             try:
@@ -121,7 +147,9 @@ class NotificationService:
                     },
                     data=payload,
                     vapid_private_key=s.vapid_private_key,
-                    vapid_claims=vapid_claims,
+                    # webpush writes the address of the push service into these.
+                    vapid_claims=dict(vapid_claims),
+                    timeout=10,
                 )
                 any_success = True
             except WebPushException as exc:
@@ -139,8 +167,7 @@ class NotificationService:
                     log.warning("webpush failed for subscription id=%s (status=%s): %s", sub.id, status, exc)
             except Exception:
                 log.warning("webpush failed for subscription id=%s", getattr(sub, "id", None), exc_info=True)
-        if any_success:
-            event.delivered_push = True
+        return any_success
 
     # ---------------------------------------------------------------- email
 

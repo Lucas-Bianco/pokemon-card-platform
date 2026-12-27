@@ -1,7 +1,7 @@
 [project]
 name = "cardsorter"
 version = "0.1.0"
-description = "Moves the card sorter: the arm side and the belt side"
+description = "Moves the card sorter and shows its screen"
 requires-python = ">=3.11"
 dependencies = []
 
@@ -14,6 +14,9 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+cardsorter = ["screen.html", "archivo.woff2"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

@@ -769,6 +769,12 @@ export async function subscribePush(
   return expectJson<{ id: number }>(response);
 }
 
+/** Whether at least one device took it. */
+export async function testPush(): Promise<boolean> {
+  const response = await fetch(`${BASE}/push/test`, { method: "POST" });
+  return response.ok && ((await response.json()) as { sent: boolean }).sent;
+}
+
 export async function unsubscribePush(endpoint: string): Promise<void> {
   const params = new URLSearchParams({ endpoint });
   const response = await fetch(`${BASE}/push/subscribe?${params}`, {

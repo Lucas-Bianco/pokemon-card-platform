@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -94,3 +95,54 @@ class RunOut(BaseModel):
 
 class RunDetailOut(RunOut):
     cards: list[SortedCardOut]
+
+
+# -- the machine -------------------------------------------------------------
+
+
+class MachineRun(BaseModel):
+    id: int
+    name: str = Field(max_length=60)
+    kind: str = Field(max_length=20)
+
+
+class MachineBin(BaseModel):
+    number: int
+    #: None is a free bin; 0 is "check me". Several bins can hold one pile.
+    pile: int | None
+    pile_name: str | None = Field(max_length=60)
+    count: int
+    holds: int
+    full: bool
+    there: bool
+    ask: bool
+
+
+class MachineStatus(BaseModel):
+    """What the machine says about itself. Anything else it sends is ignored."""
+
+    state: Literal["ready", "running", "paused", "stopped", "finished"]
+    reason: str = Field(max_length=300)
+    pausing: bool = False
+    run: MachineRun | None
+    cards: int
+    check_me: int
+    per_hour: int | None
+    bins: list[MachineBin] = Field(max_length=64)
+
+
+class MachineMessage(BaseModel):
+    id: str = Field(min_length=1, max_length=64)
+    text: str = Field(min_length=1, max_length=300)
+    #: The machine waits for a person, or is done.
+    urgent: bool = False
+
+
+class MachineReport(BaseModel):
+    status: MachineStatus
+    messages: list[MachineMessage] = Field(default=[], max_length=100)
+
+
+class MachineReply(BaseModel):
+    heard: list[str]
+    pause: bool

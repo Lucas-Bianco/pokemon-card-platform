@@ -6,6 +6,7 @@ Sensor readings are None when the sensor does not answer, which always means sto
 
 from __future__ import annotations
 
+from enum import Enum
 from typing import Protocol
 
 
@@ -71,3 +72,41 @@ class BeltHardware(Hardware, Protocol):
 
     #: Height of the pile against where the pick rolls want it. Below zero is low.
     def pile(self) -> float | None: ...
+
+
+class Pick(Enum):
+    BUSY = "busy"
+    ONE = "one"
+    TWO = "two"
+    MISSED = "missed"
+    #: No cards left in this feeder.
+    EMPTY = "empty"
+
+
+class RingHardware(Hardware, Protocol):
+    """Feeders are counted from 0, places and trays from 0 to 15. Trays never leave their order."""
+
+    #: Moves every tray one place on. A ramp closes a tray just before it reaches a feeder.
+    def start_step(self) -> None: ...
+
+    #: Lifts the top card of a feeder's pile and holds it.
+    def start_pick(self, feeder: int) -> None: ...
+
+    def picked(self, feeder: int) -> Pick | None: ...
+
+    #: Pushes the held card into the tray in front of the feeder.
+    def start_load(self, feeder: int) -> None: ...
+
+    #: Whether the tray in front of a feeder is empty.
+    def tray_empty(self, feeder: int) -> bool | None: ...
+
+    #: The tray one place past the feeder.
+    def photo_at(self, feeder: int) -> bytes: ...
+
+    #: Opens the tray above this place.
+    def start_drop(self, place: int) -> None: ...
+
+    #: Whether cards cover the sensor at three quarters of a bin's height.
+    def bin_covered(self, place: int) -> bool | None: ...
+
+    def bin_there(self, place: int) -> bool | None: ...

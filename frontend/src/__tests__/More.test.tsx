@@ -45,7 +45,7 @@ function stubFetch(deleteStatus = 204) {
 
 function clickDisable(container: HTMLElement) {
   const button = [...container.querySelectorAll("button")].find(
-    (b) => (b.textContent ?? "").trim() === "Disable push",
+    (b) => (b.textContent ?? "").trim() === "Turn off",
   );
   expect(button).toBeDefined();
   fireEvent.click(button as HTMLElement);
@@ -66,7 +66,7 @@ describe("More - push can be turned off", () => {
     await waitFor(() => {
       expect(container.querySelector(".channel-on")).not.toBeNull();
     });
-    expect(container.textContent ?? "").toContain("Disable push");
+    expect(container.textContent ?? "").toContain("Send a test");
   });
 
   it("offers no disable action when nothing is subscribed", async () => {
@@ -76,9 +76,9 @@ describe("More - push can be turned off", () => {
     const { container } = renderMore();
 
     await waitFor(() => {
-      expect(container.textContent ?? "").toContain("Enable push");
+      expect(container.textContent ?? "").toContain("Turn on");
     });
-    expect(container.textContent ?? "").not.toContain("Disable push");
+    expect(container.textContent ?? "").not.toContain("Send a test");
   });
 
   it("unsubscribes the browser AND deletes the server record", async () => {
@@ -87,7 +87,7 @@ describe("More - push can be turned off", () => {
 
     const { container } = renderMore();
     await waitFor(() => {
-      expect(container.textContent ?? "").toContain("Disable push");
+      expect(container.textContent ?? "").toContain("Send a test");
     });
 
     clickDisable(container);
@@ -104,7 +104,7 @@ describe("More - push can be turned off", () => {
 
     // And the card goes back to Off, offering Enable again.
     await waitFor(() => {
-      expect(container.textContent ?? "").toContain("Enable push");
+      expect(container.textContent ?? "").toContain("Turn on");
     });
     expect(container.querySelector(".channel-off")).not.toBeNull();
   });
@@ -115,12 +115,12 @@ describe("More - push can be turned off", () => {
 
     const { container } = renderMore();
     await waitFor(() => {
-      expect(container.textContent ?? "").toContain("Disable push");
+      expect(container.textContent ?? "").toContain("Send a test");
     });
     clickDisable(container);
 
     await waitFor(() => {
-      expect(container.textContent ?? "").toContain("Enable push");
+      expect(container.textContent ?? "").toContain("Turn on");
     });
     expect(unsubscribe).toHaveBeenCalledTimes(1);
     // The browser subscription is gone, so push IS off - never an error.
@@ -133,7 +133,7 @@ describe("More - push can be turned off", () => {
 
     const { container } = renderMore();
     await waitFor(() => {
-      expect(container.textContent ?? "").toContain("Disable push");
+      expect(container.textContent ?? "").toContain("Send a test");
     });
     clickDisable(container);
 

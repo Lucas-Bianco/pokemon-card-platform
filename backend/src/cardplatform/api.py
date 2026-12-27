@@ -128,6 +128,7 @@ from cardplatform.wants.service import WantService
 from cardplatform.sold import api_models as sold_lot_models
 from cardplatform.sold.service import SoldLotService
 from cardplatform.sorter import api_models as sorter_models
+from cardplatform.sorter.machine import MachineBoard
 from cardplatform.sorter.rules import CHECK_ME
 from cardplatform.sorter.service import Refused, SorterService
 from cardplatform.collection.importer import ImportRow, import_holdings
@@ -1880,6 +1881,37 @@ def create_app() -> FastAPI:
     def uncollect_sort_run(run_id: int, sorter: SorterService = Depends(get_sorter)):
         with _sorter_errors():
             return sorter_models.CollectedOut(cards=sorter.uncollect(run_id))
+
+    machine_board = MachineBoard()
+
+    @app.post("/sorter/machine", response_model=sorter_models.MachineReply)
+    def machine_reports(
+        payload: sorter_models.MachineReport, session: Session = Depends(get_session)
+    ):
+        """The machine, every two seconds. Its new messages go to the owner's phone."""
+        new, pause = machine_board.report(payload.status, payload.messages)
+        notifier = NotificationService(session)
+        for message in new:
+            notifier.push(
+                "Card sorter", message.text, tag=None if message.urgent else "sorter",
+                urgent=message.urgent,
+            )
+        return sorter_models.MachineReply(heard=[m.id for m in payload.messages], pause=pause)
+
+    @app.get("/sorter/machine", response_model=sorter_models.MachineStatus | None)
+    def see_machine():
+        return machine_board.look()
+
+    @app.post("/sorter/machine/pause", status_code=204)
+    def pause_machine() -> None:
+        """Only pausing. Starting again takes a person at the machine, who can see that no
+        hand is in it."""
+        if not machine_board.ask_pause():
+            raise HTTPException(status_code=409, detail="The machine is not sorting.")
+
+    @app.post("/push/test")
+    def push_test(session: Session = Depends(get_session)) -> dict[str, bool]:
+        return {"sent": NotificationService(session).push("Pokémon cards", "Alerts work on this phone.")}
 
     @app.post("/recognize/batch", response_model=BatchRecognizeOut)
     async def recognize_batch(

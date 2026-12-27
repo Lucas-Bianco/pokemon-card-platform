@@ -5,7 +5,7 @@ export const TYPES = [
   "Grass", "Fire", "Water", "Lightning", "Psychic", "Fighting",
   "Darkness", "Metal", "Dragon", "Fairy", "Colorless",
 ] as const;
-export const MAX_BINS = 10;
+export const MAX_BINS = 15;
 
 export interface SortBin {
   name: string;
@@ -63,6 +63,29 @@ export interface SortRunDetail extends SortRun {
   cards: SortedCard[];
 }
 
+export interface MachineBin {
+  number: number;
+  /** Null is a free bin, 0 is "check me". Several bins can hold one pile. */
+  pile: number | null;
+  pile_name: string | null;
+  count: number;
+  holds: number;
+  full: boolean;
+  there: boolean;
+  ask: boolean;
+}
+
+export interface MachineStatus {
+  state: "ready" | "running" | "paused" | "stopped" | "finished";
+  reason: string;
+  pausing: boolean;
+  run: { id: number; name: string; kind: string } | null;
+  cards: number;
+  check_me: number;
+  per_hour: number | null;
+  bins: MachineBin[];
+}
+
 const BASE = "/api/sorter";
 
 async function call<T>(path: string, method = "GET", body?: unknown): Promise<T> {
@@ -84,6 +107,10 @@ export const saveSortSetup = (setup: { id?: number; name: string; bins: SortBin[
     { name: setup.name, bins: setup.bins },
   );
 export const deleteSortSetup = (id: number) => call<null>(`/setups/${id}`, "DELETE");
+
+/** Null when the machine is off, or there is none. */
+export const getMachine = () => call<MachineStatus | null>("/machine");
+export const pauseMachine = () => call<null>("/machine/pause", "POST");
 
 export const getSortRuns = () => call<SortRun[]>("/runs");
 export const startSortRun = (setupId: number) => call<SortRun>("/runs", "POST", { setup_id: setupId });

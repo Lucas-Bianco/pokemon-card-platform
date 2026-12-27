@@ -4,6 +4,7 @@ import { deleteSortSetup, getSortRuns, getSortSetups, saveSortSetup, startSortRu
 import type { SortBin, SortRun, SortSetup } from "../api/sorter";
 import { STARTERS, describeBin, emptyBin } from "../lib/sorter";
 import SortRunView from "./SortRunView";
+import SorterMachine from "./SorterMachine";
 import SortSetupForm from "./SortSetupForm";
 import { useToast } from "./Toast";
 
@@ -72,6 +73,7 @@ export default function Sorter() {
 
   return (
     <section className="sorter">
+      <SorterMachine />
       <p className="muted">
         Photograph cards one at a time and the app says which bin each one goes in. Sort by hand with your phone
         now; the sorting machine will use the same setups.

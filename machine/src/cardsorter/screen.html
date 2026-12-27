@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Card sorter</title>
+<style>
+@font-face { font-family: Archivo; font-weight: 100 900; font-stretch: 62% 125%; src: url(/archivo.woff2) format("woff2"); }
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#e6ebf2, #121c30); --surface: light-dark(#fbfcfe, #1b2740);
+  --sheet: light-dark(#c9d3e2, #0b1323); --line: light-dark(#c3cddc, #31405e);
+  --fg: light-dark(#14213d, #e9eef7); --dim: light-dark(#4c5b76, #a5b2ca);
+  --action: light-dark(#14213d, #e9eef7); --on-action: light-dark(#fff, #121c30);
+  --level: light-dark(#b9cdf0, #2c4a82); --full: light-dark(#f0cf8a, #8a6210);
+  /* The whole left side takes the colour of the state, to be read from across the room. */
+  --state: light-dark(#14213d, #26365a); --on-state: #fff;
+}
+[data-look="go"] { --state: #176c3a; }
+[data-look="wait"] { --state: #f2b632; --on-state: #1d1500; }
+[data-look="stop"] { --state: #a92d22; }
+* { box-sizing: border-box; margin: 0; }
+body { height: 100dvh; display: grid; grid-template-columns: minmax(300px, 37%) 1fr; background: var(--bg); color: var(--fg); font: 18px/1.35 Archivo, system-ui, sans-serif; overflow: hidden; user-select: none; }
+button { font: inherit; font-weight: 650; min-height: 60px; padding: 8px 18px; border: 0; border-radius: 10px; background: var(--surface); color: var(--fg); touch-action: manipulation; }
+button:active { transform: scale(.98); }
+button:disabled { opacity: .5; }
+:focus-visible { outline: 4px solid light-dark(#1f4fa8, #8fb4f5); outline-offset: 2px; }
+.main { background: var(--action); color: var(--on-action); }
+
+#left { display: flex; flex-direction: column; gap: 14px; padding: 24px; background: var(--state); color: var(--on-state); overflow: auto; }
+#word { font-size: clamp(40px, 5.6vw, 60px); font-weight: 760; font-stretch: 112%; line-height: 1; }
+#why { font-size: 21px; line-height: 1.3; }
+#count { margin-top: auto; }
+#count strong { display: block; font-size: 58px; font-weight: 760; font-stretch: 108%; line-height: 1; font-variant-numeric: tabular-nums; }
+#count span { display: block; white-space: pre-line; margin-top: 6px; }
+#buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+#buttons button { background: #fff; color: #14213d; }
+#buttons button.wide { grid-column: 1 / -1; min-height: 76px; font-size: 24px; }
+#buttons button.quiet { background: transparent; color: inherit; border: 2px solid currentColor; }
+#note { min-height: 0; font-weight: 600; }
+#note:empty { display: none; }
+
+#right { position: relative; min-width: 0; overflow: auto; }
+#ring { position: absolute; inset: 0; margin: auto; width: min(100%, 100dvh); aspect-ratio: 1; }
+.bin { position: absolute; translate: -50% -50%; width: 13.6%; height: 12.4%; min-height: 0; padding: 4px 3px; display: grid; align-content: center; justify-items: center; border: 2px solid var(--line); border-radius: 10px; overflow: hidden; line-height: 1.05; }
+.bin i { position: absolute; inset: auto 0 0; background: var(--level); }
+.bin.full i { background: var(--full); }
+.bin b, .bin span { position: relative; }
+.bin b { font-size: 22px; font-variant-numeric: tabular-nums; }
+.bin span { max-width: 100%; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.bin.free { color: var(--dim); background: transparent; }
+.bin.out { border: 3px dashed #d08a00; background: transparent; }
+.bin.ask { border: 3px solid #d08a00; }
+.bin[aria-pressed="true"] { border: 4px solid var(--fg); }
+.feeder { position: absolute; translate: -50% -50%; color: var(--dim); font-size: 14px; font-weight: 600; text-align: center; }
+.feeder button { min-height: 44px; padding: 4px 10px; font-size: 14px; background: var(--full); }
+#middle { position: absolute; inset: 27%; display: grid; align-content: center; gap: 10px; text-align: center; font-size: 17px; }
+#middle h2 { font-size: 25px; line-height: 1.1; }
+#middle button { min-height: 52px; }
+#middle p { overflow-wrap: anywhere; }
+#middle small { color: var(--dim); font-size: 15px; }
+
+#choose { padding: 24px; display: grid; gap: 18px; align-content: start; }
+#choose h2 { font-size: 24px; }
+#choose div { display: flex; flex-wrap: wrap; gap: 10px; }
+#choose button { flex: 1 1 200px; border: 2px solid var(--line); }
+#choose button span { display: block; color: var(--dim); font-size: 15px; font-weight: 450; }
+#choose button[aria-pressed="true"] { background: var(--action); color: var(--on-action); border-color: var(--action); }
+#choose button[aria-pressed="true"] span { color: inherit; }
+#choose .start { flex-basis: 100%; min-height: 76px; font-size: 24px; background: #176c3a; color: #fff; border: 0; }
+[hidden] { display: none !important; }
+@media (max-width: 720px) { body { grid-template-columns: 1fr; height: auto; overflow: auto; } #right { min-height: 100vw; overflow: visible; } }
+</style>
+</head>
+<body>
+<main id="left">
+  <h1 id="word" role="status">Starting</h1>
+  <p id="why"></p>
+  <p id="note" role="alert"></p>
+  <p id="count" hidden><strong></strong><span></span></p>
+  <div id="buttons"></div>
+</main>
+<section id="right">
+  <div id="ring" hidden></div>
+  <div id="choose" hidden></div>
+</section>
+<script>
+const $ = (s) => document.querySelector(s);
+const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const KINDS = [["raw", "Raw"], ["sleeved", "Sleeved"], ["toploader", "Toploaders"]];
+let now = null, setups = null, chosen = null, picked = { setup: null, kind: "raw" }, drawn = "", asking = false, missed = 0;
+
+async function press(path, body = {}) {
+  $("#note").textContent = "";
+  try {
+    const r = await fetch(path, { method: "POST", headers: { "X-Sorter": "1", "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const said = await r.json();
+    if (r.ok) show(said); else $("#note").textContent = said.error;
+  } catch { $("#note").textContent = "That didn't reach the sorter. Try again."; }
+}
+
+async function loadSetups() {
+  if (asking) return;
+  asking = true;
+  try {
+    const r = await fetch("/setups"), said = await r.json();
+    setups = r.ok ? said : { error: said.error };
+  } catch { setups = { error: "The sorter's program isn't answering." }; }
+  asking = false;
+  draw(true);
+}
+
+function words(s) {
+  if (s.state === "ready") return ["", "Ready", "Choose how to sort, load the feeders and check that the bins are empty."];
+  if (s.state === "running") return s.pausing ? ["wait", "Pausing", "Finishing this move."] : ["go", "Sorting", s.run.name];
+  if (s.state === "finished") return ["", "Done", s.reason];
+  if (s.state === "paused") return ["wait", s.reason === "Paused." ? "Paused" : "Needs you", s.reason];
+  return ["stop", "Stopped", s.reason];
+}
+
+const button = (text, act, cls = "") => make("button", { textContent: text, className: cls, onclick: act });
+
+function left(s) {
+  const [look, word, why] = words(s);
+  document.body.dataset.look = look;
+  $("#word").textContent = word;
+  $("#why").textContent = why;
+  $("#count").hidden = s.state === "ready";
+  $("#count strong").textContent = s.cards.toLocaleString();
+  $("#count span").textContent = [`cards sorted, ${s.check_me.toLocaleString()} in Check me`, s.per_hour && `About ${s.per_hour.toLocaleString()} an hour`].filter(Boolean).join("\n");
+  const go = (p) => () => press(p);
+  const set = {
+    ready: [],
+    running: [button("Pause", go("/pause"), "wide"), button("Stop", go("/stop"), "quiet wide")],
+    paused: [button("Resume", go("/resume"), "wide"), button("Stop", go("/stop"), "quiet wide")],
+    stopped: [button("Resume", go("/resume"), "wide"), button("End this sort", go("/end"), "quiet wide")],
+    finished: [button("Choose another sort", go("/end"), "wide"), button("I added more cards", go("/resume"), "quiet wide")],
+  }[s.state];
+  if (s.state === "running" && s.pausing) set[0].disabled = true;
+  $("#buttons").replaceChildren(...set);
+}
+
+function middle(s) {
+  const box = make("div", { id: "middle" });
+  const b = s.bins.find((x) => x.number === (chosen ?? s.bins.find((y) => y.ask)?.number));
+  if (b) {
+    const name = b.number ? `Bin ${b.number}` : "Check me";
+    const also = s.bins.filter((x) => x.pile === b.pile && x !== b && b.pile !== null).map((x) => x.number || "Check me");
+    box.append(make("h2", { textContent: b.number && b.pile_name ? `${name}, ${b.pile_name}` : name }));
+    box.append(make("p", { textContent: !b.there ? "Taken out. Put it back when it's empty." : b.ask ? "You took this out. Did you empty it?" : `${b.count} of about ${b.holds} cards${b.full ? ". Full" : ""}` }));
+    if (also.length) box.append(make("p", { textContent: `${b.pile_name} is also in ${also.join(", ")}` }));
+    if (b.there && (b.count || b.full)) box.append(button("I emptied it", () => { chosen = null; press("/bin", { number: b.number, emptied: true }); }, "main"));
+    if (b.ask) box.append(button("Not emptied", () => { chosen = null; press("/bin", { number: b.number, emptied: false }); }));
+    else box.append(button("Close", () => { chosen = null; draw(true); }));
+  } else if (s.messages.length) {
+    const [last] = s.messages, at = new Date(last.at * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    box.append(make("p", { textContent: last.text }), make("small", { textContent: at }));
+  } else box.append(make("small", { textContent: "Tap a bin to see what is in it" }));
+  if (s.app_ok === false) box.append(make("small", { textContent: "No link to the card app" }));
+  return box;
+}
+
+function ring(s) {
+  const at = (place, r) => { const a = (place - s.front) / s.places * 2 * Math.PI; return `left:${50 - r * Math.sin(a)}%;top:${50 + r * Math.cos(a)}%`; };
+  const parts = s.bins.map((b) => {
+    const e = make("button", { className: "bin" + (b.full ? " full" : "") + (b.pile === null ? " free" : "") + (b.there ? "" : " out") + (b.ask ? " ask" : ""), onclick: () => { chosen = chosen === b.number ? null : b.number; draw(true); } });
+    e.style.cssText = at(b.place, 42.5);
+    e.setAttribute("aria-pressed", chosen === b.number);
+    const level = make("i"); level.style.height = `${b.there ? Math.min(100, b.full ? 100 : b.count / b.holds * 100) : 0}%`;
+    e.append(level, make("b", { textContent: b.number || "?" }), make("span", { textContent: !b.there ? "Out" : b.number ? b.pile_name ?? "Free" : "Check me" }));
+    return e;
+  });
+  for (const f of s.feeders) {
+    const e = make("div", { className: "feeder" });
+    e.style.cssText = at(f.place, 30.5);
+    e.append(f.empty && s.state !== "finished" ? button(`Refilled ${f.number}`, () => press("/refilled", { feeder: f.number })) : `Feeder ${f.number}`);
+    parts.push(e);
+  }
+  $("#ring").replaceChildren(...parts, middle(s));
+}
+
+function choose() {
+  const box = $("#choose");
+  if (setups === null) { box.replaceChildren(make("p", { textContent: "Getting your sorts from the card app" })); return void loadSetups(); }
+  if (setups.error) return box.replaceChildren(make("h2", { textContent: setups.error }), make("div", {}, button("Try again", () => { setups = null; draw(true); })));
+  if (!setups.length) return box.replaceChildren(make("h2", { textContent: "No sorts yet" }), make("p", { textContent: "Make one in the card app, under More, Sort cards." }), make("div", {}, button("Look again", () => { setups = null; draw(true); })));
+  const choice = (on, text, small, act, off) => { const b = make("button", { onclick: act, disabled: !!off }, text); if (small) b.append(make("span", { textContent: small })); b.setAttribute("aria-pressed", on); return b; };
+  box.replaceChildren(
+    make("h2", { textContent: "Sort by" }),
+    make("div", {}, ...setups.map((x) => choice(picked.setup === x.id, x.name, x.fits ? `${x.piles.length} piles` : `${x.piles.length} piles, too many`, () => { picked.setup = x.id; draw(true); }, !x.fits))),
+    make("h2", { textContent: "Kind of cards" }),
+    make("div", {}, ...KINDS.map(([k, t]) => choice(picked.kind === k, t, "", () => { picked.kind = k; draw(true); }))),
+    make("div", {}, make("button", { className: "start", textContent: "Start", disabled: picked.setup === null, onclick: () => { chosen = null; press("/start", picked); } })),
+  );
+}
+
+function draw(force) {
+  if (!now) return;
+  // Only when something changed, so that a finger never loses the button under it.
+  const same = JSON.stringify(now);
+  if (!force && same === drawn) return;
+  drawn = same;
+  left(now);
+  const ready = now.state === "ready";
+  $("#ring").hidden = ready; $("#choose").hidden = !ready;
+  if (ready) choose(); else { ring(now); setups = null; }
+}
+
+const show = (s) => { now = s; draw(); };
+
+async function look() {
+  try {
+    const r = await fetch("/status");
+    show(await r.json());
+    missed = 0;
+  } catch {
+    if (++missed >= 3) { document.body.dataset.look = "stop"; $("#word").textContent = "No answer"; $("#why").textContent = "The sorter's program isn't running. Use the stop button if anything moves."; $("#buttons").replaceChildren(); drawn = ""; }
+  }
+  setTimeout(look, 700);
+}
+look();
+</script>
+</body>
+</html>

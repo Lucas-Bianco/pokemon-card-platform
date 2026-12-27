@@ -1,0 +1,435 @@
+"""The tray ring against the pretend machine: right piles, full bins, and what happens when it goes wrong."""
+
+import random
+from dataclasses import replace
+
+import pytest
+
+from cardsorter import settings
+from cardsorter.bins import Bins, Nowhere
+from cardsorter.control import Control, State
+from cardsorter.ring import RingSorter
+from cardsorter.settings import CHECK_ME, RingSettings
+from cardsorter.sim import SimBrain, SimCard, SimRing
+
+
+@pytest.fixture
+def small_bins(monkeypatch):
+    """Bins that are full at 20 cards, so that a test is quick."""
+    monkeypatch.setitem(settings.KINDS, "raw", replace(settings.KINDS["raw"], ring_bin_full=20))
+
+
+class Rig:
+    def __init__(self, piles, names=5, feeders=(0, 8), person=None, think_time=0.6, **kw):
+        """`piles` is a list of bin numbers for each feeder, or of cards."""
+        s = RingSettings(feeders=feeders, **kw)
+        self.sent = [
+            [c if isinstance(c, SimCard) else SimCard(f"f{i}c{k}", c) for k, c in enumerate(pile)]
+            for i, pile in enumerate(piles)
+        ]
+        self.hw = SimRing(self.sent, s)
+        flat = [c for p in self.sent for c in p]
+        self.brain = SimBrain(self.hw, flat, think_time)
+        self.control, self.told, self.paused = Control(), [], []
+        self.taken: list[tuple[int, str]] = []
+        self.log = []
+        self.sorter = RingSorter(
+            self.hw, self.brain, self.control, [f"pile {n}" for n in range(1, names + 1)], s,
+            log=self.log.append, tell=lambda text, urgent: self.told.append((text, urgent)),
+        )
+        self.person, self.busy_until, self.emptying = person, None, 0
+        self.hw.script = self._script
+
+    def _script(self, now):
+        if self.busy_until is not None:
+            if now >= self.busy_until:
+                self.busy_until = None
+                self.hw.put_back(self.emptying)
+                self.control.resume()
+            return
+        if self.control.state is State.PAUSED:
+            self.paused.append(self.control.reason)
+            if len(self.paused) > 200:
+                self.control.stop("The test gave up.")
+            elif self.person is None:
+                self.control.stop("Nobody there.")
+            else:
+                self.person(self)
+
+    def run(self):
+        self.control.resume()
+        self.sorter.run()
+        return self
+
+    def empty_and_resume(self, number):
+        """Takes three seconds, and presses Resume the moment the bin is back."""
+        self.taken += [(number, n) for n in self.hw.take_out(number)]
+        self.busy_until, self.emptying = self.hw.now() + 3, number
+
+    def pile_of_bin(self):
+        return {n: b.pile for n, b in self.sorter.bins.bins.items()}
+
+    def landed(self):
+        out = {}
+        for number, names in self.hw.bins.items():
+            for name in names:
+                out[name] = number
+        return out
+
+
+def wants(rig):
+    return {c.name: c.bin for p in rig.sent for c in p}
+
+
+@pytest.mark.parametrize("feeders", [(0,), (0, 8), (0, 4, 8, 12)])
+@pytest.mark.parametrize("trouble", [0.0, 0.06])
+@pytest.mark.parametrize("seed", range(8))
+def test_every_card_lands_with_its_pile_or_in_check_me(feeders, trouble, seed):
+    rng = random.Random(seed)
+    piles = [
+        [
+            SimCard(f"f{i}c{k}", rng.randint(0, 15), clings=rng.random() < trouble, slips=rng.random() < trouble)
+            for k in range(120 // len(feeders))
+        ]
+        for i in range(len(feeders))
+    ]
+    rig = Rig(piles, names=15, feeders=feeders, person=lambda r: r.control.resume()).run()
+    assert rig.control.state is State.FINISHED
+    assert rig.hw.harm == []
+    landed, want = rig.landed(), wants(rig)
+    assert set(landed) == set(want)
+    assert [n for n, b in landed.items() if b not in (want[n], CHECK_ME)] == []
+    if not trouble:
+        assert landed == want
+
+
+def test_a_stack_of_mostly_one_thing_spreads_over_free_bins_without_stopping(small_bins):
+    rig = Rig([[1] * 45 + [2] * 5, [1] * 45 + [3] * 5], names=5).run()
+    assert rig.control.state is State.FINISHED and rig.paused == []
+    assert rig.hw.harm == []
+    want, pile = wants(rig), rig.pile_of_bin()
+    assert all(pile[number] == want[name] for name, number in rig.landed().items())
+    ones = [n for n, p in pile.items() if p == 1]
+    assert len(ones) == 5 and ones[0] == 1 and min(ones[1:]) == 6  # not the bins of piles 2 to 5
+    assert max(len(rig.hw.bins[n]) for n in ones) == 20
+    assert "Bin 1 is full. pile 1 now goes in bin 6." in [t for t, _ in rig.told]
+
+
+def test_it_borrows_the_bin_of_a_pile_that_never_came(small_bins):
+    rig = Rig([[1] * 60, [1] * 60], names=15).run()
+    assert rig.control.state is State.FINISHED
+    assert sorted(n for n, p in rig.pile_of_bin().items() if p == 1) == [1, 11, 12, 13, 14, 15]
+
+
+def test_a_late_pile_whose_bin_was_borrowed_gets_another(small_bins):
+    rig = Rig([[1] * 50 + [15, 15], []], names=15).run()
+    pile = rig.pile_of_bin()
+    assert pile[15] == 1  # borrowed
+    want = wants(rig)
+    assert rig.control.state is State.FINISHED
+    assert all(pile[number] == want[name] for name, number in rig.landed().items())
+
+
+def test_with_no_bin_left_it_stops_tells_you_and_goes_on_after_one_is_emptied(small_bins):
+    def person(rig):
+        assert "No bin left for pile 1" in rig.control.reason
+        rig.empty_and_resume(1)
+
+    rig = Rig([[1] * 200, [1] * 200], names=1, person=person).run()
+    assert rig.control.state is State.FINISHED
+    assert rig.hw.harm == [] and rig.hw.fullest == 20
+    assert any("No bin left" in text and urgent for text, urgent in rig.told)
+    assert len(rig.landed()) + len(rig.taken) == 400
+
+
+def test_resume_without_emptying_anything_only_stops_again(small_bins):
+    tries = []
+
+    def person(rig):
+        tries.append(sum(len(b) for b in rig.hw.bins.values()))
+        if len(tries) < 4:
+            rig.control.resume()
+        else:
+            rig.control.stop("Enough.")
+
+    rig = Rig([[1] * 200, [1] * 200], names=1, person=person).run()
+    assert tries == [300] * 4 and rig.hw.harm == []
+
+
+def test_it_can_send_the_rest_to_check_me_instead(small_bins):
+    rig = Rig([[1] * 155, [1] * 155], names=1, spill=True).run()
+    assert rig.control.state is State.FINISHED and rig.paused == []
+    assert len(rig.hw.bins[CHECK_ME]) == 10
+    assert sum(c.bin == CHECK_ME and c.wanted == 1 for c in rig.log) == 10
+
+
+def test_check_me_moves_on_when_it_is_full_too(small_bins):
+    rig = Rig([[0] * 15, [0] * 15], names=2).run()
+    assert rig.control.state is State.FINISHED
+    assert len(rig.hw.bins[CHECK_ME]) == 20 and len(rig.hw.bins[3]) == 10
+
+
+def test_the_sensor_alone_stops_a_bin_that_fills_early(small_bins):
+    rig = Rig([[1] * 30, []], names=2)
+    rig.hw.level = 8  # curled cards take more room than the count expects
+    rig.run()
+    assert rig.control.state is State.FINISHED and rig.paused == []
+    assert max(len(b) for b in rig.hw.bins.values()) <= 8 + rig.sorter._s.covered_stops
+
+
+def test_the_count_alone_stops_a_bin_whose_sensor_sees_nothing(small_bins):
+    rig = Rig([[1] * 60, []], names=2)
+    rig.hw.dead.add("level stuck")
+    rig.run()
+    assert rig.control.state is State.FINISHED and rig.hw.fullest == 20
+
+
+def test_a_card_standing_up_is_reported():
+    rig = Rig([[1] * 30, []], names=2)
+    rig.hw.standing.add(1)
+    rig.run()
+    assert any("Bin 1 looks full after only" in t for t, _ in rig.told)
+    assert rig.control.state is State.FINISHED
+
+
+def test_a_bin_taken_out_in_the_middle_gets_nothing_until_it_is_back():
+    rig = Rig([[1, 2] * 20, [1, 2] * 20], names=2)
+
+    def script(now):
+        if 50 < now < 50.02:
+            rig.taken += [(1, n) for n in rig.hw.take_out(1)]
+        if 75 < now < 75.02:
+            rig.hw.put_back(1)
+        rig._script(now)
+
+    rig.hw.script = script
+    rig.run()
+    assert rig.control.state is State.FINISHED and rig.paused == []
+    assert rig.hw.harm == []  # nothing fell where no bin was
+    want = wants(rig)
+    assert all(want[name] == number for name, number in rig.landed().items())
+    assert len(rig.landed()) + len(rig.taken) == 80
+    assert rig.sorter.bins.bins[1].ask  # it wasn't full, so the screen asks
+
+
+def test_a_bin_that_stays_away_pauses_it():
+    def person(rig):
+        rig.hw.put_back(1)
+        rig.control.resume()
+
+    rig = Rig([[1] * 20, [1] * 20], names=1, person=person)
+    rig.hw.out.add(1)
+    # Bin 1 already belongs to the pile, so the pile waits for it and takes no other.
+    rig.sorter.bins.bins[1].pile = 1
+    rig.run()
+    assert rig.paused and "Put it back" in rig.paused[0]
+    assert rig.control.state is State.FINISHED and rig.hw.harm == []
+    assert len(rig.hw.bins[1]) == 40
+
+
+@pytest.mark.parametrize("sensor, why", [
+    ("suction", "suction sensor"), ("tray", "looks into the trays"), ("level", "sensor of"), ("switch", "switch of"),
+])
+def test_a_silent_sensor_stops_it(sensor, why):
+    rig = Rig([[1] * 20, [2] * 20])
+    script = rig.hw.script
+
+    def kill(now):
+        if now > 30:
+            rig.hw.dead.add(sensor)
+        script(now)
+
+    rig.hw.script = kill
+    rig.run()
+    assert rig.control.state is State.STOPPED and why in rig.control.reason
+    assert rig.hw.halted
+    assert any(urgent and why in text for text, urgent in rig.told)
+
+
+def test_a_tray_that_does_not_open_never_gets_a_second_card():
+    rig = Rig([[1] * 30, [2] * 30])
+    rig.hw.sticky[3] = 1
+    rig.run()
+    assert rig.control.state is State.FINISHED
+    assert rig.hw.harm == []
+    landed, want = rig.landed(), wants(rig)
+    assert set(landed) == set(want)
+    assert all(b in (want[n], CHECK_ME) for n, b in landed.items())
+
+
+def test_a_tray_that_keeps_sticking_asks_for_help():
+    def person(rig):
+        rig.hw.sticky.clear()
+        rig.control.resume()
+
+    rig = Rig([[1] * 60, [2] * 60], person=person)
+    rig.hw.sticky[3] = 50
+    rig.run()
+    assert "doesn't open well" in rig.paused[0]
+    assert rig.control.state is State.FINISHED and rig.hw.harm == []
+
+
+@pytest.mark.parametrize("when", [1.0, 14.0, 20.3, 22.7, 31.1])
+def test_after_a_stop_it_clears_the_trays_before_it_goes_on(when):
+    rig = Rig([[1, 2, 3] * 10, [4, 5] * 15])
+    script = rig.hw.script
+
+    def press(now):
+        if when <= now < when + 0.02:
+            rig.hw.powered = False
+        script(now)
+
+    rig.hw.script = press
+    rig.run()
+    assert rig.control.state is State.STOPPED and "12 V" in rig.control.reason
+    rig.hw.script, rig.hw.powered = script, True
+    before = rig.hw.now()
+    rig.sorter.run()
+    assert rig.hw.now() == before  # only Resume starts it
+    rig.run()
+    assert rig.control.state is State.FINISHED and rig.hw.harm == []
+    landed, want = rig.landed(), wants(rig)
+    assert set(landed) == set(want)
+    assert all(b in (want[n], CHECK_ME) for n, b in landed.items())
+
+
+def test_losing_the_app_waits_with_every_card_in_its_tray():
+    def person(rig):
+        rig.brain.offline = False
+        rig.control.resume()
+
+    rig = Rig([[1, 2] * 10, [3, 4] * 10], person=person)
+    script = rig.hw.script
+
+    def cut(now):
+        if 20 < now < 20.02:
+            rig.brain.offline = True
+        script(now)
+
+    rig.hw.script = cut
+    rig.run()
+    assert "Lost touch" in rig.paused[0]
+    assert rig.landed() == wants(rig)
+
+
+def test_a_slow_app_means_another_round_and_then_check_me():
+    rig = Rig([[1, 2, 3], []], think_time=6).run()
+    assert rig.landed() == wants(rig)
+    rig = Rig([[1, 2, 3], []], think_time=60).run()
+    assert set(rig.landed().values()) == {CHECK_ME}
+
+
+def test_a_blind_camera_asks_for_help_and_sorts_nothing_on_a_guess():
+    def person(rig):
+        rig.control.resume()
+
+    rig = Rig([[1] * 6, [2] * 6], person=person)
+    rig.hw.camera_sees = False
+    rig.run()
+    assert "camera sees no cards" in rig.paused[0]
+    assert set(rig.landed().values()) == {CHECK_ME}
+
+
+def test_one_empty_feeder_does_not_stop_the_other():
+    rig = Rig([[1] * 3, [2] * 40]).run()
+    assert rig.paused == [] and rig.control.state is State.FINISHED
+    assert ("Feeder 1 is empty. The others keep going.", False) in rig.told
+
+
+def test_a_refilled_feeder_joins_in_again():
+    rig = Rig([[1] * 3, [2] * 60])
+    script, extra = rig.hw.script, [SimCard(f"x{i}", 3) for i in range(5)]
+
+    def refill(now):
+        if 40 < now < 40.02 and extra:
+            rig.brain._bins.update({c.name: c.bin for c in extra})
+            rig.hw.piles[0] += extra
+            extra.clear()
+            rig.sorter.ask("refilled", 0)
+        script(now)
+
+    rig.hw.script = refill
+    rig.run()
+    assert len(rig.hw.bins[3]) == 5 and rig.control.state is State.FINISHED
+
+
+def test_speed_is_near_the_paper_numbers():
+    for feeders, at_least in (((0, 8), 3000), ((0, 4, 8, 12), 4200)):
+        rng = random.Random(3)
+        rig = Rig([[rng.randint(0, 15) for _ in range(300)] for _ in feeders], names=15, feeders=feeders).run()
+        assert rig.hw.harm == []
+        rate = 300 * len(feeders) / rig.hw.now() * 3600
+        assert rate > at_least, rate
+
+
+def test_feeders_only_fit_where_they_can():
+    with pytest.raises(ValueError, match="only fit"):
+        RingSettings(feeders=(1,)).check()
+
+
+# -- the bins by themselves ------------------------------------------------------
+
+
+def make(piles=2, numbers=5, limit=10, **kw):
+    told = []
+    return Bins(list(range(numbers)), [f"p{i}" for i in range(1, piles + 1)], limit, tell=told.append, **kw), told
+
+
+def fill(bins, number, cards):
+    for _ in range(cards):
+        bins.dropped(number)
+
+
+def test_a_full_bin_that_comes_back_empty_stays_with_its_pile():
+    bins, _ = make()
+    fill(bins, bins.bin_for(1), 10)
+    assert bins.bin_for(1) == 3
+    bins.present(1, False, False, 0)
+    bins.present(1, True, False, 1)
+    assert not bins.bins[1].there  # a hand may still be on it
+    bins.present(1, True, False, 2)
+    assert (bins.bins[1].count, bins.bins[1].full, bins.bins[1].pile) == (0, False, 1)
+    fill(bins, 3, 10)
+    assert bins.bin_for(1) == 1
+
+
+def test_a_full_bin_that_comes_back_full_is_still_full():
+    bins, _ = make()
+    fill(bins, bins.bin_for(1), 10)
+    bins.present(1, False, False, 0)
+    bins.present(1, True, True, 1)
+    bins.present(1, True, True, 2)
+    assert bins.bins[1].full
+
+
+def test_no_other_pile_gets_a_bin_nobody_said_was_emptied():
+    bins, _ = make(piles=3, numbers=4)
+    for pile in (1, 2, 3):
+        fill(bins, bins.bin_for(pile), 4)
+    fill(bins, 1, 6)
+    assert bins.bin_for(1) is Nowhere.NO_BIN
+    bins.present(2, False, False, 0)
+    assert bins.bin_for(2) is Nowhere.OUT
+    bins.present(2, True, False, 1)
+    bins.present(2, True, False, 2)
+    assert bins.bins[2].ask and bins.bin_for(1) is Nowhere.NO_BIN
+    assert bins.emptied(2, covered=False)
+    assert bins.bin_for(1) == 2
+
+
+def test_emptied_is_not_believed_when_the_sensor_still_sees_cards():
+    bins, _ = make()
+    fill(bins, bins.bin_for(1), 10)
+    assert not bins.emptied(1, covered=True)
+    assert bins.bins[1].full
+
+
+def test_one_falling_card_does_not_make_a_bin_full():
+    bins, _ = make()
+    bins.sense(1, True)
+    bins.sense(1, False)
+    bins.sense(1, True)
+    bins.sense(1, True)
+    assert not bins.bins[1].full
+    bins.sense(1, True)
+    assert bins.bins[1].full
