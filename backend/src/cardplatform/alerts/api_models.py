@@ -10,7 +10,9 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_validator
+
+from cardplatform.alerts.push_hosts import is_push_service
 
 
 class WatchOut(BaseModel):
@@ -107,6 +109,13 @@ class PushSubscribeIn(BaseModel):
     endpoint: str
     p256dh: str
     auth: str
+
+    @field_validator("endpoint")
+    @classmethod
+    def _known_service(cls, value: str) -> str:
+        if not is_push_service(value):
+            raise ValueError("not the address of a known push service")
+        return value
 
 
 class AlertCheckResult(BaseModel):

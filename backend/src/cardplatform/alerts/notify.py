@@ -38,6 +38,7 @@ from email.message import EmailMessage
 
 from pywebpush import WebPushException, webpush
 
+from cardplatform.alerts import push_hosts
 from cardplatform.config import settings as default_settings
 from cardplatform.db.models import AlertEvent, PushSubscription
 
@@ -139,6 +140,10 @@ class NotificationService:
         s = self.settings
         any_success = False
         for sub in subs:
+            # Checked here too: a row can come from a restored backup or an older version.
+            if not push_hosts.is_push_service(sub.endpoint):
+                log.warning("subscription id=%s is not at a known push service, skipped", sub.id)
+                continue
             try:
                 webpush(
                     subscription_info={

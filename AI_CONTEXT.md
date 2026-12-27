@@ -1965,6 +1965,7 @@ code, **simulator only**; the arm and belt below are older designs.
 - **Phone alerts:** web push never showed anything before, because the service worker had no `push` handler. It is
   `frontend/public/push-sw.js` now. Sending needs VAPID keys in `.env` (`cardplatform gen-vapid`); none are set yet.
   "Send a test" is in Settings. Messages carry an id, so a resend rings once.
+- Alerts are only ever sent to known push services over https (`alerts/push_hosts.py`), checked on subscribe and on send.
 - `MAX_BINS` is 15.
 - Not written: motor, sensor and camera drivers; bin counts do not survive a restart of the machine program.
 

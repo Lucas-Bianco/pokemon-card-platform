@@ -16,6 +16,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
+from cardplatform.alerts import push_hosts
 from cardplatform.alerts.notify import NotificationService
 from cardplatform.api import create_app, get_session
 from cardplatform.db.models import Base, PushSubscription
@@ -103,8 +104,9 @@ def _b64(raw: bytes) -> str:
 
 
 @pytest.fixture
-def push_service():
+def push_service(monkeypatch):
     """Stands in for Apple's or Google's, and keeps what it was sent."""
+    monkeypatch.setattr(push_hosts, "is_push_service", lambda address: address.startswith("http://127.0.0.1"))
     got, answer = [], [201]
 
     class Handler(http.server.BaseHTTPRequestHandler):
@@ -157,4 +159,11 @@ def test_without_keys_nothing_is_sent_or_claimed(db, push_service):
     _phone(db, push_service.url)
     none = SimpleNamespace(vapid_public_key=None, vapid_private_key=None, vapid_subject=None)
     assert not NotificationService(db, none).push("Card sorter", "Done.")
+    assert push_service.got == []
+
+
+def test_a_saved_address_elsewhere_gets_nothing(db, push_service, monkeypatch):
+    monkeypatch.undo()
+    _phone(db, push_service.url)
+    assert not NotificationService(db, _settings()).push("Card sorter", "Done.")
     assert push_service.got == []
