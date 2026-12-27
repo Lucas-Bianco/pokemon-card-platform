@@ -1958,8 +1958,15 @@ code, **simulator only**; the arm and belt below are older designs.
   after "I emptied it" is pressed; a full bin that comes back empty stays with its pile.
 - **Trays:** a sensor per feeder must see an empty tray before a card is loaded. After any stop the first lap empties
   every tray into "check me".
-- **Speed in simulation** (1.3 s pick, no missed picks, 0.45 s to drop): 2,050 / 2,740 / 3,600 an hour with 1 / 2 / 4
-  feeders. With the 0.27 s drop that was assumed before: 2,110 / 2,960 / 4,000. Neither is measured.
+- **Two bins for busy piles** (`Bins.share_out`): after 40 cards, spare bins go one at a time to the pile that saves the
+  most travel (`RingSettings.ride`). A card drops in whichever bin of its pile comes first (`Bins.takes`). One bin stays free.
+- **Ring speeds** (`settings.SPEEDS`): careful 0.61 s a step and 0.45 s to drop, quick 0.45 / 0.45, full 0.38 / 0.35.
+  Careful is the default; go up only after filming cards. Toploaders never go above quick. `--ring full` to try it.
+- **Speed in simulation** (ten uneven piles, 1.3 s pick, 5% missed picks, scans 0.5 s one at a time, motors 10 ms late):
+  1 / 2 / 3 / 4 feeders give 2,310 / 3,110 / 3,670 / 4,260 careful and 2,350 / 3,630 / 4,590 / 5,350 full. Four at full with a
+  1.6 s pick: 5,050; 2.0 s: 4,680. Without jams, refills or emptying. Nothing measured.
+- **Not Klipper for the ring:** it starts a move about 0.25 s late, which alone takes 5,350 down to about 3,900. The motor
+  boards need a small program of their own, not written yet.
 - **After the safety review (2026-12-27):** taking out any bin cuts motor power (reed loop); START on the machine, then
   Resume. "Pause" first finishes the cards in the trays, so do that before pulling a bin. The empty-tray sensor sits one
   place BEFORE its feeder, so a tray that opened there is skipped once. The ring only moves when the rollers are clear.

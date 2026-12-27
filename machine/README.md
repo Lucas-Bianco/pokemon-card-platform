@@ -10,6 +10,8 @@ Try the machine's own screen with pretend cards (from this folder), then open ht
 
     PYTHONPATH=src python -m cardsorter screen --cards 1200 --bin-holds 30 --speed 8
 
+`--feeders 4 --ring full` shows the fastest setup. The real machine starts at `careful`.
+
 `--app http://127.0.0.1:8000` uses the real card app: its sorts, its status page and its phone alerts. That
 starts a real run in the app. The older sides, in numbers only:
 
@@ -23,7 +25,7 @@ Tests: `python -m pytest`. The program itself needs nothing but Python 3.11 or n
 | `settings.py` | Every size, limit and time, for both sides |
 | `control.py` | Stopped, paused, running. Only Resume starts it, also after a stop |
 | `ring.py` | The tray ring: what happens during each stop |
-| `bins.py` | Which bin a pile is in, when a bin is full, and where the pile goes next |
+| `bins.py` | Which bins a pile is in, when a bin is full, and which pile gets a spare one |
 | `machine.py` | Choosing, starting, pausing, ending, and messages for the phone |
 | `screen.py`, `screen.html` | The page on the machine's touchscreen, open to that computer only |
 | `app.py` | The card app: sorts, runs, status |

@@ -13,7 +13,7 @@ from cardsorter.belt import BeltSorter
 from cardsorter.control import Control, State
 from cardsorter.machine import Machine
 from cardsorter.screen import PORT, serve
-from cardsorter.settings import CHECK_ME, RingSettings
+from cardsorter.settings import CHECK_ME, SPEEDS, RingSettings
 from cardsorter.sim import SimArm, SimBelt, SimBrain, SimCard, SimRing
 
 
@@ -120,7 +120,8 @@ def screen(args: argparse.Namespace) -> None:
         return ring, SimBrain(ring, [c for load in loads for c in load])
 
     settings = RingSettings(
-        feeders=(0, 4, 8, 12) if args.feeders == 4 else (0, 8), bin_holds=args.bin_holds
+        feeders={1: (0,), 2: (0, 8), 3: (0, 4, 8), 4: (0, 4, 8, 12)}[args.feeders],
+        bin_holds=args.bin_holds, speed=args.ring,
     )
     machine = Machine(app, make, settings, emptied=lambda number: rings[0].put_back(number))
 
@@ -146,7 +147,8 @@ def main() -> None:
     parser.add_argument("--trouble", type=float, default=0.0, help="share of difficult cards, 0 to 1")
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--app", help="screen: the card app's address; made-up sorts without it")
-    parser.add_argument("--feeders", type=int, choices=[2, 4], default=2, help="screen only")
+    parser.add_argument("--feeders", type=int, choices=[1, 2, 3, 4], default=2, help="screen only")
+    parser.add_argument("--ring", choices=list(SPEEDS), default="careful", help="screen: how fast the ring turns")
     parser.add_argument("--bin-holds", type=int, help="screen: smaller bins, to see them fill")
     parser.add_argument("--speed", type=float, default=1.0, help="screen: how many times real speed")
     parser.add_argument("--port", type=int, default=PORT, help="screen only")

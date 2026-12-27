@@ -250,3 +250,24 @@ def test_another_website_cannot_press_the_buttons(page):
     _, call = page
     assert call("/pause", {}, **{"X-Sorter": ""})[0] == 403
     assert call("/status", Host="evil.example")[0] == 403
+
+
+def test_toploaders_run_below_full_speed():
+    from cardsorter.settings import RingSettings
+
+    used = []
+
+    class App:
+        def setups(self): return [{"id": 1, "name": "x", "piles": ["a"]}]
+        def start(self, setup_id): return 1
+
+    def make(settings, run_id, piles):
+        used.append(settings.speed)
+        from cardsorter.sim import SimBrain, SimRing
+        hw = SimRing([[], []], settings)
+        return hw, SimBrain(hw, [])
+
+    from cardsorter.machine import Machine
+    for kind in ("raw", "toploader"):
+        Machine(App(), make, RingSettings(speed="full")).start(1, kind)
+    assert used == ["full", "quick"]

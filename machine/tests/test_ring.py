@@ -85,6 +85,11 @@ class Rig:
         return out
 
 
+def right(rig, name, number):
+    """Whether a card lies with its pile, or in check me."""
+    return number == CHECK_ME or rig.sorter.bins.bins[number].pile == wants(rig)[name]
+
+
 def wants(rig):
     return {c.name: c.bin for p in rig.sent for c in p}
 
@@ -118,9 +123,9 @@ def test_a_stack_of_mostly_one_thing_spreads_over_free_bins_without_stopping(sma
     want, pile = wants(rig), rig.pile_of_bin()
     assert all(pile[number] == want[name] for name, number in rig.landed().items())
     ones = [n for n, p in pile.items() if p == 1]
-    assert len(ones) == 5 and ones[0] == 1 and min(ones[1:]) == 6  # not the bins of piles 2 to 5
+    assert len(ones) >= 5 and ones[0] == 1 and min(ones[1:]) >= 6  # not the bins of piles 2 to 5
     assert max(len(rig.hw.bins[n]) for n in ones) == 20
-    assert "Bin 1 is full. pile 1 now goes in bin 6." in [t for t, _ in rig.told]
+    assert any(t.startswith("Bin 1 is full. pile 1 ") for t, _ in rig.told)
 
 
 def test_it_borrows_the_bin_of_a_pile_that_never_came(small_bins):
@@ -217,8 +222,7 @@ def test_taking_a_bin_out_stops_everything_and_nothing_falls_in_the_hole():
     assert rig.control.state is State.STOPPED and "Bin 1 is out" in rig.control.reason
     rig.carry_on()
     assert rig.control.state is State.FINISHED and rig.hw.harm == []
-    want = wants(rig)
-    assert all(number in (want[name], CHECK_ME) for name, number in rig.landed().items())
+    assert all(right(rig, name, number) for name, number in rig.landed().items())
     assert len(rig.landed()) + len(rig.taken) == 80
     assert rig.sorter.bins.bins[1].ask  # it wasn't full, so the screen asks
 
@@ -276,7 +280,7 @@ def test_a_tray_that_does_not_open_never_gets_a_second_card():
     assert rig.hw.harm == []
     landed, want = rig.landed(), wants(rig)
     assert set(landed) == set(want)
-    assert all(b in (want[n], CHECK_ME) for n, b in landed.items())
+    assert all(right(rig, n, b) for n, b in landed.items())
 
 
 def test_a_tray_that_keeps_sticking_asks_for_help():
@@ -312,7 +316,7 @@ def test_after_a_stop_it_clears_the_trays_before_it_goes_on(when):
     assert rig.control.state is State.FINISHED and rig.hw.harm == []
     landed, want = rig.landed(), wants(rig)
     assert set(landed) == set(want)
-    assert all(b in (want[n], CHECK_ME) for n, b in landed.items())
+    assert all(right(rig, n, b) for n, b in landed.items())
 
 
 def test_losing_the_app_waits_with_every_card_in_its_tray():
@@ -375,13 +379,66 @@ def test_a_refilled_feeder_joins_in_again():
     assert len(rig.hw.bins[3]) == 5 and rig.control.state is State.FINISHED
 
 
+W10 = [18, 14, 12, 11, 10, 9, 8, 7, 6, 5]
+
+
+def by_type(feeders, cards, seed=3, trouble=0.05, **kw):
+    """Ten piles, some much bigger than others, with missed picks and a few doubles."""
+    rng = random.Random(seed)
+    return Rig(
+        [
+            [
+                SimCard(
+                    f"f{i}c{k}", 0 if rng.random() < 0.04 else rng.choices(range(1, 11), W10)[0],
+                    clings=rng.random() < trouble / 3, slips=rng.random() < trouble,
+                )
+                for k in range(cards // len(feeders))
+            ]
+            for i in range(len(feeders))
+        ],
+        names=10, feeders=feeders, person=lambda r: r.control.resume(), **kw,
+    )
+
+
+@pytest.mark.parametrize("speed", ["careful", "quick", "full"])
+@pytest.mark.parametrize("seed", range(4))
+def test_busy_piles_get_a_second_bin_and_every_card_is_still_right(speed, seed):
+    rig = by_type((0, 4, 8, 12), 600, seed, speed=speed).run()
+    assert rig.control.state is State.FINISHED and rig.hw.harm == []
+    landed = rig.landed()
+    assert set(landed) == set(wants(rig))
+    # A card that clings to another goes to check me with it, so nothing may be with the wrong pile.
+    assert all(right(rig, name, number) for name, number in landed.items())
+    twice = [p for p in range(1, 11) if sum(b.pile == p for b in rig.sorter.bins.bins.values()) > 1]
+    assert 3 <= len(twice) <= 4  # one bin stays free for whatever overflows
+
+
+def test_a_spare_bin_goes_to_the_pile_it_helps_most_and_only_when_it_is_known():
+    far = {1: 8.0, 2: 8.0, 3: 2.0, 4: 6.0}
+    bins, _ = make(piles=2, share_after=10, ride=lambda s: min(far[n] for n in s))
+    fill(bins, bins.bin_for(2), 7)
+    fill(bins, bins.bin_for(1), 2)
+    bins.share_out()
+    assert bins.bins[3].pile is None
+    fill(bins, 2, 1)
+    bins.share_out()
+    assert bins.bins[3].pile == 2 and bins.bins[4].pile is None
+    assert bins.takes(2, 2) and bins.takes(3, 2) and not bins.takes(3, 1)
+    fill(bins, 2, 2)
+    assert not bins.takes(2, 2) and bins.takes(3, 2) and bins.bin_for(2) == 3
+
+
+def test_toploaders_never_go_at_full_speed():
+    with pytest.raises(ValueError, match="too heavy"):
+        RingSettings(kind="toploader", speed="full").check()
+
+
 def test_it_has_not_become_slower():
-    for feeders, at_least in (((0, 8), 2600), ((0, 4, 8, 12), 3400)):
-        rng = random.Random(3)
-        rig = Rig([[rng.randint(0, 15) for _ in range(300)] for _ in feeders], names=15, feeders=feeders).run()
+    for feeders, speed, at_least in (((0,), "careful", 1900), ((0, 8), "careful", 2700), ((0, 4, 8, 12), "full", 4900)):
+        rig = by_type(feeders, 1200, speed=speed).run()
         assert rig.hw.harm == []
-        rate = 300 * len(feeders) / rig.hw.now() * 3600
-        assert rate > at_least, rate
+        rate = 1200 / rig.hw.now() * 3600
+        assert rate > at_least, (feeders, rate)
 
 
 def test_feeders_only_fit_where_they_can():

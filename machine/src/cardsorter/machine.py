@@ -87,7 +87,10 @@ class Machine:
                 run_id = self._app.start(setup_id)
             except OSError as error:
                 raise Refused("Can't reach the card app. Check that it is on.") from error
-            settings = replace(self._settings, kind=kind)
+            speed = self._settings.speed
+            if kind == "toploader" and speed == "full":
+                speed = "quick"
+            settings = replace(self._settings, kind=kind, speed=speed)
             hardware, brain = self._make(settings, run_id, setup["piles"])
             self.control = Control()
             self._sorter = RingSorter(

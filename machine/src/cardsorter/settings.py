@@ -142,6 +142,11 @@ class BeltSettings:
         return int((self.lift_top + self.pile_low) / self.card.thickness)
 
 
+#: Seconds for one step of the ring, and for a card to drop clear of its tray. Start with the first and
+#: go up only when a film of that kind of card shows that nothing slides, hangs or bends.
+SPEEDS = {"careful": (0.61, 0.45), "quick": (0.45, 0.45), "full": (0.38, 0.35)}
+
+
 @dataclass(frozen=True)
 class RingSettings:
     """Trays on a ring that moves one place at a time, over bins that stand still."""
@@ -159,8 +164,10 @@ class RingSettings:
     #: Cards a bin takes. None is what the card kind says.
     bin_holds: int | None = None
 
-    #: Servo, flaps, and the card getting clear of the tray. To be filmed and then shortened.
-    drop_time: float = 0.45
+    speed: str = "careful"
+    #: Cards sorted before spare bins are shared out, and how many stay free for a pile that overflows.
+    share_after: int = 40
+    keep_free: int = 1
     load_time: float = 0.27
     settle_time: float = 0.05
     #: A loaded card has to be out of the rollers by then.
@@ -187,6 +194,26 @@ class RingSettings:
         return self.bin_holds or self.card.ring_bin_full
 
     @property
+    def go_on_with(self) -> int:
+        """With this many cards on the ring it no longer waits for a feeder. Found by simulation."""
+        return {1: 99, 2: 8}.get(len(self.feeders), 5)
+
+    @property
+    def step_time(self) -> float:
+        return SPEEDS[self.speed][0]
+
+    @property
+    def drop_time(self) -> float:
+        return SPEEDS[self.speed][1]
+
+    def ride(self, bins: set[int]) -> float:
+        """Steps from a feeder to the first of these bins, on average. The answer to a photo takes until
+        two places past the feeder, so a bin before that means another round."""
+        at = [self.place_of[n] for n in bins]
+        far = [min((p - f - 2) % self.places for p in at) + 2 for f in self.feeders]
+        return sum(far) / len(far)
+
+    @property
     def place_of(self) -> dict[int, int]:
         """Bin number to place on the ring. The easy ones to reach come first."""
         rest = [p for p in range(self.places) if p != self.check_place]
@@ -194,6 +221,10 @@ class RingSettings:
         return {CHECK_ME: self.check_place} | {n: p for n, p in enumerate(rest, start=1)}
 
     def check(self) -> None:
+        if self.speed not in SPEEDS:
+            raise ValueError("no such speed")
+        if self.kind == "toploader" and self.speed == "full":
+            raise ValueError("toploaders are too heavy for full speed")
         if not self.feeders or not set(self.feeders) <= set(self.feeder_places):
             raise ValueError("feeders only fit at the feeder places")
         if self.check_place in self.feeder_places:

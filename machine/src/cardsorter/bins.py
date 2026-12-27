@@ -1,8 +1,9 @@
 """Which bin each pile goes in, and what happens when one is full.
 
-A pile is what the owner sorts by, such as "Fire". It starts in the bin with its own number. When that
-bin is full the pile moves to a free one, so a big stack of one thing takes several bins. Two piles never
-share a bin: a bin only goes to another pile after the owner says it was emptied.
+A pile is what the owner sorts by, such as "Fire". It starts in the bin with its own number. Free bins go
+to the busiest piles while it runs, so that their cards have a shorter ride, and to a pile whose bins are
+full. A card drops in whichever bin of its pile comes first. Two piles never share a bin: a bin only goes
+to another pile after the owner says it was emptied.
 
 A bin is full when enough cards were dropped in it, or when its sensor stays covered. Either is enough.
 """
@@ -45,15 +46,22 @@ class Bins:
         spill: bool = False,
         covered_stops: int = 3,
         back_for: float = 0.5,
+        share_after: int = 0,
+        keep_free: int = 0,
+        ride: Callable[[set[int]], float] | None = None,
         tell: Callable[[str], None] | None = None,
     ) -> None:
-        """`names` are the piles, in the order of their numbers from 1."""
+        """`names` are the piles, in the order of their numbers from 1. `ride` says how far a card travels
+        to the nearest of some bins; with it, spare bins are shared out after `share_after` cards."""
         self.bins = {n: Bin() for n in numbers}
         self.bins[CHECK_ME].pile = CHECK_ME
         self.names, self.limit = names, limit
         self._spill, self._covered_stops, self._back_for = spill, covered_stops, back_for
         self._tell = tell or (lambda text: None)
         self._using: dict[int, int] = {CHECK_ME: CHECK_ME}
+        self._share_after, self._keep_free, self._ride = share_after, keep_free, ride
+        #: Cards of each pile so far, whatever happened to its bins.
+        self._seen: dict[int, int] = {}
 
     def name(self, pile: int) -> str:
         return "Check me" if pile == CHECK_ME else self.names[pile - 1]
@@ -83,6 +91,32 @@ class Bins:
             self._tell(f"{self.label(before)} is full. {self.name(pile)} now goes in bin {free}.")
         return free
 
+    def takes(self, number: int, pile: int) -> bool:
+        """Whether a card of this pile may drop in this bin."""
+        to = self.bin_for(pile)
+        b = self.bins[number]
+        return not isinstance(to, Nowhere) and b.pile == self.bins[to].pile and b.there and not b.full
+
+    def share_out(self) -> None:
+        """Gives one spare bin to the pile it saves the most travel, now that it is known which are busy."""
+        total = sum(self._seen.values())
+        if self._ride is None or total < self._share_after:
+            return
+        spare = [n for n, b in self.bins.items() if n > len(self.names) and b.pile is None and b.there and not b.full]
+        if len(spare) <= self._keep_free:
+            return
+        best, gain = None, 0.0
+        for pile, seen in self._seen.items():
+            mine = {n for n, b in self.bins.items() if b.pile == pile and b.there and not b.full}
+            if pile == CHECK_ME or not mine:
+                continue
+            for n in spare:
+                saved = seen / total * (self._ride(mine) - self._ride(mine | {n}))
+                if saved > gain:
+                    best, gain = (pile, n), saved
+        if best and gain >= 0.05:
+            self.bins[best[1]].pile = best[0]
+
     def last_room(self) -> dict[int, int]:
         """Cards that still fit, for piles in use that could not move to another bin."""
         out: dict[int, int] = {}
@@ -104,8 +138,19 @@ class Bins:
     def dropped(self, number: int) -> None:
         b = self.bins[number]
         b.count += 1
-        if b.count >= self.limit:
-            b.full = True
+        if b.pile is not None:
+            self._seen[b.pile] = self._seen.get(b.pile, 0) + 1
+        if b.count >= self.limit and not b.full:
+            self._fill(number)
+
+    def _fill(self, number: int) -> None:
+        b = self.bins[number]
+        b.full = True
+        others = [n for n, x in self.bins.items() if b.pile is not None and x.pile == b.pile and x.there and not x.full]
+        if others:
+            self._tell(f"{self.label(number)} is full. {self.name(b.pile)} keeps going in {self.label(others[0]).lower()}.")
+            if self._using.get(b.pile) == number:
+                self._using[b.pile] = others[0]
 
     def sense(self, number: int, covered: bool) -> None:
         """Once per stop of the ring."""
@@ -114,7 +159,7 @@ class Bins:
             return
         b.covered = b.covered + 1 if covered else 0
         if b.covered >= self._covered_stops and not b.full:
-            b.full = True
+            self._fill(number)
             if b.count < self.limit / 2:
                 self._tell(
                     f"{self.label(number)} looks full after only {b.count} cards. "

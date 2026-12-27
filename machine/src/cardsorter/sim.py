@@ -319,9 +319,10 @@ class SimBelt(SimMachine):
 class SimRing(SimMachine):
     """`piles[0][0]` is the top card of the first feeder. `bins` goes by bin number, as on the labels."""
 
-    #: One step, starting and stopping gently, and one pick. Both are guesses.
-    step_time = 0.61
+    #: A guess, and the one that matters most.
     pick_time = 1.3
+    #: Until a loaded card is past the sensor at the rollers.
+    leave_time = 0.15
 
     def __init__(self, piles: list[list[SimCard]], settings: RingSettings | None = None) -> None:
         super().__init__([c for pile in piles for c in pile])
@@ -347,6 +348,7 @@ class SimRing(SimMachine):
         self.will_jam: set[int] = set()
         self.camera_sees = True
         self.fullest = 0
+        self._leaves: dict[int, float] = {}
 
     def power(self) -> bool:
         return self.powered and not self.out
@@ -361,14 +363,14 @@ class SimRing(SimMachine):
         return (place - self.moved) % self.s.places
 
     def start_step(self) -> None:
-        if self.jammed:
+        if self.jammed or any(self._now < t for t in self._leaves.values()):
             self.harm.append("the ring moved with a card in the rollers")
         if self._now < self._still_until - 1e-9:
             self.harm.append("the ring moved while a card was dropping or loading")
         self.moved += 1
         for f in self.s.feeders:
             self.open[self._tray(f)] = False
-        self._takes(self.step_time)
+        self._takes(self.s.step_time)
         self._step_until = self._until
 
     def _still(self, seconds: float) -> None:
@@ -378,6 +380,8 @@ class SimRing(SimMachine):
         self._still_until = max(self._still_until, self._now + seconds)
 
     def start_pick(self, feeder: int) -> None:
+        if not self.left(feeder) and not self.dead:
+            self.harm.append("a feeder picked while the last card was in its rollers")
         if feeder in self.held:
             self.harm.append("a feeder picked with a card in its hand")
         pile = self.piles[feeder]
@@ -400,6 +404,7 @@ class SimRing(SimMachine):
 
     def start_load(self, feeder: int) -> None:
         self._still(0.25)
+        self._leaves[feeder] = self._now + self.leave_time
         if feeder in self.will_jam:
             self.jammed.add(feeder)
             return
@@ -413,7 +418,9 @@ class SimRing(SimMachine):
         self.trays[tray] += cards
 
     def left(self, feeder: int) -> bool | None:
-        return None if "suction" in self.dead else feeder not in self.jammed
+        if "suction" in self.dead:
+            return None
+        return feeder not in self.jammed and self._now >= self._leaves.get(feeder, 0.0)
 
     def tray_empty(self, feeder: int) -> bool | None:
         if "tray" in self.dead:
