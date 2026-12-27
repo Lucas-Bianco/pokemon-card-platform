@@ -342,8 +342,14 @@ class SimRing(SimMachine):
         self.level, self.brim = self.s.bin_full, int(self.s.bin_full * 4 / 3)
         #: Bins whose sensor shows a card that stands up.
         self.standing: set[int] = set()
+        #: Feeders whose card stays in the rollers, now or at their next load.
+        self.jammed: set[int] = set()
+        self.will_jam: set[int] = set()
         self.camera_sees = True
         self.fullest = 0
+
+    def power(self) -> bool:
+        return self.powered and not self.out
 
     def start_home(self) -> None:
         for i, cards in self.held.items():
@@ -355,6 +361,8 @@ class SimRing(SimMachine):
         return (place - self.moved) % self.s.places
 
     def start_step(self) -> None:
+        if self.jammed:
+            self.harm.append("the ring moved with a card in the rollers")
         if self._now < self._still_until - 1e-9:
             self.harm.append("the ring moved while a card was dropping or loading")
         self.moved += 1
@@ -392,6 +400,9 @@ class SimRing(SimMachine):
 
     def start_load(self, feeder: int) -> None:
         self._still(0.25)
+        if feeder in self.will_jam:
+            self.jammed.add(feeder)
+            return
         cards = [c.name for c in self.held.pop(feeder)]
         place = self.s.feeders[feeder]
         tray = self._tray(place)
@@ -401,10 +412,13 @@ class SimRing(SimMachine):
             self.harm.append("a card was loaded in an open tray")
         self.trays[tray] += cards
 
+    def left(self, feeder: int) -> bool | None:
+        return None if "suction" in self.dead else feeder not in self.jammed
+
     def tray_empty(self, feeder: int) -> bool | None:
         if "tray" in self.dead:
             return None
-        return not self.trays[self._tray(self.s.feeders[feeder])]
+        return not self.trays[self._tray(self.s.feeders[feeder] - 1)]
 
     def photo_at(self, feeder: int) -> bytes:
         if self._now < self._step_until + 0.04:

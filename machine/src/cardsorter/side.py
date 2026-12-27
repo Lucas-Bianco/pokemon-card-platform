@@ -64,11 +64,14 @@ class Side:
 
     # -- watch and wait -------------------------------------------------------
 
+    def _no_power(self) -> str:
+        return "The power for the motors went off. Was a stop button pressed?"
+
     def _watch(self) -> None:
         """Runs many times a second, whatever else is going on."""
         self._hw.alive()
         if not self._hw.power():
-            self._stop("The 12 V power went off. Was a stop button pressed?")
+            self._stop(self._no_power())
         if self.control.state is State.STOPPED:
             self._stop(self.control.reason)
 

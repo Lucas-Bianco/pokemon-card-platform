@@ -112,7 +112,7 @@ async function loadSetups() {
 
 function words(s) {
   if (s.state === "ready") return ["", "Ready", "Choose how to sort, load the feeders and check that the bins are empty."];
-  if (s.state === "running") return s.pausing ? ["wait", "Pausing", "Finishing this move."] : ["go", "Sorting", s.run.name];
+  if (s.state === "running") return s.pausing ? ["wait", "Pausing", "Finishing the cards in the trays."] : ["go", "Sorting", s.run.name];
   if (s.state === "finished") return ["", "Done", s.reason];
   if (s.state === "paused") return ["wait", s.reason === "Paused." ? "Paused" : "Needs you", s.reason];
   return ["stop", "Stopped", s.reason];
@@ -161,7 +161,7 @@ function middle(s) {
 }
 
 function ring(s) {
-  const at = (place, r) => { const a = (place - s.front) / s.places * 2 * Math.PI; return `left:${50 - r * Math.sin(a)}%;top:${50 + r * Math.cos(a)}%`; };
+  const at = (place, r) => { const a = (place - s.front) / s.places * 2 * Math.PI; return `left:${50 + r * Math.sin(a)}%;top:${50 + r * Math.cos(a)}%`; };
   const parts = s.bins.map((b) => {
     const e = make("button", { className: "bin" + (b.full ? " full" : "") + (b.pile === null ? " free" : "") + (b.there ? "" : " out") + (b.ask ? " ask" : ""), onclick: () => { chosen = chosen === b.number ? null : b.number; draw(true); } });
     e.style.cssText = at(b.place, 42.5);

@@ -62,7 +62,7 @@ def test_a_stop_button_stops_it_and_only_resume_starts_it(side, when):
     hw.script = press
     control.resume()
     sorter.run()
-    assert control.state is State.STOPPED and "12 V" in control.reason
+    assert control.state is State.STOPPED and "power" in control.reason
     assert len(hw.halted) == 1
     assert hw.now() < when + 0.05
     # Power comes back when the button is released. It must still stand still.

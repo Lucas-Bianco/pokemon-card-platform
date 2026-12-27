@@ -1,8 +1,8 @@
 """The tray ring: feeders lay cards in trays, and each tray opens above its card's bin.
 
 The ring moves one place and stands still. During a stop, trays above the right bin open, feeders fill
-empty trays, and cameras photograph what was loaded one stop earlier. A card whose answer is late, or
-whose bin is out, just goes round again.
+empty trays, and cameras photograph what was loaded one stop earlier. A card whose answer is late just
+goes round again. Taking a bin out cuts the motors' power, because a hand may be in the hole.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from dataclasses import dataclass
 
 from cardsorter.bins import Bins, Nowhere
 from cardsorter.brain import Answer, Brain, Question
-from cardsorter.control import Control
+from cardsorter.control import Control, State
 from cardsorter.hardware import Pick, RingHardware
 from cardsorter.settings import CHECK_ME, RingSettings
 from cardsorter.side import HOME_TIME, Side, Sorted
@@ -32,6 +32,8 @@ class _Tray:
     open: bool = False
     #: Times it kept a card it should have dropped.
     stuck: int = 0
+    #: It opened after the last sensor that could tell whether it let go of its card.
+    unseen: bool = False
 
 
 @dataclass
@@ -74,7 +76,6 @@ class RingSorter(Side):
         self._trays: list[_Tray] = []
         self._moved = 0
         self._no_card = 0
-        self._waiting_since: float | None = None
         self.done_at: deque[float] = deque(maxlen=60)
         self._asks: deque[tuple[str, int]] = deque()
         #: Cards that went to check me, wherever its pile is now.
@@ -134,7 +135,9 @@ class RingSorter(Side):
             there = self._hw.bin_there(place)
             if there is None:
                 self._stop(f"The switch of {self.bins.label(number)} doesn't answer.")
-            if not there or not self.bins.bins[number].there:
+            if not there:
+                self._stop(self._no_power())
+            if not self.bins.bins[number].there:
                 self.bins.present(number, there, self._covered(number), self._hw.now())
 
     # -- one run --------------------------------------------------------------
@@ -142,9 +145,11 @@ class RingSorter(Side):
     def _work(self) -> None:
         left = sum(t.card is not None for t in self._trays)
         self._trays, self._photos = [_Tray() for _ in range(self._s.places)], []
-        self._moved, self._no_card, self._waiting_since = 0, 0, None
+        self._moved, self._no_card = 0, 0
         self._start_feeders()
-        self._look_for_bins()
+        # A bin pushed in just before Resume was pressed still has to count as back.
+        self._wait(self._s.back_for + 0.1)
+        self._see_cards_leave(self.feeders)
         self._hw.start_home()
         self._finish_moves(limit=HOME_TIME)
         self._clear_trays()
@@ -153,13 +158,11 @@ class RingSorter(Side):
             self.bins.dropped(CHECK_ME)
             self._count(Sorted("", CHECK_ME, CHECK_ME, "It was in a tray when the machine stopped."))
         while True:
-            if self.control.pause_wanted:
-                self._hold()
             self._read_answers()
             self._drop_load_and_photograph()
             if self._finished():
                 break
-            if not self._wait_for_a_bin():
+            if not self._stand_still():
                 self._step()
         text = f"Done. {self.total:,} cards sorted, {self.checked:,} in Check me."
         self.control.finish(text)
@@ -178,7 +181,7 @@ class RingSorter(Side):
             self._hw.start_drop(self._s.check_place)
             self._wait(self._s.drop_time)
             self._finish_moves()
-            self._at(self._s.check_place).open = True
+            self._opened(self._s.check_place)
             self._step(look=False)
 
     def _need_check_me(self) -> None:
@@ -195,13 +198,20 @@ class RingSorter(Side):
         for tray in self._trays:
             if tray.card:
                 tray.card.asked_at = now
-        self._waiting_since = None
         for feeder in self.feeders:
             feeder.empty, feeder.misses = False, 0
 
     def _halt(self, reason: str) -> None:
+        someone_is_there = self.control.state is State.PAUSED
         super()._halt(reason)
-        self._tell(reason, True)
+        if not someone_is_there:
+            self._tell(reason, True)
+
+    def _no_power(self) -> str:
+        for number, place in self._place_of.items():
+            if self._hw.bin_there(place) is False:
+                return f"{self.bins.label(number)} is out. Put it back, press START, then press Resume."
+        return "The motors have no power. Was the red button pressed? Press START, then press Resume."
 
     # -- the ring ---------------------------------------------------------------
 
@@ -214,22 +224,31 @@ class RingSorter(Side):
         self._moved += 1
         for feeder in self.feeders:
             self._at(feeder.place).open = False
-            if look:
-                self._check_tray(feeder)
+            self._check_tray(feeder, look)
 
-    def _check_tray(self, feeder: _Feeder) -> None:
-        tray = self._at(feeder.place)
+    def _opened(self, place: int) -> None:
+        tray = self._at(place)
+        tray.open, tray.unseen = True, True
+
+    def _check_tray(self, feeder: _Feeder, look: bool) -> None:
+        """The sensor is one place before the feeder, so that the tray arrives there known."""
+        tray = self._at(feeder.place - 1)
         empty = self._hw.tray_empty(self.feeders.index(feeder))
         if empty is None:
             self._stop("The sensor that looks into the trays doesn't answer.")
+        if empty:
+            tray.unseen = False
+        if not look:
+            return
         if tray.card and empty:
-            self._stop("A card fell out of its tray. Look for it, then press Resume.")
+            self._stop("A card fell out of its tray. Look for it, press START, then press Resume.")
         if tray.card is None and not empty:
-            tray.stuck += 1
+            tray.stuck, tray.unseen = tray.stuck + 1, False
             tray.card = _Card(answer=Answer(CHECK_ME, "A tray didn't let go of it."))
             if tray.stuck >= 2:
                 tray.stuck = 0
-                self._hold("A tray doesn't open well. Look at the one by the feeder, then press Resume.")
+                self._hold(f"A tray doesn't open well. It is one place before feeder {self.feeders.index(feeder) + 1}. "
+                    "Press the red button before you reach in.")
 
     # -- answers ------------------------------------------------------------------
 
@@ -255,43 +274,46 @@ class RingSorter(Side):
             elif card.answer:
                 self._no_card = 0
 
-    def _waiting(self) -> tuple[list[int], list[int]]:
-        """Piles of cards that cannot be dropped anywhere now: no bin left, and bin taken out."""
-        none, out = [], []
-        for tray in self._trays:
-            if tray.card and tray.card.answer:
-                found = self.bins.bin_for(tray.card.answer.bin)
-                if found is Nowhere.NO_BIN:
-                    none.append(tray.card.answer.bin)
-                elif found is Nowhere.OUT:
-                    out.append(tray.card.answer.bin)
-        return none, out
+    def _homeless(self) -> list[int]:
+        """Piles of cards in trays that no bin is left for."""
+        return [
+            t.card.answer.bin for t in self._trays
+            if t.card and t.card.answer and self.bins.bin_for(t.card.answer.bin) is Nowhere.NO_BIN
+        ]
 
     def _may_feed(self) -> bool:
-        none, out = self._waiting()
-        return not none and len(out) < self._s.wait_for_bin_cards and not self.control.pause_wanted
+        return not self.control.pause_wanted and not self._homeless() and self._nearly_full() is None
 
-    def _wait_for_a_bin(self) -> bool:
-        """Once only cards without a bin are left. True when time was spent waiting."""
-        none, out = self._waiting()
-        others = sum(t.card is not None for t in self._trays) - len(none) - len(out)
-        if others or not (none or len(out) >= self._s.wait_for_bin_cards or (out and self._idle())):
-            self._waiting_since = None
+    def _nearly_full(self) -> int | None:
+        """A pile that can't move on, and whose room could be used up by the cards under way."""
+        if self._s.spill:
+            return None
+        coming = sum(f.hand is not None for f in self.feeders)
+        for pile, room in self.bins.last_room().items():
+            under_way = sum(
+                t.card is not None and (t.card.answer is None or t.card.answer.bin == pile) for t in self._trays
+            )
+            if room <= under_way + max(coming, len(self.feeders)):
+                return pile
+        return None
+
+    def _stand_still(self) -> bool:
+        """Whether to wait for a person. Only once every tray is empty, or holds a card without a bin:
+        taking a bin out cuts the power, and then whatever is in a tray ends up in check me."""
+        homeless = self._homeless()
+        if sum(t.card is not None for t in self._trays) > len(homeless):
             return False
-        if none:
-            pile = self.bins.name(none[0])
-            self._hold(f"No bin left for {pile}. Empty a bin, put it back, then press Resume.")
-            return True
-        now = self._hw.now()
-        self._waiting_since = now if self._waiting_since is None else self._waiting_since
-        if now - self._waiting_since > self._s.wait_for_bin:
-            self._hold(f"The bin for {self.bins.name(out[0])} is out. Put it back, then press Resume.")
+        full = homeless[0] if homeless else self._nearly_full()
+        if full is not None:
+            self._hold(
+                f"No bin left for {self.bins.name(full)}. Empty a bin, put it back, "
+                "press START, then press Resume."
+            )
+        elif self.control.pause_wanted:
+            self._hold()
         else:
-            self._tick()
+            return False
         return True
-
-    def _idle(self) -> bool:
-        return all(f.empty and f.hand is None for f in self.feeders)
 
     # -- one stop -----------------------------------------------------------------
 
@@ -317,9 +339,11 @@ class RingSorter(Side):
         self._wait(max(still, default=0.0) - loading)
         while self._photos:
             self._tick()
+        self._see_cards_leave(loads)
         self._finish_moves()
         for tray, number in drops:
-            card, tray.card, tray.open = tray.card, None, True
+            card, tray.card = tray.card, None
+            tray.open = tray.unseen = True
             self.bins.dropped(number)
             self.done_at.append(self._hw.now())
             self.checked += number == CHECK_ME or card.answer.bin == CHECK_ME
@@ -339,6 +363,21 @@ class RingSorter(Side):
             self.bins.sense(number, self._covered(number))
         self._pick()
 
+    def _see_cards_leave(self, loads: list[_Feeder]) -> None:
+        """A card still in the rollers would be bent if the ring moved."""
+        end = self._hw.now() + self._s.leave_time_limit
+        for feeder in loads:
+            i = self.feeders.index(feeder)
+            while (left := self._hw.left(i)) is False:
+                if self._hw.now() > end:
+                    self._stop(
+                        f"A card is stuck in the rollers of feeder {i + 1}. "
+                        "Take it out, press START, then press Resume."
+                    )
+                self._tick()
+            if left is None:
+                self._stop(f"The card sensor of feeder {i + 1} doesn't answer.")
+
     def _photograph(self) -> None:
         """While feeders and trays work: they are other trays than the ones under a camera."""
         if self._photos and self._hw.now() >= self._photos_from:
@@ -357,7 +396,7 @@ class RingSorter(Side):
             if f.hand is Pick.BUSY:
                 said = self._hw.picked(i)
                 if said is None:
-                    self._stop(f"The suction sensor of feeder {i + 1} doesn't answer.")
+                    self._stop(f"The card sensor of feeder {i + 1} doesn't answer.")
                 if said is Pick.BUSY:
                     if self._hw.now() - f.since > self._s.pick_time_limit:
                         self._stop(f"Feeder {i + 1} got stuck while lifting a card.")
@@ -365,7 +404,7 @@ class RingSorter(Side):
                     f.hand, f.misses = None, f.misses + 1
                     if f.misses >= self._s.misses_before_help:
                         self._hold(
-                            f"Feeder {i + 1} can't pick up a card. Straighten the pile, then press Resume."
+                            f"Feeder {i + 1} can't pick up a card. Press the red button, then straighten the pile."
                         )
                 elif said is Pick.EMPTY:
                     f.hand, f.empty = None, True
@@ -385,7 +424,7 @@ class RingSorter(Side):
                 return []
             could = [
                 f for f in self.feeders
-                if f.hand is not None and not (t := self._at(f.place)).card and not t.open
+                if f.hand is not None and not (t := self._at(f.place)).card and not t.open and not t.unseen
             ]
             ready = [f for f in could if f.hand is not Pick.BUSY]
             if ready or not could:

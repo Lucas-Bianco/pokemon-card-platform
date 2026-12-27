@@ -59,6 +59,14 @@ class Rig:
     def run(self):
         self.control.resume()
         self.sorter.run()
+        return self.carry_on()
+
+    def carry_on(self):
+        """Taking a bin out stops it. It goes on once the bin is back and Resume is pressed."""
+        while self.control.state is State.STOPPED and self.busy_until is not None:
+            while self.busy_until is not None:
+                self.sorter.idle()
+            self.sorter.run()
         return self
 
     def empty_and_resume(self, number):
@@ -140,6 +148,7 @@ def test_with_no_bin_left_it_stops_tells_you_and_goes_on_after_one_is_emptied(sm
     assert rig.hw.harm == [] and rig.hw.fullest == 20
     assert any("No bin left" in text and urgent for text, urgent in rig.told)
     assert len(rig.landed()) + len(rig.taken) == 400
+    assert not rig.hw.bins.get(CHECK_ME)
 
 
 def test_resume_without_emptying_anything_only_stops_again(small_bins):
@@ -153,7 +162,9 @@ def test_resume_without_emptying_anything_only_stops_again(small_bins):
             rig.control.stop("Enough.")
 
     rig = Rig([[1] * 200, [1] * 200], names=1, person=person).run()
-    assert tries == [300] * 4 and rig.hw.harm == []
+    # Stops just short, so that no card is left in a tray without a bin.
+    assert tries == [298] * 4 and rig.hw.harm == []
+    assert not rig.hw.bins.get(CHECK_ME)
 
 
 def test_it_can_send_the_rest_to_check_me_instead(small_bins):
@@ -192,43 +203,54 @@ def test_a_card_standing_up_is_reported():
     assert rig.control.state is State.FINISHED
 
 
-def test_a_bin_taken_out_in_the_middle_gets_nothing_until_it_is_back():
+def test_taking_a_bin_out_stops_everything_and_nothing_falls_in_the_hole():
     rig = Rig([[1, 2] * 20, [1, 2] * 20], names=2)
 
     def script(now):
         if 50 < now < 50.02:
-            rig.taken += [(1, n) for n in rig.hw.take_out(1)]
-        if 75 < now < 75.02:
-            rig.hw.put_back(1)
+            rig.empty_and_resume(1)
         rig._script(now)
 
     rig.hw.script = script
-    rig.run()
-    assert rig.control.state is State.FINISHED and rig.paused == []
-    assert rig.hw.harm == []  # nothing fell where no bin was
+    rig.control.resume()
+    rig.sorter.run()
+    assert rig.control.state is State.STOPPED and "Bin 1 is out" in rig.control.reason
+    rig.carry_on()
+    assert rig.control.state is State.FINISHED and rig.hw.harm == []
     want = wants(rig)
-    assert all(want[name] == number for name, number in rig.landed().items())
+    assert all(number in (want[name], CHECK_ME) for name, number in rig.landed().items())
     assert len(rig.landed()) + len(rig.taken) == 80
     assert rig.sorter.bins.bins[1].ask  # it wasn't full, so the screen asks
 
 
-def test_a_bin_that_stays_away_pauses_it():
-    def person(rig):
-        rig.hw.put_back(1)
-        rig.control.resume()
+def test_pausing_first_keeps_every_card_out_of_check_me():
+    rig = Rig([[1, 2] * 20, [1, 2] * 20], names=2, person=lambda r: r.empty_and_resume(1))
 
-    rig = Rig([[1] * 20, [1] * 20], names=1, person=person)
-    rig.hw.out.add(1)
-    # Bin 1 already belongs to the pile, so the pile waits for it and takes no other.
-    rig.sorter.bins.bins[1].pile = 1
+    def script(now):
+        if 50 < now < 50.02:
+            rig.control.ask_pause()
+        rig._script(now)
+
+    rig.hw.script = script
     rig.run()
-    assert rig.paused and "Put it back" in rig.paused[0]
-    assert rig.control.state is State.FINISHED and rig.hw.harm == []
-    assert len(rig.hw.bins[1]) == 40
+    assert rig.paused == ["Paused."] and rig.control.state is State.FINISHED and rig.hw.harm == []
+    assert rig.taken and not rig.hw.bins.get(CHECK_ME)
+    assert len(rig.landed()) + len(rig.taken) == 80
+    assert not any("is out" in t for t, _ in rig.told)  # whoever paused it is standing there
+
+
+def test_the_ring_waits_for_a_card_in_the_rollers():
+    rig = Rig([[1] * 20, [2] * 20])
+    rig.hw.will_jam.add(1)
+    rig.run()
+    assert "stuck in the rollers of feeder 2" in rig.control.reason
+    rig.run()  # Resume without taking it out
+    assert "stuck in the rollers of feeder 2" in rig.control.reason
+    assert rig.hw.harm == []
 
 
 @pytest.mark.parametrize("sensor, why", [
-    ("suction", "suction sensor"), ("tray", "looks into the trays"), ("level", "sensor of"), ("switch", "switch of"),
+    ("suction", "card sensor"), ("tray", "looks into the trays"), ("level", "sensor of"), ("switch", "switch of"),
 ])
 def test_a_silent_sensor_stops_it(sensor, why):
     rig = Rig([[1] * 20, [2] * 20])
@@ -281,7 +303,7 @@ def test_after_a_stop_it_clears_the_trays_before_it_goes_on(when):
 
     rig.hw.script = press
     rig.run()
-    assert rig.control.state is State.STOPPED and "12 V" in rig.control.reason
+    assert rig.control.state is State.STOPPED and "red button" in rig.control.reason
     rig.hw.script, rig.hw.powered = script, True
     before = rig.hw.now()
     rig.sorter.run()
@@ -353,8 +375,8 @@ def test_a_refilled_feeder_joins_in_again():
     assert len(rig.hw.bins[3]) == 5 and rig.control.state is State.FINISHED
 
 
-def test_speed_is_near_the_paper_numbers():
-    for feeders, at_least in (((0, 8), 3000), ((0, 4, 8, 12), 4200)):
+def test_it_has_not_become_slower():
+    for feeders, at_least in (((0, 8), 2600), ((0, 4, 8, 12), 3400)):
         rng = random.Random(3)
         rig = Rig([[rng.randint(0, 15) for _ in range(300)] for _ in feeders], names=15, feeders=feeders).run()
         assert rig.hw.harm == []

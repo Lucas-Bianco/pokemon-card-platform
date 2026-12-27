@@ -97,7 +97,10 @@ class RingHardware(Hardware, Protocol):
     #: Pushes the held card into the tray in front of the feeder.
     def start_load(self, feeder: int) -> None: ...
 
-    #: Whether the tray in front of a feeder is empty.
+    #: Whether nothing is left in the rollers after a load.
+    def left(self, feeder: int) -> bool | None: ...
+
+    #: Whether the tray ONE PLACE BEFORE a feeder is empty. That is where the sensor fits.
     def tray_empty(self, feeder: int) -> bool | None: ...
 
     #: The tray one place past the feeder.

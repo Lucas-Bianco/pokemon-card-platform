@@ -83,6 +83,14 @@ class Bins:
             self._tell(f"{self.label(before)} is full. {self.name(pile)} now goes in bin {free}.")
         return free
 
+    def last_room(self) -> dict[int, int]:
+        """Cards that still fit, for piles in use that could not move to another bin."""
+        out: dict[int, int] = {}
+        for b in self.bins.values():
+            if b.pile is not None and not b.full:
+                out[b.pile] = out.get(b.pile, 0) + self.limit - b.count
+        return {pile: room for pile, room in out.items() if self._free_for(pile) is None}
+
     def _free_for(self, pile: int) -> int | None:
         free = [n for n, b in self.bins.items() if b.pile is None and b.there and not b.full]
         if pile in free:
@@ -125,7 +133,8 @@ class Bins:
 
     def _put_back(self, b: Bin, covered: bool) -> None:
         b.there, b.back_since, b.covered = True, None, 0
-        if b.full and not covered:
+        # The machine stops a few cards before the last bin is full, so nearly full counts too.
+        if (b.full or b.count >= 0.8 * self.limit) and not covered:
             # It keeps its pile, so that a card left in it is still in the right place.
             b.full, b.count = False, 0
         elif b.count and not b.full:

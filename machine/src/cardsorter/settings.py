@@ -155,21 +155,21 @@ class RingSettings:
     check_place: int = 15
 
     #: The place in front of the screen. The picture on it is turned to match.
-    front_place: float = 14.0
+    front_place: float = 10.0
     #: Cards a bin takes. None is what the card kind says.
     bin_holds: int | None = None
 
-    drop_time: float = 0.27
+    #: Servo, flaps, and the card getting clear of the tray. To be filmed and then shortened.
+    drop_time: float = 0.45
     load_time: float = 0.27
     settle_time: float = 0.05
+    #: A loaded card has to be out of the rollers by then.
+    leave_time_limit: float = 1.0
     misses_before_help: int = 3
     #: Stops in a row a bin's sensor must be covered. A falling card covers it for one.
     covered_stops: int = 3
     #: A bin has to be back this long before it counts.
     back_for: float = 0.5
-    #: Cards that may wait in trays for a bin somebody took out, and for how long.
-    wait_for_bin_cards: int = 6
-    wait_for_bin: float = 120.0
     #: Send cards without a bin to "check me" instead of stopping.
     spill: bool = False
 
