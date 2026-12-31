@@ -7,7 +7,7 @@
 > **Keep it current.** Update this file after any change that alters architecture, measured
 > results, or the roadmap. A stale onboarding doc is worse than none, because it is trusted.
 >
-> Last updated: **2026-12-26**
+> Last updated: **2026-12-31**
 
 ---
 
@@ -2003,3 +2003,15 @@ real motor, sensor or camera has run it.** See `machine/README.md` for the files
   needs a firmware restart, homing, and Resume.
 - Known gap: when the app answers too late, it has recorded a bin but the card went to "check me".
 - Not written: sensor and camera drivers, a real `run` command, a control screen in the app, the dock.
+
+### Sorter audit, 2026-12-31 (simulated only, nothing built)
+- **5,350 an hour was a peak.** Over 2 to 3 hours with refills, full bins and one jam per 5,000 cards (stop lengths
+  are guesses), four feeders and 1.3 s picks give about 4,780 with 16 trays and 5,370 with 20. At 1.0 s: 5,010 and
+  5,720. Two feeders, 16 trays: 3,400. These count every card, Check me included (10% assumed).
+- Control code: a feeder that misses six times in a row is left out while the others go on; a slow answer costs one
+  card and not a stop (three late in a row ask for help); short gaps in the link are tried again; Check me may get a
+  spare bin; `memory.py` keeps what is in the bins across a restart.
+- Open: recognition answers one photo at a time in `sort_card`. At four feeders that costs speed (simulated 3,900 to
+  5,150 an hour by scan time, against 5,460 with four at once). Needs workers before stage 6.
+- Open: the app isn't told when the machine sent a card to Check me on its own.
+- The Pi can use the owner's private HTTPS address with `/api` in front. Tested from the PC, not from a Pi.

@@ -269,3 +269,20 @@ def test_app_gets_the_photo_and_a_dead_app_is_lost():
     question = brain.ask(b"photo")
     wait_for(question.lost, limit=8)  # Windows takes 2 s to refuse a connection.
     assert question.answer() is None
+
+
+def test_a_slow_app_is_not_a_lost_one():
+    class Slow(BaseHTTPRequestHandler):
+        def do_POST(self):
+            time.sleep(0.8)
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Slow)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    question = AppBrain(f"http://127.0.0.1:{server.server_port}", 1, 5, timeout=0.2).ask(b"photo")
+    time.sleep(0.6)
+    assert not question.lost() and question.answer() is None
+    server.shutdown()
+    server.server_close()

@@ -173,7 +173,11 @@ class RingSettings:
     #: A loaded card has to be out of the rollers by then.
     leave_time_limit: float = 1.0
     clear_time: float = 0.05
-    misses_before_help: int = 3
+    #: Tries before a feeder is left out. At 5% misses three in a row happen every few thousand cards.
+    misses_before_help: int = 6
+    #: Photos in a row without a card, or without an answer in time, before it asks for help.
+    blind_before_help: int = 3
+    late_before_help: int = 3
     #: Stops in a row a bin's sensor must be covered. A falling card covers it for one.
     covered_stops: int = 3
     #: A bin has to be back this long before it counts.

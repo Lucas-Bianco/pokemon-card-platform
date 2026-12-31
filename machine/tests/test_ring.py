@@ -512,3 +512,47 @@ def test_one_falling_card_does_not_make_a_bin_full():
     assert not bins.bins[1].full
     bins.sense(1, True)
     assert bins.bins[1].full
+
+
+def test_a_feeder_that_keeps_missing_is_left_out_and_asked_about_at_the_end():
+    piles = [[SimCard("bad", 1, slips=8), SimCard("next", 2)], [2] * 30]
+    rig = Rig(piles, person=lambda r: r.control.resume()).run()
+    assert rig.control.state is State.FINISHED and rig.hw.harm == []
+    assert any("Feeder 1 can't pick up a card. The others keep going." in t and urgent for t, urgent in rig.told)
+    assert ["Feeder 1 still has cards" in p for p in rig.paused] == [True]
+    assert rig.landed() == wants(rig)
+
+
+def test_a_few_misses_in_a_row_need_nobody():
+    rig = Rig([[SimCard("bad", 1, slips=5)], [2] * 5]).run()
+    assert rig.control.state is State.FINISHED and rig.paused == []
+
+
+def test_one_answer_that_never_comes_costs_one_card_and_no_stop():
+    rig = Rig([[1] * 12, [2] * 12])
+    ask, n = rig.brain.ask, []
+
+    def forgets_one(photo):
+        question = ask(photo)
+        n.append(1)
+        if len(n) == 5:
+            question._ready = 1e9
+        return question
+
+    rig.brain.ask = forgets_one
+    rig.run()
+    assert rig.control.state is State.FINISHED and rig.paused == []
+    assert sum(b == CHECK_ME for b in rig.landed().values()) == 1
+
+
+def test_an_app_that_stays_too_slow_asks_for_help():
+    rig = Rig([[1] * 6, [2] * 6], think_time=60, person=lambda r: r.control.resume()).run()
+    assert "card app is too slow" in rig.paused[0]
+
+
+def test_two_cards_nobody_notices_are_the_known_gap():
+    """Without a sensor for it both land in one bin, and nothing says so. This is why it needs one."""
+    rig = Rig([[SimCard("top", 1, clings=True), SimCard("under", 2)], []])
+    rig.hw.sees_two = False
+    landed = rig.run().landed()
+    assert landed["top"] == landed["under"] != CHECK_ME and rig.paused == []

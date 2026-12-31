@@ -28,6 +28,7 @@ def serve(machine: Machine, port: int = PORT) -> ThreadingHTTPServer:
         "/stop": lambda b: machine.stop(),
         "/end": lambda b: machine.end(),
         "/bin": lambda b: machine.bin(int(b["number"]), b["emptied"] is True),
+        "/emptied": lambda b: machine.all_emptied(),
         "/refilled": lambda b: machine.refilled(int(b["feeder"]) - 1),
     }
 

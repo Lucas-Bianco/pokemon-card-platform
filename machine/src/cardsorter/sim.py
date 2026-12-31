@@ -21,7 +21,8 @@ class SimCard:
     #: Clings to the card under it.
     clings: bool = False
     #: Needs an extra push from the rolls.
-    slips: bool = False
+    #: Times it slips off before it comes up. True is once.
+    slips: int = 0
 
 
 class SimQuestion:
@@ -323,6 +324,8 @@ class SimRing(SimMachine):
     pick_time = 1.3
     #: Until a loaded card is past the sensor at the rollers.
     leave_time = 0.15
+    #: Whether the feeders notice two cards at once. The real sensor for it has not been tested.
+    sees_two = True
 
     def __init__(self, piles: list[list[SimCard]], settings: RingSettings | None = None) -> None:
         super().__init__([c for pile in piles for c in pile])
@@ -389,12 +392,12 @@ class SimRing(SimMachine):
             self._picks[feeder] = (self._now + 0.3, Pick.EMPTY)
             return
         if pile[0].slips:
-            pile[0].slips = False
+            pile[0].slips -= 1
             self._picks[feeder] = (self._now + self.pick_time, Pick.MISSED)
             return
         take = 2 if pile[0].clings and len(pile) > 1 else 1
         self.held[feeder], self.piles[feeder] = pile[:take], pile[take:]
-        self._picks[feeder] = (self._now + self.pick_time, Pick.TWO if take == 2 else Pick.ONE)
+        self._picks[feeder] = (self._now + self.pick_time, Pick.TWO if take == 2 and self.sees_two else Pick.ONE)
 
     def picked(self, feeder: int) -> Pick | None:
         if "suction" in self.dead:

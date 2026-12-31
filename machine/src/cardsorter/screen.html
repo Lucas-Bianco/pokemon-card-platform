@@ -147,7 +147,7 @@ function middle(s) {
     const name = b.number ? `Bin ${b.number}` : "Check me";
     const also = s.bins.filter((x) => x.pile === b.pile && x !== b && b.pile !== null).map((x) => x.number || "Check me");
     box.append(make("h2", { textContent: b.number && b.pile_name ? `${name}, ${b.pile_name}` : name }));
-    box.append(make("p", { textContent: !b.there ? "Taken out. Put it back when it's empty." : b.ask ? "You took this out. Did you empty it?" : `${b.count} of about ${b.holds} cards${b.full ? ". Full" : ""}` }));
+    box.append(make("p", { textContent: !b.there ? "Taken out. Put it back when it's empty." : b.ask ? "It had cards in it. Did you empty it?" : `${b.count} of about ${b.holds} cards${b.full ? ". Full" : ""}` }));
     if (also.length) box.append(make("p", { textContent: `${b.pile_name} is also in ${also.join(", ")}` }));
     if (b.there && (b.count || b.full)) box.append(button("I emptied it", () => { chosen = null; press("/bin", { number: b.number, emptied: true }); }, "main"));
     if (b.ask) box.append(button("Not emptied", () => { chosen = null; press("/bin", { number: b.number, emptied: false }); }));
@@ -173,7 +173,7 @@ function ring(s) {
   for (const f of s.feeders) {
     const e = make("div", { className: "feeder" });
     e.style.cssText = at(f.place, 30.5);
-    e.append(f.empty && s.state !== "finished" ? button(`Refilled ${f.number}`, () => press("/refilled", { feeder: f.number })) : `Feeder ${f.number}`);
+    e.append(f.empty && s.state !== "finished" ? button(f.stuck ? `Fixed ${f.number}` : `Refilled ${f.number}`, () => press("/refilled", { feeder: f.number })) : `Feeder ${f.number}`);
     parts.push(e);
   }
   $("#ring").replaceChildren(...parts, middle(s));
@@ -185,7 +185,14 @@ function choose() {
   if (setups.error) return box.replaceChildren(make("h2", { textContent: setups.error }), make("div", {}, button("Try again", () => { setups = null; draw(true); })));
   if (!setups.length) return box.replaceChildren(make("h2", { textContent: "No sorts yet" }), make("p", { textContent: "Make one in the card app, under More, Sort cards." }), make("div", {}, button("Look again", () => { setups = null; draw(true); })));
   const choice = (on, text, small, act, off) => { const b = make("button", { onclick: act, disabled: !!off }, text); if (small) b.append(make("span", { textContent: small })); b.setAttribute("aria-pressed", on); return b; };
+  const old = now.left_in.map((n) => n || "Check me").join(", ");
+  const left = now.unsure || old ? [
+    make("h2", { textContent: now.unsure ? "I can't tell what is in the bins" : `Cards from the last sort are in ${old}` }),
+    make("p", { textContent: now.unsure ? "Empty them all first." : "The same sort can go on with them. For another sort, empty them all first." }),
+    make("div", {}, button("Every bin is empty", () => press("/emptied"))),
+  ] : [];
   box.replaceChildren(
+    ...left,
     make("h2", { textContent: "Sort by" }),
     make("div", {}, ...setups.map((x) => choice(picked.setup === x.id, x.name, x.fits ? `${x.piles.length} piles` : `${x.piles.length} piles, too many`, () => { picked.setup = x.id; draw(true); }, !x.fits))),
     make("h2", { textContent: "Kind of cards" }),

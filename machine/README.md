@@ -26,6 +26,7 @@ Tests: `python -m pytest`. The program itself needs nothing but Python 3.11 or n
 | `control.py` | Stopped, paused, running. Only Resume starts it, also after a stop |
 | `ring.py` | The tray ring: what happens during each stop |
 | `bins.py` | Which bins a pile is in, when a bin is full, and which pile gets a spare one |
+| `memory.py` | What lies in the bins, on disk, so that a restart never mixes two piles |
 | `machine.py` | Choosing, starting, pausing, ending, and messages for the phone |
 | `screen.py`, `screen.html` | The page on the machine's touchscreen, open to that computer only |
 | `app.py` | The card app: sorts, runs, status |
@@ -35,6 +36,10 @@ Tests: `python -m pytest`. The program itself needs nothing but Python 3.11 or n
 | `klipper.py` | Turns moves into Klipper commands |
 | `sim.py` | The pretend machine, and a list of anything that would have hurt a card |
 | `klipper/*.cfg` | Motor board settings. Check every pin before use |
+
+Known gaps: nothing drives the real ring yet (`RingHardware` is only simulated), and `memory.py` still has to be
+passed to `Machine` by the program that does. Two cards lifted exactly on top of each other need a sensor that
+hasn't been tested. The simulator notices them unless `SimRing.sees_two` is False.
 
 Before a first real run: sensor and camera drivers, checked pins, half speed, no cards, and someone who
 knows wiring to look over the 12 V side. The stop button must cut the motor power itself; this

@@ -108,7 +108,7 @@ class Bins:
         best, gain = None, 0.0
         for pile, seen in self._seen.items():
             mine = {n for n, b in self.bins.items() if b.pile == pile and b.there and not b.full}
-            if pile == CHECK_ME or not mine:
+            if not mine:
                 continue
             for n in spare:
                 saved = seen / total * (self._ride(mine) - self._ride(mine | {n}))
@@ -196,6 +196,11 @@ class Bins:
                 del self._using[b.pile]
             b.pile = None
         return True
+
+    def remember(self, number: int, pile: int | None, count: int, full: bool) -> None:
+        """How it was before the program stopped."""
+        b = self.bins[number]
+        b.pile, b.count, b.full, b.ask = pile, count, full, True
 
     def not_emptied(self, number: int) -> None:
         self.bins[number].ask = False

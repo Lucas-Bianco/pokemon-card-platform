@@ -13,8 +13,9 @@ from cardsorter.app import App
 from cardsorter.brain import Brain
 from cardsorter.control import Control, State
 from cardsorter.hardware import RingHardware
+from cardsorter.memory import Memory
 from cardsorter.ring import RingSorter
-from cardsorter.settings import CHECK_ME, KINDS, RingSettings
+from cardsorter.settings import KINDS, RingSettings
 
 STOPPED_HERE = "Stopped on the screen."
 #: Messages kept while the app is away. Older ones are no use by then.
@@ -32,8 +33,10 @@ class Machine:
         make: Callable[[RingSettings, int, list[str]], tuple[RingHardware, Brain]],
         settings: RingSettings | None = None,
         emptied: Callable[[int], None] | None = None,
+        memory: Memory | None = None,
     ) -> None:
         """`make` gives the hardware and the brain for a run. `emptied` is for the pretend machine."""
+        self._memory = memory
         self._app, self._make, self._settings = app, make, settings or RingSettings()
         self._emptied = emptied or (lambda number: None)
         self._lock = threading.RLock()
@@ -57,6 +60,7 @@ class Machine:
                 sorter.run()
             elif sorter:
                 sorter.idle()
+                self._save(sorter)
 
     def close(self) -> None:
         self._closing = True
@@ -83,6 +87,8 @@ class Machine:
             setup = next((s for s in self.setups() if s["id"] == setup_id), None)
             if setup is None or not setup["fits"]:
                 raise Refused("That sort is gone, or has too many piles for this machine.")
+            if self._memory and not self._memory.fits(setup["piles"], kind):
+                raise Refused("The bins still hold cards from another sort. Empty them all, then say so here.")
             try:
                 run_id = self._app.start(setup_id)
             except OSError as error:
@@ -94,8 +100,11 @@ class Machine:
             hardware, brain = self._make(settings, run_id, setup["piles"])
             self.control = Control()
             self._sorter = RingSorter(
-                hardware, brain, self.control, setup["piles"], settings, tell=self._tell
+                hardware, brain, self.control, setup["piles"], settings,
+                log=lambda card: self._save(self._sorter), tell=self._tell,
             )
+            if self._memory:
+                self._memory.restore(self._sorter.bins)
             self._run = {"id": run_id, "name": setup["name"], "kind": kind}
             self._recent.clear()
             self.resume()
@@ -135,6 +144,19 @@ class Machine:
             self._emptied(number)
         self._sorter.ask("emptied" if emptied else "kept", number)
 
+    def all_emptied(self) -> None:
+        """Between two sorts: every bin was emptied, Check me too."""
+        with self._lock:
+            if self._run:
+                raise Refused("Finish this sort first.")
+            if self._memory:
+                self._memory.emptied()
+
+    def _save(self, sorter: RingSorter | None) -> None:
+        run = self._run
+        if self._memory and sorter and run and sorter is self._sorter:
+            self._memory.save(sorter.bins.names, run["kind"], sorter.bins)
+
     def refilled(self, feeder: int) -> None:
         if self._sorter is None:
             raise Refused("Choose what to sort first.")
@@ -158,6 +180,8 @@ class Machine:
             "run": run, "app_ok": self.app_ok,
             "messages": [{"text": m["text"], "at": m["at"]} for m in self._recent],
             "places": self._settings.places, "front": self._settings.front_place,
+            "left_in": self._memory.left() if self._memory and not run else [],
+            "unsure": bool(self._memory and self._memory.unsure),
             "cards": 0, "check_me": 0, "per_hour": None, "bins": [], "feeders": [],
         }
         if not (run and sorter):
@@ -173,7 +197,7 @@ class Machine:
             for n, b in sorter.bins.bins.items()
         ]
         out["feeders"] = [
-            {"number": i + 1, "place": f.place, "empty": f.empty} for i, f in enumerate(sorter.feeders)
+            {"number": i + 1, "place": f.place, "empty": f.empty, "stuck": f.stuck} for i, f in enumerate(sorter.feeders)
         ]
         out["cards"], out["check_me"] = sorter.total, sorter.checked
         times = list(sorter.done_at)

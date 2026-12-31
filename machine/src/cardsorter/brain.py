@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 import urllib.error
 import urllib.request
 import uuid
@@ -74,14 +75,25 @@ class _AppQuestion:
         threading.Thread(target=self._send, daemon=True).start()
 
     def _send(self) -> None:
-        try:
-            self._answer = self._brain.send(self.photo_id, self._photo)
-        except (OSError, urllib.error.URLError):
-            self._lost = True
+        """A short gap in the link is tried again. A slow answer isn't: the app is still working on it,
+        and the card goes to check me when its time is up."""
+        for wait in (*self._brain.try_again, None):
+            try:
+                self._answer = self._brain.send(self.photo_id, self._photo)
+                return
+            except OSError as error:
+                if isinstance(getattr(error, "reason", error), TimeoutError):
+                    return
+            if wait is not None:
+                time.sleep(wait)
+        self._lost = True
 
 
 class AppBrain:
-    def __init__(self, base_url: str, run_id: int, bins: int, timeout: float = 5.0) -> None:
+    #: Seconds before each new try when the app can't be reached.
+    try_again: tuple[float, ...] = (0.3, 1.0)
+
+    def __init__(self, base_url: str, run_id: int, bins: int, timeout: float = 10.0) -> None:
         self._url = f"{base_url.rstrip('/')}/sorter/runs/{run_id}/cards"
         self._bins, self._timeout = bins, timeout
 
