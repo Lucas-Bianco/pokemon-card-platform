@@ -120,7 +120,7 @@ def screen(args: argparse.Namespace) -> None:
         return ring, SimBrain(ring, [c for load in loads for c in load])
 
     settings = RingSettings(
-        feeders={1: (0,), 2: (0, 8), 3: (0, 4, 8), 4: (0, 4, 8, 12)}[args.feeders],
+        feeders={1: (0,), 2: (0, 10), 3: (0, 5, 10), 4: (0, 5, 10, 15)}[args.feeders],
         bin_holds=args.bin_holds, speed=args.ring,
     )
     machine = Machine(app, make, settings, emptied=lambda number: rings[0].put_back(number))

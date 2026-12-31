@@ -2015,3 +2015,6 @@ real motor, sensor or camera has run it.** See `machine/README.md` for the files
   5,150 an hour by scan time, against 5,460 with four at once). Needs workers before stage 6.
 - Open: the app isn't told when the machine sent a card to Check me on its own.
 - The Pi can use the owner's private HTTPS address with `/api` in front. Tested from the PC, not from a Pi.
+- **Now 20 places** (`RingSettings`): feeders fit at 0, 5, 10 and 15, Check me is place 19, the screen is at 12, and a
+  setup can have up to 19 piles. Bin numbers match the printed plates (tested). With spare bins, Check me may open a
+  second bin. Two servo boards (0x40, 0x41) and three input boards (0x20 to 0x22) are planned; no driver exists yet.

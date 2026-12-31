@@ -20,7 +20,7 @@ def small_bins(monkeypatch):
 
 
 class Rig:
-    def __init__(self, piles, names=5, feeders=(0, 8), person=None, think_time=0.6, **kw):
+    def __init__(self, piles, names=5, feeders=(0, 10), person=None, think_time=0.6, **kw):
         """`piles` is a list of bin numbers for each feeder, or of cards."""
         s = RingSettings(feeders=feeders, **kw)
         self.sent = [
@@ -86,27 +86,27 @@ class Rig:
 
 
 def right(rig, name, number):
-    """Whether a card lies with its pile, or in check me."""
-    return number == CHECK_ME or rig.sorter.bins.bins[number].pile == wants(rig)[name]
+    """Whether a card lies with its pile, or in check me. That can have a second bin too."""
+    return rig.sorter.bins.bins[number].pile in (CHECK_ME, wants(rig)[name])
 
 
 def wants(rig):
     return {c.name: c.bin for p in rig.sent for c in p}
 
 
-@pytest.mark.parametrize("feeders", [(0,), (0, 8), (0, 4, 8, 12)])
+@pytest.mark.parametrize("feeders", [(0,), (0, 10), (0, 5, 10, 15)])
 @pytest.mark.parametrize("trouble", [0.0, 0.06])
 @pytest.mark.parametrize("seed", range(8))
 def test_every_card_lands_with_its_pile_or_in_check_me(feeders, trouble, seed):
     rng = random.Random(seed)
     piles = [
         [
-            SimCard(f"f{i}c{k}", rng.randint(0, 15), clings=rng.random() < trouble, slips=rng.random() < trouble)
+            SimCard(f"f{i}c{k}", rng.randint(0, 19), clings=rng.random() < trouble, slips=rng.random() < trouble)
             for k in range(120 // len(feeders))
         ]
         for i in range(len(feeders))
     ]
-    rig = Rig(piles, names=15, feeders=feeders, person=lambda r: r.control.resume()).run()
+    rig = Rig(piles, names=19, feeders=feeders, person=lambda r: r.control.resume()).run()
     assert rig.control.state is State.FINISHED
     assert rig.hw.harm == []
     landed, want = rig.landed(), wants(rig)
@@ -129,15 +129,15 @@ def test_a_stack_of_mostly_one_thing_spreads_over_free_bins_without_stopping(sma
 
 
 def test_it_borrows_the_bin_of_a_pile_that_never_came(small_bins):
-    rig = Rig([[1] * 60, [1] * 60], names=15).run()
+    rig = Rig([[1] * 60, [1] * 60], names=19).run()
     assert rig.control.state is State.FINISHED
-    assert sorted(n for n, p in rig.pile_of_bin().items() if p == 1) == [1, 11, 12, 13, 14, 15]
+    assert sorted(n for n, p in rig.pile_of_bin().items() if p == 1) == [1, 15, 16, 17, 18, 19]
 
 
 def test_a_late_pile_whose_bin_was_borrowed_gets_another(small_bins):
-    rig = Rig([[1] * 50 + [15, 15], []], names=15).run()
+    rig = Rig([[1] * 50 + [19, 19], []], names=19).run()
     pile = rig.pile_of_bin()
-    assert pile[15] == 1  # borrowed
+    assert pile[19] == 1  # borrowed
     want = wants(rig)
     assert rig.control.state is State.FINISHED
     assert all(pile[number] == want[name] for name, number in rig.landed().items())
@@ -168,12 +168,12 @@ def test_resume_without_emptying_anything_only_stops_again(small_bins):
 
     rig = Rig([[1] * 200, [1] * 200], names=1, person=person).run()
     # Stops just short, so that no card is left in a tray without a bin.
-    assert tries == [298] * 4 and rig.hw.harm == []
+    assert tries == [378] * 4 and rig.hw.harm == []
     assert not rig.hw.bins.get(CHECK_ME)
 
 
 def test_it_can_send_the_rest_to_check_me_instead(small_bins):
-    rig = Rig([[1] * 155, [1] * 155], names=1, spill=True).run()
+    rig = Rig([[1] * 195, [1] * 195], names=1, spill=True).run()
     assert rig.control.state is State.FINISHED and rig.paused == []
     assert len(rig.hw.bins[CHECK_ME]) == 10
     assert sum(c.bin == CHECK_ME and c.wanted == 1 for c in rig.log) == 10
@@ -341,7 +341,8 @@ def test_losing_the_app_waits_with_every_card_in_its_tray():
 def test_a_slow_app_means_another_round_and_then_check_me():
     rig = Rig([[1, 2, 3], []], think_time=6).run()
     assert rig.landed() == wants(rig)
-    rig = Rig([[1, 2, 3], []], think_time=60).run()
+    rig = Rig([[1, 2, 3], []], think_time=60, person=lambda r: r.control.resume()).run()
+    assert set(rig.landed()) == set(wants(rig)) and "too slow" in rig.paused[0]
     assert set(rig.landed().values()) == {CHECK_ME}
 
 
@@ -403,14 +404,14 @@ def by_type(feeders, cards, seed=3, trouble=0.05, **kw):
 @pytest.mark.parametrize("speed", ["careful", "quick", "full"])
 @pytest.mark.parametrize("seed", range(4))
 def test_busy_piles_get_a_second_bin_and_every_card_is_still_right(speed, seed):
-    rig = by_type((0, 4, 8, 12), 600, seed, speed=speed).run()
+    rig = by_type((0, 5, 10, 15), 600, seed, speed=speed).run()
     assert rig.control.state is State.FINISHED and rig.hw.harm == []
     landed = rig.landed()
     assert set(landed) == set(wants(rig))
     # A card that clings to another goes to check me with it, so nothing may be with the wrong pile.
     assert all(right(rig, name, number) for name, number in landed.items())
     twice = [p for p in range(1, 11) if sum(b.pile == p for b in rig.sorter.bins.bins.values()) > 1]
-    assert 3 <= len(twice) <= 4  # one bin stays free for whatever overflows
+    assert 6 <= len(twice) <= 8  # nine spare bins, and one stays free for whatever overflows
 
 
 def test_a_spare_bin_goes_to_the_pile_it_helps_most_and_only_when_it_is_known():
@@ -434,7 +435,7 @@ def test_toploaders_never_go_at_full_speed():
 
 
 def test_it_has_not_become_slower():
-    for feeders, speed, at_least in (((0,), "careful", 1900), ((0, 8), "careful", 2700), ((0, 4, 8, 12), "full", 4900)):
+    for feeders, speed, at_least in (((0,), "careful", 1900), ((0, 10), "careful", 2700), ((0, 5, 10, 15), "full", 4900)):
         rig = by_type(feeders, 1200, speed=speed).run()
         assert rig.hw.harm == []
         rate = 1200 / rig.hw.now() * 3600
@@ -556,3 +557,9 @@ def test_two_cards_nobody_notices_are_the_known_gap():
     rig.hw.sees_two = False
     landed = rig.run().landed()
     assert landed["top"] == landed["under"] != CHECK_ME and rig.paused == []
+
+
+def test_the_bin_numbers_match_the_printed_plates():
+    """The plates are drawn in the model's ring.asm, from place 0 round to 19."""
+    plates = [16, 1, 2, 3, 4, 17, 5, 6, 7, 8, 18, 9, 10, 11, 12, 19, 13, 14, 15, CHECK_ME]
+    assert RingSettings().place_of == {number: place for place, number in enumerate(plates)}

@@ -152,15 +152,15 @@ class RingSettings:
     """Trays on a ring that moves one place at a time, over bins that stand still."""
 
     kind: str = "raw"
-    places: int = 16
+    places: int = 20
     #: Where feeders are fitted. Four fit; the machine starts with two.
-    feeders: tuple[int, ...] = (0, 8)
+    feeders: tuple[int, ...] = (0, 10)
     #: Bins behind these places are awkward to reach, fitted or not. They get the last numbers.
-    feeder_places: tuple[int, ...] = (0, 4, 8, 12)
-    check_place: int = 15
+    feeder_places: tuple[int, ...] = (0, 5, 10, 15)
+    check_place: int = 19
 
     #: The place in front of the screen. The picture on it is turned to match.
-    front_place: float = 10.0
+    front_place: float = 12.0
     #: Cards a bin takes. None is what the card kind says.
     bin_holds: int | None = None
 

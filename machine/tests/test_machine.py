@@ -27,7 +27,7 @@ class PretendApp:
         self._link()
         return [
             {"id": 7, "name": "Two piles", "piles": ["Keep", "Bulk"]},
-            {"id": 8, "name": "Too many", "piles": [str(i) for i in range(16)]},
+            {"id": 8, "name": "Too many", "piles": [str(i) for i in range(20)]},
         ]
 
     def start(self, setup_id):
@@ -145,7 +145,7 @@ def test_a_bin_emptied_on_the_screen_lets_it_go_on(rig):
     assert "No bin left for Keep" in s["reason"]
     r.machine.report()
     assert any("No bin left" in t for t in r.app.got)
-    for number in range(1, 16):
+    for number in range(1, 20):
         if number != 2:
             r.machine.bin(number, emptied=True)
     deadline = time.monotonic() + 5

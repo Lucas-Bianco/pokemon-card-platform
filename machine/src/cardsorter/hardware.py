@@ -84,7 +84,7 @@ class Pick(Enum):
 
 
 class RingHardware(Hardware, Protocol):
-    """Feeders are counted from 0, places and trays from 0 to 15. Trays never leave their order."""
+    """Feeders are counted from 0, places and trays from 0 to 19. Trays never leave their order."""
 
     #: Moves every tray one place on. A ramp closes a tray just before it reaches a feeder.
     def start_step(self) -> None: ...
