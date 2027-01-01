@@ -12,6 +12,9 @@ Try the machine's own screen with pretend cards (from this folder), then open ht
 
 `--feeders 4 --ring full` shows the fastest setup. The real machine starts at `careful`.
 
+Before it sorts, it wants the cameras set up: first the empty trays, then a card back. The pretend machine forgets
+them when it closes, unless you add `--taught some-folder`. Its "Which way up" sort really looks at drawn cards.
+
 `--app http://127.0.0.1:8000` uses the real card app: its sorts, its status page and its phone alerts. That
 starts a real run in the app. The older sides, in numbers only:
 
@@ -34,6 +37,8 @@ Tests: `python -m pytest`. It needs Python 3.11 or newer, NumPy and OpenCV.
 | `belt.py` | Roller feeder, belt and pushers: bulk |
 | `brain.py` | Sends the photo to the card app. Anything odd in the answer means "check me" |
 | `eye.py`, `facing.npz` | Finds the card in a tray photo, cuts it out, and sees which way it lies |
+| `teach.py` | Shows the cameras the empty trays and card backs, and keeps that on disk |
+| `drawn.py` | Drawn cards and tray photos for the pretend cameras |
 | `looking.py` | Joins the eye to the ring: sort by which way up, or send the cut-out card to the app |
 | `klipper.py` | Turns moves into Klipper commands |
 | `sim.py` | The pretend machine, and a list of anything that would have hurt a card |
@@ -58,8 +63,9 @@ double-card sensor through the ADS1115, all from 3.3 V.
 Klipper waits 0.25 s whenever it starts from rest. So each pick is one script that the board plays by itself. The
 real machine has to do the same, or every pick gets slower.
 
-Known gaps: nothing drives the real ring yet (`RingHardware` is only simulated), and `memory.py` still has to be
-passed to `Machine` by the program that does. Two cards lifted exactly on top of each other need a sensor that
+Known gaps: nothing drives the real ring yet (`RingHardware` is only simulated), and `memory.py` and `teach.py`
+still have to be passed to `Machine` by the program that does. It also has to know how many pixels a mm is in the
+photos, and keep the exposure of the cameras fixed. Two cards lifted exactly on top of each other need a sensor that
 hasn't been tested. The simulator notices them unless `SimRing.sees_two` is False.
 
 Before a first real run: sensor and camera drivers, checked pins, half speed, no cards, and someone who

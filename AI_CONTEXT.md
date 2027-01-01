@@ -2026,7 +2026,13 @@ real motor, sensor or camera has run it.** See `machine/README.md` for the files
   `scripts/train_facing.py`) was wrong on 0.12% and unsure on 1.2% of catalog pictures from sets it never saw.
   About 18 ms on the PC; not timed on a Pi.
 - **"Which way up"** is a sort the machine does without the app (`looking.py`). Simulated: about 6,200 an hour.
-- Each camera must first be shown its empty trays and a card back (`learn_empty`, `learn_back`). No screen does that yet.
+- Each camera must first be shown its empty trays and a card back: `machine/src/cardsorter/teach.py`, on the sorter's
+  screen under "Set up the cameras". A lesson is a run of the ring with the normal checks. It empties all trays into
+  Check me, then photographs them in one round, or carries one card from feeder 1 past every camera; a person looks at
+  those pictures before they are kept. Saved by place on the ring, so a new feeder only needs its own camera shown.
+  No sort starts without the trays, and "Which way up" also needs a back. Plain backs are refused (one even color can't
+  be told from a card front of that color), so face-down cards in plain sleeves go to Check me.
+  Tray numbers hold across restarts only because homing finds the ring's single magnet. Drawn pictures only so far.
 - `POST /sorter/runs/{id}/cards?cut_out=true` takes a card the machine already cut out and skips finding it
   (`recognize_cut_out`). On pretend machine photos: 58 of 60 promos and 49 of 57 own scans right, the rest unsure, none wrong.
 - Two sorter photos are named side by side, each with its own text reader on 4 threads: 9,700 an hour on this PC,

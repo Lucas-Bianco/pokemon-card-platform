@@ -17,6 +17,7 @@ from cardsorter.looking import WAYS
 from cardsorter.memory import Memory
 from cardsorter.ring import RingSorter
 from cardsorter.settings import KINDS, RingSettings
+from cardsorter.teach import BACK, TRAYS, Lesson, Taught
 
 STOPPED_HERE = "Stopped on the screen."
 #: A sort the machine does on its own, without the card app. The app numbers its sorts from 1.
@@ -37,9 +38,14 @@ class Machine:
         settings: RingSettings | None = None,
         emptied: Callable[[int], None] | None = None,
         memory: Memory | None = None,
+        taught: Taught | None = None,
+        ring: Callable[[RingSettings], RingHardware] | None = None,
     ) -> None:
         """`make` gives the hardware and the brain for a run, which has no number when the card app has no
-        part in it. `emptied` is for the pretend machine."""
+        part in it. `emptied` is for the pretend machine.
+        With `taught` and `ring`, the cameras can be shown empty trays and card backs, and have to be."""
+        self._taught, self._ring = taught, ring
+        self._lesson: Lesson | None = None
         self._memory = memory
         self._app, self._make, self._settings = app, make, settings or RingSettings()
         self._emptied = emptied or (lambda number: None)
@@ -59,12 +65,15 @@ class Machine:
         while not self._closing:
             self._go.wait(0.1)
             self._go.clear()
-            sorter = self._sorter
-            if sorter and self.control.state is State.RUNNING:
-                sorter.run()
-            elif sorter:
-                sorter.idle()
-                self._save(sorter)
+            lesson, sorter = self._lesson, self._sorter
+            if (job := lesson or sorter) is None:
+                continue
+            if self.control.state is State.RUNNING:
+                job.run()
+            else:
+                job.idle()
+                if job is sorter:
+                    self._save(sorter)
 
     def close(self) -> None:
         self._closing = True
@@ -86,6 +95,8 @@ class Machine:
         with self._lock:
             if self._run:
                 raise Refused("It is already sorting something.")
+            if self._lesson:
+                raise Refused("Finish with the cameras first.")
             if kind not in KINDS:
                 raise Refused("Choose raw, sleeved or toploader.")
             setup = next((s for s in self.setups() if s["id"] == setup_id), None)
@@ -93,6 +104,10 @@ class Machine:
                 raise Refused("Can't reach the card app. Check that it is on.")
             if setup is None or not setup["fits"]:
                 raise Refused("That sort is gone, or has too many piles for this machine.")
+            if self._taught and not self._taught.trays_done:
+                raise Refused("Show the cameras the empty trays first.")
+            if self._taught and setup_id == BY_ITSELF and not self._taught.backs:
+                raise Refused("Show the cameras the back of a card first.")
             if self._memory and not self._memory.fits(setup["piles"], kind):
                 raise Refused("The bins still hold cards from another sort. Empty them all, then say so here.")
             try:
@@ -117,7 +132,7 @@ class Machine:
 
     def resume(self) -> None:
         with self._lock:
-            if self._sorter is None:
+            if self._sorter is None and self._lesson is None:
                 raise Refused("Choose what to sort first.")
             before = self.control.state
             # A paused sorter is still inside `run` and carries on by itself.
@@ -160,6 +175,65 @@ class Machine:
             if self._memory:
                 self._memory.emptied()
 
+    # -- showing the cameras something ------------------------------------------------
+
+    def teach(self, what: str, kind: str = "raw") -> None:
+        with self._lock:
+            if self._taught is None or self._ring is None:
+                raise Refused("This machine has no cameras to set up.")
+            if self._run or self._lesson:
+                raise Refused("Finish what it is doing first.")
+            if what not in (TRAYS, BACK) or kind not in KINDS:
+                raise Refused("Choose the trays or a card back.")
+            if what == BACK and not self._taught.trays_done:
+                raise Refused("Show the cameras the empty trays first.")
+            settings = replace(self._settings, kind=kind, speed="careful")
+            self.control = Control()
+            self._lesson = Lesson(self._ring(settings), self.control, self._taught, what, settings)
+            self.resume()
+
+    def teach_done(self, keep: bool) -> None:
+        """`keep` only matters for a back: whether its pictures are good."""
+        with self._lock:
+            if (lesson := self._lesson) is None:
+                return
+            if self.control.state in (State.RUNNING, State.PAUSED):
+                raise Refused("Stop it first.")
+            if keep and lesson.found:
+                try:
+                    self._taught.add_back(lesson.found)
+                except OSError as error:
+                    raise Refused("It couldn't be saved. Is the memory card full?") from error
+            self._lesson = None
+
+    def forget_back(self, name: str) -> None:
+        with self._lock:
+            if self._run or self._lesson or self._taught is None:
+                raise Refused("Finish what it is doing first.")
+            self._taught.forget_back(name)
+
+    def picture(self, of: str, which: str) -> bytes | None:
+        """A card back: a kept one by its name, or "new" ones by camera, from 0."""
+        from cardsorter.eye import as_jpeg
+
+        if of == "new":
+            found = self._lesson.found if self._lesson else []
+            return as_jpeg(found[int(which)]) if which.isdigit() and int(which) < len(found) else None
+        cards = self._taught.backs.get(which) if self._taught else None
+        return as_jpeg(cards[0]) if cards else None
+
+    def _cameras(self) -> dict | None:
+        taught, lesson = self._taught, self._lesson
+        if taught is None:
+            return None
+        return {
+            "trays": taught.trays_done, "trays_at": taught.trays_at, "backs": list(taught.backs),
+            "lesson": lesson and {
+                "what": lesson.what, "state": self.control.state.value, "reason": self.control.reason,
+                "doing": lesson.doing, "found": len(lesson.found),
+            },
+        }
+
     def _save(self, sorter: RingSorter | None) -> None:
         run = self._run
         if self._memory and sorter and run and sorter is self._sorter:
@@ -190,6 +264,7 @@ class Machine:
             "places": self._settings.places, "front": self._settings.front_place,
             "left_in": self._memory.left() if self._memory and not run else [],
             "unsure": bool(self._memory and self._memory.unsure),
+            "cameras": self._cameras(),
             "cards": 0, "check_me": 0, "per_hour": None, "bins": [], "feeders": [],
         }
         if not (run and sorter):

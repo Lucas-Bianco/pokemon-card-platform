@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import random
+import tempfile
 import threading
 import time
 
@@ -11,10 +12,13 @@ from cardsorter.arm import ArmSorter
 from cardsorter.app import App, CardApp
 from cardsorter.belt import BeltSorter
 from cardsorter.control import Control, State
+from cardsorter.drawn import Pictured, back, card
+from cardsorter.looking import EyeBrain
 from cardsorter.machine import Machine
 from cardsorter.screen import PORT, serve
 from cardsorter.settings import CHECK_ME, SPEEDS, RingSettings
 from cardsorter.sim import SimArm, SimBelt, SimBrain, SimCard, SimRing
+from cardsorter.teach import Taught
 
 
 def pretend(side: str, count: int, seed: int = 1, trouble: float = 0.0) -> dict:
@@ -77,6 +81,12 @@ class LiveRing(SimRing):
             self._behind -= time.monotonic() - before
 
 
+class LivePictures(Pictured, LiveRing):
+    """Its cameras give drawn pictures, for the lessons and for the sort by which way up."""
+
+    per_mm = 5.0
+
+
 class NoApp:
     """Stands in for the card app, so that the screen can be tried alone."""
 
@@ -114,16 +124,34 @@ def screen(args: argparse.Namespace) -> None:
             ]
             for f in range(len(settings.feeders))
         ]
-        ring = LiveRing(loads, settings)
+        ring = (LiveRing if run_id else LivePictures)(loads, settings)
         ring.speed = args.speed
         rings[:] = [ring]
+        if not run_id:
+            # Really looks at them: a few drawn cards, turned the way their pile says.
+            fronts, other = [card(i) for i in range(12)], back()
+            ring.faces = {
+                c.name: (other, 0.0) if c.bin == 3 else (fronts[i % 12], 180.0 if c.bin == 2 else 0.0)
+                for i, c in enumerate(c for load in loads for c in load)
+            }
+            return ring, EyeBrain(taught.eyes)
         return ring, SimBrain(ring, [c for load in loads for c in load])
 
     settings = RingSettings(
         feeders={1: (0,), 2: (0, 10), 3: (0, 5, 10), 4: (0, 5, 10, 15)}[args.feeders],
         bin_holds=args.bin_holds, speed=args.ring,
     )
-    machine = Machine(app, make, settings, emptied=lambda number: rings[0].put_back(number))
+    taught = Taught(args.taught or tempfile.mkdtemp(prefix="sorter-taught-"), settings, LivePictures.per_mm)
+
+    def lesson_ring(settings: RingSettings) -> LivePictures:
+        """Feeder 1 has one card in it, with its back up."""
+        ring = LivePictures([[SimCard("back", CHECK_ME)]] + [[] for _ in settings.feeders[1:]], settings)
+        ring.speed, ring.faces = args.speed, {"back": (back(), 0.0)}
+        return ring
+
+    machine = Machine(
+        app, make, settings, emptied=lambda number: rings[0].put_back(number), taught=taught, ring=lesson_ring,
+    )
 
     def report() -> None:
         while True:
@@ -151,6 +179,7 @@ def main() -> None:
     parser.add_argument("--ring", choices=list(SPEEDS), default="careful", help="screen: how fast the ring turns")
     parser.add_argument("--bin-holds", type=int, help="screen: smaller bins, to see them fill")
     parser.add_argument("--speed", type=float, default=1.0, help="screen: how many times real speed")
+    parser.add_argument("--taught", help="screen: folder for what the cameras were shown; forgotten without it")
     parser.add_argument("--port", type=int, default=PORT, help="screen only")
     args = parser.parse_args()
     if args.side == "screen":

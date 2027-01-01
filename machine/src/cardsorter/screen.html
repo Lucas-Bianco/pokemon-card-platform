@@ -68,6 +68,22 @@ button:disabled { opacity: .5; }
 #choose button[aria-pressed="true"] { background: var(--action); color: var(--on-action); border-color: var(--action); }
 #choose button[aria-pressed="true"] span { color: inherit; }
 #choose .start { flex-basis: 100%; min-height: 76px; font-size: 24px; background: #176c3a; color: #fff; border: 0; }
+#choose .tell { padding: 18px; display: grid; gap: 12px; background: var(--surface); border-radius: 10px; }
+#teach { padding: 24px; display: grid; gap: 30px; align-content: start; }
+#teach section { display: grid; gap: 12px; }
+#teach h2 { font-size: 24px; line-height: 1.15; }
+#teach p { max-width: 58ch; }
+#teach .known { font-weight: 650; }
+#teach .row { display: flex; flex-wrap: wrap; gap: 10px; }
+#teach .row > button { flex: 1 1 130px; border: 2px solid var(--line); }
+#teach button[aria-pressed="true"] { background: var(--action); color: var(--on-action); border-color: var(--action); }
+#teach figure { display: grid; gap: 8px; width: 116px; }
+#teach figcaption { font-size: 15px; font-weight: 600; text-align: center; }
+#teach figure button { min-height: 44px; padding: 4px 8px; font-size: 15px; }
+#teach img { display: block; width: 100%; aspect-ratio: 63 / 88; border-radius: 5%; background: var(--sheet); }
+#teach .check figure { width: min(210px, 44%); }
+#teach .busy { min-height: calc(100dvh - 48px); place-content: center; text-align: center; }
+#teach .busy h2 { font-size: 30px; }
 [hidden] { display: none !important; }
 @media (max-width: 720px) { body { grid-template-columns: 1fr; height: auto; overflow: auto; } #right { min-height: 100vw; overflow: visible; } }
 </style>
@@ -83,12 +99,13 @@ button:disabled { opacity: .5; }
 <section id="right">
   <div id="ring" hidden></div>
   <div id="choose" hidden></div>
+  <div id="teach" hidden></div>
 </section>
 <script>
 const $ = (s) => document.querySelector(s);
 const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const KINDS = [["raw", "Raw"], ["sleeved", "Sleeved"], ["toploader", "Toploaders"]];
-let now = null, setups = null, chosen = null, picked = { setup: null, kind: "raw" }, drawn = "", asking = false, missed = 0;
+let now = null, setups = null, chosen = null, picked = { setup: null, kind: "raw" }, drawn = "", showing = false, asking = false, missed = 0;
 
 async function press(path, body = {}) {
   $("#note").textContent = "";
@@ -111,6 +128,14 @@ async function loadSetups() {
 }
 
 function words(s) {
+  const lesson = s.cameras?.lesson;
+  if (lesson) {
+    if (lesson.state === "running") return ["go", "Looking", "The ring is turning. Keep your hands out of it."];
+    if (lesson.state === "paused") return ["wait", "Needs you", lesson.reason];
+    if (lesson.state === "stopped") return ["wait", "Not yet", lesson.reason];
+    return ["", lesson.what === "back" ? "Look" : "Done", lesson.reason];
+  }
+  if (s.state === "ready" && showing) return ["", "Cameras", "They need to know what an empty tray and the back of a card look like."];
   if (s.state === "ready") return ["", "Ready", "Choose how to sort, load the feeders and check that the bins are empty."];
   if (s.state === "running") return s.pausing ? ["wait", "Pausing", "Finishing the cards in the trays."] : ["go", "Sorting", s.run.name];
   if (s.state === "finished") return ["", "Done", s.reason];
@@ -129,7 +154,16 @@ function left(s) {
   $("#count strong").textContent = s.cards.toLocaleString();
   $("#count span").textContent = [`cards sorted, ${s.check_me.toLocaleString()} in Check me`, s.per_hour && `About ${s.per_hour.toLocaleString()} an hour`].filter(Boolean).join("\n");
   const go = (p) => () => press(p);
-  const set = {
+  const done = (keep) => () => press("/teach/done", { keep });
+  const lesson = s.cameras?.lesson;
+  const set = lesson ? {
+    running: [button("Stop", go("/stop"), "wide")],
+    paused: [button("Resume", go("/resume"), "wide"), button("Stop", go("/stop"), "quiet wide")],
+    stopped: [button("Resume", go("/resume"), "wide"), button("Leave it", done(false), "quiet wide")],
+    finished: lesson.what === "back"
+      ? [button("Keep this back", done(true), "wide"), button("Don't keep it", done(false), "quiet wide")]
+      : [button("Go on", done(false), "wide")],
+  }[lesson.state] : s.state === "ready" && showing ? [button("Back to the sorts", () => { showing = false; draw(true); }, "wide")] : {
     ready: [],
     running: [button("Pause", go("/pause"), "wide"), button("Stop", go("/stop"), "quiet wide")],
     paused: [button("Resume", go("/resume"), "wide"), button("Stop", go("/stop"), "quiet wide")],
@@ -179,8 +213,39 @@ function ring(s) {
   $("#ring").replaceChildren(...parts, middle(s));
 }
 
+function teach(s) {
+  const box = $("#teach"), { trays, trays_at, backs, lesson } = s.cameras;
+  const picture = (path, text, under) => make("figure", {}, make("img", { src: `/picture/${path}`, alt: text }), under);
+  if (lesson?.state === "finished" && lesson.what === "back") return box.replaceChildren(make("section", { className: "check" },
+    make("h2", { textContent: "What the cameras saw" }),
+    make("div", { className: "row" }, ...Array.from({ length: lesson.found }, (_, i) =>
+      picture(`new/${i}?${Date.now()}`, `Card back as camera ${i + 1} saw it`, make("figcaption", { textContent: `Camera ${i + 1}` })))),
+    make("p", { textContent: "You should see the whole back and nothing of the tray. If a front shows here, turn the card over and try again." })));
+  if (lesson) return box.replaceChildren(make("section", { className: "busy" },
+    make("h2", { textContent: lesson.state === "running" ? lesson.doing : lesson.state === "finished" ? "Every tray is known" : lesson.what === "back" ? "Card back" : "Empty trays" }),
+    lesson.state === "finished" ? make("p", { textContent: backs.length ? "The card backs are still known too." : "Next, show them a card back." }) : ""));
+  const when = trays_at && new Date(trays_at * 1000).toLocaleDateString([], { month: "long", day: "numeric", year: "numeric" });
+  box.replaceChildren(
+    make("section", {},
+      make("h2", { textContent: "1. Empty trays" }),
+      make("p", { className: "known", textContent: trays ? `Known since ${when}` : "Not shown yet" }),
+      make("p", { textContent: "All bins have to be in. The ring drops whatever is in the trays into Check me, then goes round once. Do this again after you move a camera or change a light." }),
+      button(trays ? "Photograph the trays again" : "Photograph the empty trays", () => press("/teach", { what: "trays" }), trays ? "" : "main")),
+    make("section", {},
+      make("h2", { textContent: "2. Card backs" }),
+      backs.length ? make("div", { className: "row" }, ...backs.map((name, i) =>
+        picture(`back/${name}`, `Card back ${i + 1}`, button("Remove", () => press("/teach/forget", { back: name }))))) : make("p", { className: "known", textContent: "None yet" }),
+      make("p", { textContent: "Put one card on top in feeder 1 with its back up. Do this once for each back you have: sleeves and Japanese cards look different." }),
+      make("div", { className: "row" }, ...KINDS.map(([k, t]) => { const b = button(t, () => { picked.kind = k; draw(true); }); b.setAttribute("aria-pressed", picked.kind === k); return b; })),
+      Object.assign(button("Photograph this back", () => press("/teach", { what: "back", kind: picked.kind }), trays ? "main" : ""), { disabled: !trays })),
+  );
+}
+
 function choose() {
   const box = $("#choose");
+  const cameras = now.cameras, set = () => { showing = true; draw(true); };
+  // What keeps this sort from starting. The machine itself checks it too.
+  const lacks = (id) => !cameras ? "" : !cameras.trays ? "Needs the empty trays first" : id === 0 && !cameras.backs.length ? "Needs a card back first" : "";
   if (setups === null) { box.replaceChildren(make("p", { textContent: "Getting your sorts from the card app" })); return void loadSetups(); }
   if (setups.error) return box.replaceChildren(make("h2", { textContent: setups.error }), make("div", {}, button("Try again", () => { setups = null; draw(true); })));
   if (!setups.length) return box.replaceChildren(make("h2", { textContent: "No sorts yet" }), make("p", { textContent: "Make one in the card app, under More, Sort cards." }), make("div", {}, button("Look again", () => { setups = null; draw(true); })));
@@ -196,13 +261,20 @@ function choose() {
     make("div", {}, button("Look again", () => { setups = null; draw(true); })),
   ] : [];
   box.replaceChildren(
+    ...(cameras && !cameras.trays ? [make("div", { className: "tell" },
+      make("h2", { textContent: "Set up the cameras first" }),
+      make("p", { textContent: "They have to see the empty trays once. It takes about a minute." }),
+      button("Set up the cameras", set, "main"))] : []),
     ...left,
     ...alone,
     make("h2", { textContent: "Sort by" }),
-    make("div", {}, ...setups.map((x) => choice(picked.setup === x.id, x.name, x.fits ? `${x.piles.length} piles` : `${x.piles.length} piles, too many`, () => { picked.setup = x.id; draw(true); }, !x.fits))),
+    make("div", {}, ...setups.map((x) => choice(picked.setup === x.id, x.name, x.fits ? lacks(x.id) || `${x.piles.length} piles` : `${x.piles.length} piles, too many`, () => { picked.setup = x.id; draw(true); }, !x.fits || lacks(x.id)))),
     make("h2", { textContent: "Kind of cards" }),
     make("div", {}, ...KINDS.map(([k, t]) => choice(picked.kind === k, t, "", () => { picked.kind = k; draw(true); }))),
-    make("div", {}, make("button", { className: "start", textContent: "Start", disabled: picked.setup === null, onclick: () => { chosen = null; press("/start", picked); } })),
+    make("div", {}, make("button", { className: "start", textContent: "Start", disabled: picked.setup === null || !!lacks(picked.setup), onclick: () => { chosen = null; press("/start", picked); } })),
+    ...(cameras?.trays ? [make("h2", { textContent: "Cameras" }),
+      make("p", { textContent: `They know the empty trays and ${cameras.backs.length === 1 ? "1 card back" : `${cameras.backs.length || "no"} card backs`}.` }),
+      make("div", {}, button("Set up the cameras", set))] : []),
   );
 }
 
@@ -214,8 +286,10 @@ function draw(force) {
   drawn = same;
   left(now);
   const ready = now.state === "ready";
-  $("#ring").hidden = ready; $("#choose").hidden = !ready;
-  if (ready) choose(); else { ring(now); setups = null; }
+  if (now.cameras?.lesson) showing = true;
+  if (!ready) showing = false;
+  $("#ring").hidden = ready; $("#choose").hidden = !ready || showing; $("#teach").hidden = !showing;
+  if (showing) teach(now); else if (ready) choose(); else { ring(now); setups = null; }
 }
 
 const show = (s) => { now = s; draw(); };

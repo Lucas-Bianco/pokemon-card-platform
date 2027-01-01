@@ -207,6 +207,19 @@ def like(card: np.ndarray, back: np.ndarray) -> float:
     return float(max((a * b).mean(), (a * b[:, ::-1, ::-1]).mean()))
 
 
+def plain(card: np.ndarray) -> bool:
+    """Whether a back has too little on it to be known again. Faint ones don't even look like themselves, and
+    with one even color, a card front of that color could pass for it."""
+    small = cv2.resize(card, SMALL, interpolation=cv2.INTER_AREA).astype(np.float32) / 255
+    return like(card, card) < 0.8 or float((small - small.mean(axis=(0, 1))).std()) < 0.05
+
+
+def odd(trays: dict[int, np.ndarray]) -> list[int]:
+    """Trays that seem to hold a card, going by what most of them look like. From what `Eye.rough` made."""
+    usual = np.median(np.stack(list(trays.values())), axis=0).astype(np.float32)
+    return [n for n, seen in trays.items() if _find_changed(seen.astype(np.float32), usual, 1.0)[3] >= _CARD_THERE]
+
+
 class Eye:
     """One camera. `empty` holds `rough` pictures of each tray without a card, by tray number. `backs` are
     cut-outs of card backs, one for each kind the owner has: the check can't know a back it was never shown."""
@@ -221,13 +234,21 @@ class Eye:
         return cv2.rotate(picture, self._turn)
 
     def learn_empty(self, tray: int, picture: np.ndarray) -> None:
-        self.empty[tray] = rough(self.standing(picture), self.per_mm)
+        self.empty[tray] = self.rough(picture)
+
+    def rough(self, picture: np.ndarray) -> np.ndarray:
+        """What it remembers of an empty tray, small enough to keep one for every tray."""
+        return np.clip(rough(self.standing(picture), self.per_mm).round(), 0, 255).astype(np.uint8)
 
     def learn_back(self, tray: int, picture: np.ndarray) -> None:
         self.backs.append(self._cut(tray, self.standing(picture))[0])
 
     def _cut(self, tray: int, standing: np.ndarray) -> tuple[np.ndarray, float]:
-        return cut(standing, self.per_mm, empty=self.empty[tray])
+        return cut(standing, self.per_mm, empty=self.empty[tray].astype(np.float32))
+
+    def card_in(self, tray: int, picture: np.ndarray) -> np.ndarray | None:
+        card, fit = self._cut(tray, self.standing(picture))
+        return card if fit >= _CARD_THERE else None
 
     def look(self, tray: int, picture: np.ndarray) -> Seen:
         """`picture` is RGB, as the camera gave it."""
@@ -242,7 +263,7 @@ class Eye:
 
 
 def as_picture(jpeg: bytes) -> np.ndarray:
-    found = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
+    found = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR) if jpeg else None
     if found is None:
         raise ValueError("not a picture")
     return cv2.cvtColor(found, cv2.COLOR_BGR2RGB)

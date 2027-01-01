@@ -148,15 +148,7 @@ class RingSorter(Side):
 
     def _work(self) -> None:
         left = sum(t.card is not None for t in self._trays)
-        self._trays, self._photos = [_Tray() for _ in range(self._s.places)], []
-        self._moved, self._no_card, self._late = 0, 0, 0
-        self._start_feeders()
-        # A bin pushed in just before Resume was pressed still has to count as back.
-        self._wait(self._s.back_for + 0.1)
-        self._see_rollers_empty()
-        self._hw.start_home()
-        self._finish_moves(limit=HOME_TIME)
-        self._clear_trays()
+        self._begin()
         self.checked += left
         for _ in range(left):
             self.bins.dropped(CHECK_ME)
@@ -177,6 +169,18 @@ class RingSorter(Side):
         self.control.finish(text)
         self._tell(text, True)
         self._hw.rest()
+
+    def _begin(self) -> None:
+        """Finds the ring's mark, and empties whatever is in the trays."""
+        self._trays, self._photos = [_Tray() for _ in range(self._s.places)], []
+        self._moved, self._no_card, self._late = 0, 0, 0
+        self._start_feeders()
+        # A bin pushed in just before Resume was pressed still has to count as back.
+        self._wait(self._s.back_for + 0.1)
+        self._see_rollers_empty()
+        self._hw.start_home()
+        self._finish_moves(limit=HOME_TIME)
+        self._clear_trays()
 
     def _finished(self) -> bool:
         return all(f.empty and f.hand is None for f in self.feeders) and not any(

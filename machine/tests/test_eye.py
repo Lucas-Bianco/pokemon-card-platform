@@ -11,51 +11,14 @@ import pytest
 
 from cardsorter.brain import Answer
 from cardsorter.control import Control
-from cardsorter.eye import CARD, Eye, Facing, as_jpeg, as_picture
+from cardsorter.drawn import back, card, photo
+from cardsorter.eye import Eye, Facing, as_jpeg, as_picture
 from cardsorter.looking import EyeBrain
 from cardsorter.ring import RingSorter
 from cardsorter.settings import CHECK_ME, RingSettings
 from cardsorter.sim import SimCard, SimRing
 
 PER_MM = 10.0
-HIGH, WIDE = 830, 1480
-
-
-def card(seed=0, border=(235, 205, 60)):
-    """A card as they usually look: a name on top, a picture under it, then text."""
-    rng = random.Random(seed)
-    c = np.full((880, 630, 3), border, np.uint8)
-    body = [rng.randint(120, 230) for _ in range(3)]
-    cv2.rectangle(c, (30, 30), (600, 850), body, -1)
-    cv2.putText(c, "Drawnling", (50, 85), cv2.FONT_HERSHEY_DUPLEX, 1.4, (20, 20, 20), 3)
-    cv2.putText(c, "70", (510, 85), cv2.FONT_HERSHEY_DUPLEX, 1.3, (200, 30, 30), 3)
-    cv2.rectangle(c, (55, 110), (575, 430), [rng.randint(40, 200) for _ in range(3)], -1)
-    cv2.circle(c, (300 + rng.randint(-60, 60), 280), 110, [rng.randint(0, 255) for _ in range(3)], -1)
-    for y in range(500, 760, 42):
-        cv2.putText(c, "draw a card and then draw", (60, y), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (30, 30, 30), 2)
-    cv2.putText(c, "12/80", (480, 830), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (30, 30, 30), 2)
-    return c
-
-
-def back():
-    c = np.full((880, 630, 3), (30, 50, 140), np.uint8)
-    cv2.ellipse(c, (315, 440), (200, 280), 0, 0, 360, (200, 60, 40), -1)
-    cv2.ellipse(c, (315, 440), (120, 170), 0, 0, 360, (230, 220, 200), -1)
-    return c
-
-
-def photo(what=None, turn=0.0, off=(0, 0), tray=90, light=1.0, seed=0):
-    """What a camera gives: the tray lying sideways, and a card in it. `turn` of 180 is upside down."""
-    img = np.full((HIGH, WIDE, 3), tray, np.float32)
-    cv2.line(img, (0, 300), (WIDE, 300), (tray * 0.6,) * 3, 10)
-    if what is not None:
-        # Its top points to the left of the picture, which the eye turns to the bottom.
-        m = cv2.getRotationMatrix2D((315, 440), 90 + 180 + turn, PER_MM * CARD[0] / 630)
-        m[:, 2] += (WIDE / 2 + off[0] * PER_MM - 315, HIGH / 2 + off[1] * PER_MM - 440)
-        over = cv2.warpAffine(np.ones((880, 630), np.float32), m, (WIDE, HIGH))[..., None]
-        img = img * (1 - over) + cv2.warpAffine(what, m, (WIDE, HIGH)) * over
-    img = img * light + np.random.default_rng(seed).normal(0, 3, img.shape)
-    return np.clip(img, 0, 255).astype(np.uint8)
 
 
 @pytest.fixture

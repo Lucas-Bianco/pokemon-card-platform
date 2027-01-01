@@ -29,6 +29,9 @@ def serve(machine: Machine, port: int = PORT) -> ThreadingHTTPServer:
         "/end": lambda b: machine.end(),
         "/bin": lambda b: machine.bin(int(b["number"]), b["emptied"] is True),
         "/emptied": lambda b: machine.all_emptied(),
+        "/teach": lambda b: machine.teach(str(b["what"]), str(b.get("kind", "raw"))),
+        "/teach/done": lambda b: machine.teach_done(b["keep"] is True),
+        "/teach/forget": lambda b: machine.forget_back(str(b["back"])),
         "/refilled": lambda b: machine.refilled(int(b["feeder"]) - 1),
     }
 
@@ -59,6 +62,10 @@ def serve(machine: Machine, port: int = PORT) -> ThreadingHTTPServer:
                     return self._say(200, machine.setups())
                 except Refused as no:
                     return self._say(409, {"error": str(no)})
+            # /picture/new/0 or /picture/back/<its name>. The page adds ?something for a fresh one.
+            parts = self.path.partition("?")[0].split("/")
+            if len(parts) == 4 and parts[1] == "picture" and (found := machine.picture(parts[2], parts[3])):
+                return self._say(200, found, "image/jpeg")
             self._say(404, {"error": "No such page."})
 
         def do_POST(self) -> None:

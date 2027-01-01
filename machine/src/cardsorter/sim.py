@@ -360,7 +360,15 @@ class SimRing(SimMachine):
         for i, cards in self.held.items():
             self.piles[i] = cards + self.piles[i]
         self.held, self._picks = {}, {}
+        # The ring has one mark, so tray 0 ends up at place 0 every time.
+        while self.moved % self.s.places:
+            self._turn()
         self._takes(2.0)
+
+    def _turn(self) -> None:
+        self.moved += 1
+        for f in self.s.feeders:
+            self.open[self._tray(f)] = False
 
     def _tray(self, place: int) -> int:
         return (place - self.moved) % self.s.places
@@ -370,9 +378,7 @@ class SimRing(SimMachine):
             self.harm.append("the ring moved with a card in the rollers")
         if self._now < self._still_until - 1e-9:
             self.harm.append("the ring moved while a card was dropping or loading")
-        self.moved += 1
-        for f in self.s.feeders:
-            self.open[self._tray(f)] = False
+        self._turn()
         self._takes(self.s.step_time)
         self._step_until = self._until
 
