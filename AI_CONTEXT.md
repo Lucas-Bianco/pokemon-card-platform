@@ -7,7 +7,7 @@
 > **Keep it current.** Update this file after any change that alters architecture, measured
 > results, or the roadmap. A stale onboarding doc is worse than none, because it is trusted.
 >
-> Last updated: **2026-12-31**
+> Last updated: **2027-01-01**
 
 ---
 
@@ -1983,6 +1983,9 @@ code, **simulator only**; the arm and belt below are older designs.
 - Not written: motor, sensor and camera drivers; bin counts do not survive a restart of the machine program.
 
 ## The card sorter, machine side (2026-12-26)
+
+**Bench tests:** `bench.py` holds the test programs for one tray (step 2) and one feeder (step 2B, with
+`klipper/bench.cfg`). `pi.py` talks to the small boards on the Pi. Tested with pretend hardware only.
 
 `machine/` (package `cardsorter`, no dependencies) runs the arm side and the belt side. **Simulator only: no
 real motor, sensor or camera has run it.** See `machine/README.md` for the files.

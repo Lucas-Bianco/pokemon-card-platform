@@ -35,7 +35,26 @@ Tests: `python -m pytest`. The program itself needs nothing but Python 3.11 or n
 | `brain.py` | Sends the photo to the card app. Anything odd in the answer means "check me" |
 | `klipper.py` | Turns moves into Klipper commands |
 | `sim.py` | The pretend machine, and a list of anything that would have hurt a card |
+| `bench.py`, `pi.py` | Test programs for steps 2 and 2B, and the small boards on the Pi they use |
 | `klipper/*.cfg` | Motor board settings. Check every pin before use |
+
+## Bench tests (steps 2 and 2B)
+
+On the sorter's Pi, from this folder. Every result is saved in `sorter-bench` in the home folder, also if it stops early.
+
+    PYTHONPATH=src python3 -m cardsorter.bench tray-teach
+    PYTHONPATH=src python3 -m cardsorter.bench tray-open
+
+Run it with `-h` for the full list. Add `--pretend` to try one without hardware. Step 2 needs I2C switched on
+(`sudo raspi-config`, Interface Options). Its servo board is on GPIO2 and GPIO3, and the sensor on GPIO17.
+
+Step 2B also needs Klipper on the Pi and on the SKR Pico, with `klipper/bench.cfg` as its settings. Rollers go in
+the Y plug, the pump on the heater plug (GPIO23), the valve on the first fan plug (GPIO17 of the board), and the
+lever servo's signal on the servo plug (GPIO29). Sensors go to the Pi: rollers GPIO27, pile GPIO22, and the
+double-card sensor through the ADS1115, all from 3.3 V.
+
+Klipper waits 0.25 s whenever it starts from rest. So each pick is one script that the board plays by itself. The
+real machine has to do the same, or every pick gets slower.
 
 Known gaps: nothing drives the real ring yet (`RingHardware` is only simulated), and `memory.py` still has to be
 passed to `Machine` by the program that does. Two cards lifted exactly on top of each other need a sensor that
