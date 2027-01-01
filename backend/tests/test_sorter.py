@@ -1,8 +1,12 @@
 """The card sorter: which bin, once per photo, and what a run leaves behind."""
 
+import asyncio
 import io
+import queue
+import threading
 from datetime import datetime, timedelta, timezone
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
@@ -13,6 +17,7 @@ from cardplatform.api import (
     get_recognition_service,
     get_session,
     get_sorter,
+    get_sorter_readers,
 )
 from cardplatform.config import Settings
 from cardplatform.db.models import Card, CardSet, CatalogPrice, PriceSnapshot, SortedCard
@@ -106,6 +111,11 @@ class Scanner:
         self.calls += 1
         return self.result, None
 
+    def recognize_cut_out(self, card):
+        self.calls += 1
+        self.cut_outs = [*getattr(self, "cut_outs", []), card.size]
+        return self.result
+
 
 class Prices:
     def __init__(self):
@@ -156,11 +166,15 @@ def client(database, tmp_path, scanner, prices):
     def own_sorter(session=Depends(get_session)):
         return SorterService(session, Settings(data_dir=tmp_path))
 
+    readers = queue.Queue()
+    for name in ("one", "two"):
+        readers.put(name)
     app = create_app()
     app.dependency_overrides[get_session] = own_session
     app.dependency_overrides[get_sorter] = own_sorter
     app.dependency_overrides[get_recognition_service] = lambda: scanner
     app.dependency_overrides[get_price_provider] = lambda: prices
+    app.dependency_overrides[get_sorter_readers] = lambda: readers
     return TestClient(app)
 
 
@@ -254,6 +268,50 @@ def test_an_unsure_scan_is_check_me_and_you_settle_it(client, scanner, prices):
     settled = client.post(f"/sorter/cards/{row['id']}/settle", json={"card_id": "base1-58"}).json()
     assert (settled["bin"], settled["price"], settled["settled"]) == (1, 4, True)
     assert client.get(f"/sorter/runs/{run}").json()["counts"] == [0, 1, 0]
+
+
+def test_a_card_the_machine_cut_out_is_not_looked_for(client, scanner):
+    run = start(client, {})
+    answer = client.post(
+        f"/sorter/runs/{run}/cards",
+        params={"photo_id": "p", "cut_out": True},
+        files={"file": ("c.jpg", photo(), "image/jpeg")},
+    )
+    assert answer.json()["bin"] == 1
+    assert scanner.cut_outs == [(1200, 1600)]
+
+
+def test_two_photos_are_looked_at_side_by_side(client, scanner):
+    """Each waits for the other, so this only ends when both run at once."""
+    both, wrong = threading.Barrier(2, timeout=10), []
+    plain = scanner.recognize
+
+    def recognize(image):
+        try:
+            both.wait()
+        except threading.BrokenBarrierError:
+            wrong.append("alone")
+        return plain(image)
+
+    scanner.recognize = recognize
+    run = start(client, {})
+
+    async def send():
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=client.app), base_url="http://testserver"
+        ) as one_loop:
+            return await asyncio.gather(*(
+                one_loop.post(
+                    f"/sorter/runs/{run}/cards",
+                    params={"photo_id": name},
+                    files={"file": ("c.jpg", photo(), "image/jpeg")},
+                )
+                for name in ("p1", "p2")
+            ))  # fmt: skip
+
+    rows = [reply.json() for reply in asyncio.run(send())]
+    assert wrong == [] and rows[0]["id"] != rows[1]["id"]
+    assert client.get(f"/sorter/runs/{run}").json()["counts"] == [0, 2]
 
 
 def test_an_empty_photo_is_check_me(client, scanner):
@@ -390,7 +448,7 @@ def test_a_photo_name_the_app_did_not_make_is_never_opened(client, database, tmp
         [{"name": " "}],
         [{"name": "x", "min_price": 5, "max_price": 5}],
         [{"name": "x", "types": ["Lava"]}],
-        [{"name": "x"}] * 16,
+        [{"name": "x"}] * 20,
     ],
 )
 def test_impossible_setups_are_refused(client, bad):

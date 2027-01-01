@@ -13,11 +13,14 @@ from cardsorter.app import App
 from cardsorter.brain import Brain
 from cardsorter.control import Control, State
 from cardsorter.hardware import RingHardware
+from cardsorter.looking import WAYS
 from cardsorter.memory import Memory
 from cardsorter.ring import RingSorter
 from cardsorter.settings import KINDS, RingSettings
 
 STOPPED_HERE = "Stopped on the screen."
+#: A sort the machine does on its own, without the card app. The app numbers its sorts from 1.
+BY_ITSELF = 0
 #: Messages kept while the app is away. Older ones are no use by then.
 KEEP = 50
 
@@ -30,12 +33,13 @@ class Machine:
     def __init__(
         self,
         app: App,
-        make: Callable[[RingSettings, int, list[str]], tuple[RingHardware, Brain]],
+        make: Callable[[RingSettings, int | None, list[str]], tuple[RingHardware, Brain]],
         settings: RingSettings | None = None,
         emptied: Callable[[int], None] | None = None,
         memory: Memory | None = None,
     ) -> None:
-        """`make` gives the hardware and the brain for a run. `emptied` is for the pretend machine."""
+        """`make` gives the hardware and the brain for a run, which has no number when the card app has no
+        part in it. `emptied` is for the pretend machine."""
         self._memory = memory
         self._app, self._make, self._settings = app, make, settings or RingSettings()
         self._emptied = emptied or (lambda number: None)
@@ -72,10 +76,10 @@ class Machine:
     def setups(self) -> list[dict]:
         most = len(self._settings.place_of) - 1
         try:
-            found = self._app.setups()
-        except OSError as error:
-            self.app_ok = False
-            raise Refused("Can't reach the card app. Check that it is on.") from error
+            found, self.app_ok = self._app.setups(), True
+        except OSError:
+            self.app_ok, found = False, []
+        found = [*found, {"id": BY_ITSELF, "name": "Which way up", "piles": list(WAYS)}]
         return [s | {"fits": len(s["piles"]) <= most} for s in found]
 
     def start(self, setup_id: int, kind: str) -> None:
@@ -85,12 +89,14 @@ class Machine:
             if kind not in KINDS:
                 raise Refused("Choose raw, sleeved or toploader.")
             setup = next((s for s in self.setups() if s["id"] == setup_id), None)
+            if setup is None and self.app_ok is False:
+                raise Refused("Can't reach the card app. Check that it is on.")
             if setup is None or not setup["fits"]:
                 raise Refused("That sort is gone, or has too many piles for this machine.")
             if self._memory and not self._memory.fits(setup["piles"], kind):
                 raise Refused("The bins still hold cards from another sort. Empty them all, then say so here.")
             try:
-                run_id = self._app.start(setup_id)
+                run_id = None if setup_id == BY_ITSELF else self._app.start(setup_id)
             except OSError as error:
                 raise Refused("Can't reach the card app. Check that it is on.") from error
             speed = self._settings.speed
@@ -105,7 +111,7 @@ class Machine:
             )
             if self._memory:
                 self._memory.restore(self._sorter.bins)
-            self._run = {"id": run_id, "name": setup["name"], "kind": kind}
+            self._run = {"id": run_id or BY_ITSELF, "name": setup["name"], "kind": kind}
             self._recent.clear()
             self.resume()
 
@@ -132,6 +138,8 @@ class Machine:
             if self.control.state in (State.RUNNING, State.PAUSED):
                 raise Refused("Stop it first.")
             run_id, self._run, self._sorter = self._run["id"], None, None
+        if run_id == BY_ITSELF:
+            return
         try:
             self._app.finish(run_id)
         except OSError:

@@ -158,6 +158,8 @@ class RingSettings:
     #: Bins behind these places are awkward to reach, fitted or not. They get the last numbers.
     feeder_places: tuple[int, ...] = (0, 5, 10, 15)
     check_place: int = 19
+    #: Where cameras look into the trays. None is one behind every feeder.
+    cameras: tuple[int, ...] | None = None
 
     #: The place in front of the screen. The picture on it is turned to match.
     front_place: float = 12.0
@@ -210,11 +212,20 @@ class RingSettings:
     def drop_time(self) -> float:
         return SPEEDS[self.speed][1]
 
+    @property
+    def camera_places(self) -> tuple[int, ...]:
+        if self.cameras is not None:
+            return self.cameras
+        return tuple((f + 1) % self.places for f in self.feeders)
+
     def ride(self, bins: set[int]) -> float:
         """Steps from a feeder to the first of these bins, on average. The answer to a photo takes until
-        two places past the feeder, so a bin before that means another round."""
+        one place past the camera, so a bin before that means another round."""
         at = [self.place_of[n] for n in bins]
-        far = [min((p - f - 2) % self.places for p in at) + 2 for f in self.feeders]
+        far = []
+        for f in self.feeders:
+            known = min((c - f) % self.places for c in self.camera_places) + 1
+            far.append(min((p - f - known) % self.places for p in at) + known)
         return sum(far) / len(far)
 
     @property
@@ -231,5 +242,7 @@ class RingSettings:
             raise ValueError("toploaders are too heavy for full speed")
         if not self.feeders or not set(self.feeders) <= set(self.feeder_places):
             raise ValueError("feeders only fit at the feeder places")
+        if not self.camera_places or set(self.camera_places) & set(self.feeders):
+            raise ValueError("a camera can't be over a feeder, and there has to be one")
         if self.check_place in self.feeder_places:
             raise ValueError("check me would be behind a feeder")

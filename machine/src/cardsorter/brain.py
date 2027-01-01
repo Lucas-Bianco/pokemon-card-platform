@@ -38,7 +38,8 @@ class Question(Protocol):
 
 
 class Brain(Protocol):
-    def ask(self, photo: bytes) -> Question: ...
+    #: `camera` and `tray` say whose photo it is, for a brain that knows what each empty tray looks like.
+    def ask(self, photo: bytes, camera: int = 0, tray: int = 0) -> Question: ...
 
 
 def read_answer(status: int, body: bytes, bins: int) -> Answer:
@@ -93,11 +94,15 @@ class AppBrain:
     #: Seconds before each new try when the app can't be reached.
     try_again: tuple[float, ...] = (0.3, 1.0)
 
-    def __init__(self, base_url: str, run_id: int, bins: int, timeout: float = 10.0) -> None:
+    def __init__(
+        self, base_url: str, run_id: int, bins: int, timeout: float = 10.0, cut_out: bool = False
+    ) -> None:
+        """With `cut_out` the photos show one card and nothing else, so the app needn't look for it."""
         self._url = f"{base_url.rstrip('/')}/sorter/runs/{run_id}/cards"
         self._bins, self._timeout = bins, timeout
+        self._more = "&cut_out=true" if cut_out else ""
 
-    def ask(self, photo: bytes) -> Question:
+    def ask(self, photo: bytes, camera: int = 0, tray: int = 0) -> Question:
         return _AppQuestion(self, photo)
 
     def send(self, photo_id: str, photo: bytes) -> Answer:
@@ -107,7 +112,7 @@ class AppBrain:
             "Content-Type: image/jpeg\r\n\r\n"
         ).encode() + photo + f"\r\n--{edge}--\r\n".encode()
         request = urllib.request.Request(
-            f"{self._url}?photo_id={photo_id}&skip_empty=true",
+            f"{self._url}?photo_id={photo_id}&skip_empty=true{self._more}",
             data=body,
             headers={"Content-Type": f"multipart/form-data; boundary={edge}"},
             method="POST",

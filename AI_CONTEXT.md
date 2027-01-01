@@ -2014,10 +2014,22 @@ real motor, sensor or camera has run it.** See `machine/README.md` for the files
 - Control code: a feeder that misses six times in a row is left out while the others go on; a slow answer costs one
   card and not a stop (three late in a row ask for help); short gaps in the link are tried again; Check me may get a
   spare bin; `memory.py` keeps what is in the bins across a restart.
-- Open: recognition answers one photo at a time in `sort_card`. At four feeders that costs speed (simulated 3,900 to
-  5,150 an hour by scan time, against 5,460 with four at once). Needs workers before stage 6.
 - Open: the app isn't told when the machine sent a card to Check me on its own.
 - The Pi can use the owner's private HTTPS address with `/api` in front. Tested from the PC, not from a Pi.
 - **Now 20 places** (`RingSettings`): feeders fit at 0, 5, 10 and 15, Check me is place 19, the screen is at 12, and a
   setup can have up to 19 piles. Bin numbers match the printed plates (tested). With spare bins, Check me may open a
   second bin. Two servo boards (0x40, 0x41) and three input boards (0x20 to 0x22) are planned; no driver exists yet.
+
+### Seeing which way a card lies, and naming two at once (2027-01-01, pretend photos only)
+- `machine/src/cardsorter/eye.py` (meant for the Pi): finds the card by comparing with a picture of the empty tray, cuts
+  it out, and tells right way up, upside down or face down. A small net (`facing.npz`, made by
+  `scripts/train_facing.py`) was wrong on 0.12% and unsure on 1.2% of catalog pictures from sets it never saw.
+  About 18 ms on the PC; not timed on a Pi.
+- **"Which way up"** is a sort the machine does without the app (`looking.py`). Simulated: about 6,200 an hour.
+- Each camera must first be shown its empty trays and a card back (`learn_empty`, `learn_back`). No screen does that yet.
+- `POST /sorter/runs/{id}/cards?cut_out=true` takes a card the machine already cut out and skips finding it
+  (`recognize_cut_out`). On pretend machine photos: 58 of 60 promos and 49 of 57 own scans right, the rest unsure, none wrong.
+- Two sorter photos are named side by side, each with its own text reader on 4 threads: 9,700 an hour on this PC,
+  0.74 s each, same answers as one at a time (5,800). With all cores per reader it was only 7,100.
+- Simulated average with that, four feeders and 1.3 s picks: 5,230 at full ring speed, 5,000 at the middle one. Needs
+  the PC on.

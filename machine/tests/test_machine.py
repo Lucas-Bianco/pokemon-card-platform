@@ -49,7 +49,7 @@ class PretendApp:
 
 class Rig:
     def __init__(self, bins=(1,) * 100, holds=20):
-        self.app, self.rings, self.bins = PretendApp(), [], bins
+        self.app, self.rings, self.bins, self.made_for = PretendApp(), [], bins, []
         self.machine = Machine(
             self.app, self.make, RingSettings(bin_holds=holds),
             emptied=lambda n: self.rings[-1].put_back(n),
@@ -59,6 +59,7 @@ class Rig:
         threading.Thread(target=self.machine.work, daemon=True).start()
 
     def make(self, settings, run_id, piles):
+        self.made_for.append(run_id)
         cards = [SimCard(f"c{i}", b) for i, b in enumerate(self.bins)]
         ring = SimRing([cards[::2], cards[1::2]], settings)
         sleep = ring.sleep
@@ -200,6 +201,23 @@ def test_what_it_refuses(rig):
         r.machine.start(7, "raw")
 
 
+def test_which_way_up_needs_no_card_app(rig):
+    r = rig(bins=(1, 2, 3) * 20)
+    r.app.on = False
+    assert [(s["id"], s["piles"]) for s in r.machine.setups()] == [
+        (0, ["Right way up", "Upside down", "Face down"])
+    ]
+    r.machine.start(0, "raw")
+    done = r.until("finished")
+    assert done["cards"] == 60 and done["run"] == {"id": 0, "name": "Which way up", "kind": "raw"}
+    assert r.made_for == [None]
+    r.app.on = True
+    r.machine.report()
+    assert r.app.last["run"]["name"] == "Which way up"
+    r.machine.end()
+    assert r.app.finished == [] and r.machine.status()["state"] == "ready"
+
+
 # -- the page -----------------------------------------------------------------------
 
 
@@ -243,7 +261,9 @@ def test_the_screen_says_what_is_wrong(page):
     assert call("/start", {"setup": "x"})[0] == 400
     assert call("/nothing", {})[0] == 404
     r.app.on = False
-    assert call("/setups")[0] == 409
+    status, body = call("/setups")
+    assert status == 200 and [s["name"] for s in json.loads(body)] == ["Which way up"]
+    assert json.loads(call("/status")[1])["app_ok"] is False
 
 
 def test_another_website_cannot_press_the_buttons(page):

@@ -3,7 +3,7 @@ name = "cardsorter"
 version = "0.1.0"
 description = "Moves the card sorter and shows its screen"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = ["numpy>=2.0", "opencv-python-headless>=4.9"]
 
 [project.scripts]
 cardsorter = "cardsorter.__main__:main"
@@ -16,7 +16,7 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.setuptools.package-data]
-cardsorter = ["screen.html", "archivo.woff2"]
+cardsorter = ["screen.html", "archivo.woff2", "facing.npz"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

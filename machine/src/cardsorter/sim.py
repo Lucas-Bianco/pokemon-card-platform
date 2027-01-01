@@ -48,7 +48,7 @@ class SimBrain:
         self._bins = {c.name: c.bin for c in cards}
         self.asked: list[str] = []
 
-    def ask(self, photo: bytes) -> SimQuestion:
+    def ask(self, photo: bytes, camera: int = 0, tray: int = 0) -> SimQuestion:
         name = photo.decode()
         self.asked.append(name)
         answer = Answer(self._bins[name]) if name else Answer(CHECK_ME, empty=True)
@@ -430,10 +430,10 @@ class SimRing(SimMachine):
             return None
         return not self.trays[self._tray(self.s.feeders[feeder] - 1)]
 
-    def photo_at(self, feeder: int) -> bytes:
+    def photo_at(self, camera: int) -> bytes:
         if self._now < self._step_until + 0.04:
             self.harm.append("a photo was taken before the ring stood still")
-        names = self.trays[self._tray(self.s.feeders[feeder] + 1)]
+        names = self.trays[self._tray(self.s.camera_places[camera])]
         return (names[-1] if names and self.camera_sees else "").encode()
 
     def start_drop(self, place: int) -> None:

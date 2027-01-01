@@ -533,7 +533,7 @@ def test_one_answer_that_never_comes_costs_one_card_and_no_stop():
     rig = Rig([[1] * 12, [2] * 12])
     ask, n = rig.brain.ask, []
 
-    def forgets_one(photo):
+    def forgets_one(photo, *whose):
         question = ask(photo)
         n.append(1)
         if len(n) == 5:
@@ -563,3 +563,13 @@ def test_the_bin_numbers_match_the_printed_plates():
     """The plates are drawn in the model's ring.asm, from place 0 round to 19."""
     plates = [16, 1, 2, 3, 4, 17, 5, 6, 7, 8, 18, 9, 10, 11, 12, 19, 13, 14, 15, CHECK_ME]
     assert RingSettings().place_of == {number: place for place, number in enumerate(plates)}
+
+
+def test_cameras_can_sit_somewhere_else_but_never_over_a_feeder():
+    settings = RingSettings(feeders=(0, 10), cameras=(2, 12))
+    settings.check()
+    assert settings.camera_places == (2, 12)
+    assert RingSettings(feeders=(0, 10)).camera_places == (1, 11)
+    for wrong in ((0,), ()):
+        with pytest.raises(ValueError):
+            RingSettings(feeders=(0, 10), cameras=wrong).check()

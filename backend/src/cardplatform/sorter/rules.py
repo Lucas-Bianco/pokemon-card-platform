@@ -13,7 +13,8 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 CHECK_ME = 0
-MAX_BINS = 15
+#: The machine has 20 places, and one of them is "check me".
+MAX_BINS = 19
 
 Kind = Literal["Pokémon", "Trainer", "Energy"]
 EnergyType = Literal[

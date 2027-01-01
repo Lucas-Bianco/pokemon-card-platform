@@ -130,6 +130,18 @@ class RecognitionService:
         )
         return self._answer(image, best_crop, best_found)
 
+    def recognize_cut_out(self, card: Image.Image) -> RecognitionResult:
+        """One card that the sorting machine already cut out: standing, filling the picture to
+        within a few millimeters. It may be upside down. No outline is looked for."""
+        crop = card.convert("RGB").resize(self.settings.rectified_size, Image.Resampling.LANCZOS)
+        scores: dict[str, float] = {}
+        for vector in self.encoder.embed_many([crop, crop.rotate(180)]):
+            for c in self.index.search(vector, top_k=self.settings.visual_top_k):
+                scores[c.card_id] = max(scores.get(c.card_id, 0.0), c.visual_score)
+        # Both ways up were tried; the wrong one only finds cards that look less alike.
+        best = sorted(scores, key=lambda i: -scores[i])[: self.settings.visual_top_k]
+        return self._answer(card, crop, tuple(Candidate(i, scores[i]) for i in best))[0]
+
     def _answer(
         self, photo: Image.Image, crop: Image.Image, found: tuple[Candidate, ...]
     ) -> tuple[RecognitionResult, CenteringResult | None]:

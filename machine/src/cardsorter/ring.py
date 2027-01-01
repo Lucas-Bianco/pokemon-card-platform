@@ -340,8 +340,8 @@ class RingSorter(Side):
                 drops.append((tray, number))
         self._photos = [
             (i, tray)
-            for i, f in enumerate(self.feeders)
-            if (tray := self._at((f.place + 1) % self._s.places)).card
+            for i, place in enumerate(self._s.camera_places)
+            if (tray := self._at(place)).card
             and tray.card.question is None
             and tray.card.answer is None
         ]
@@ -429,7 +429,8 @@ class RingSorter(Side):
         if self._photos and self._hw.now() >= self._photos_from:
             photos, self._photos = self._photos, []
             for i, tray in photos:
-                tray.card.question = self._brain.ask(self._hw.photo_at(i))
+                number = next(n for n, t in enumerate(self._trays) if t is tray)
+                tray.card.question = self._brain.ask(self._hw.photo_at(i), i, number)
                 tray.card.asked_at = self._hw.now()
 
     def _start_feeders(self) -> None:

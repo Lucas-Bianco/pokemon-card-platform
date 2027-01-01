@@ -191,8 +191,13 @@ function choose() {
     make("p", { textContent: now.unsure ? "Empty them all first." : "The same sort can go on with them. For another sort, empty them all first." }),
     make("div", {}, button("Every bin is empty", () => press("/emptied"))),
   ] : [];
+  const alone = now.app_ok === false ? [
+    make("p", { textContent: "No link to the card app, so its sorts aren't here." }),
+    make("div", {}, button("Look again", () => { setups = null; draw(true); })),
+  ] : [];
   box.replaceChildren(
     ...left,
+    ...alone,
     make("h2", { textContent: "Sort by" }),
     make("div", {}, ...setups.map((x) => choice(picked.setup === x.id, x.name, x.fits ? `${x.piles.length} piles` : `${x.piles.length} piles, too many`, () => { picked.setup = x.id; draw(true); }, !x.fits))),
     make("h2", { textContent: "Kind of cards" }),

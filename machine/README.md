@@ -18,7 +18,7 @@ starts a real run in the app. The older sides, in numbers only:
     PYTHONPATH=src python -m cardsorter belt --cards 150 --trouble 0.05
     PYTHONPATH=src python -m cardsorter arm --cards 200
 
-Tests: `python -m pytest`. The program itself needs nothing but Python 3.11 or newer.
+Tests: `python -m pytest`. It needs Python 3.11 or newer, NumPy and OpenCV.
 
 | File | What it does |
 |---|---|
@@ -33,6 +33,8 @@ Tests: `python -m pytest`. The program itself needs nothing but Python 3.11 or n
 | `arm.py` | Suction arm: toploaders and sleeves, one card at a time |
 | `belt.py` | Roller feeder, belt and pushers: bulk |
 | `brain.py` | Sends the photo to the card app. Anything odd in the answer means "check me" |
+| `eye.py`, `facing.npz` | Finds the card in a tray photo, cuts it out, and sees which way it lies |
+| `looking.py` | Joins the eye to the ring: sort by which way up, or send the cut-out card to the app |
 | `klipper.py` | Turns moves into Klipper commands |
 | `sim.py` | The pretend machine, and a list of anything that would have hurt a card |
 | `bench.py`, `pi.py` | Test programs for steps 2 and 2B, and the small boards on the Pi they use |

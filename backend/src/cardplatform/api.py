@@ -8,6 +8,7 @@ import io
 import json
 import logging
 import math
+import queue
 import re
 import threading
 import uuid
@@ -282,6 +283,29 @@ def get_recognition_service(session: Session = Depends(get_session)):
         reader=stack["reader"],
         verifier=stack.get("verifier"),
     )
+
+
+#: Cards of a sorting machine looked at side by side. The text reader is the slow part, and
+#: one reader can't read two cards at once, so each has its own. On 60 cut-out cards (2027-01-01,
+#: 8 cores and a graphics card) with the same answers every time: one reader 5,800 cards an hour,
+#: two with every core 7,100, two with 4 threads each 9,700, three with 3 each 9,900 but slower
+#: for each card.
+_SORTER_READERS = 2
+_SORTER_READER_THREADS = 4
+_sorter_readers: queue.Queue | None = None
+
+
+def get_sorter_readers() -> queue.Queue:
+    global _sorter_readers
+    with _recognition_lock:
+        if _sorter_readers is None:
+            from cardplatform.recognition.ocr import CollectorNumberReader
+
+            readers: queue.Queue = queue.Queue()
+            for _ in range(_SORTER_READERS):
+                readers.put(CollectorNumberReader(_SORTER_READER_THREADS))
+            _sorter_readers = readers
+        return _sorter_readers
 
 
 class CardOut(BaseModel):
@@ -1814,15 +1838,19 @@ def create_app() -> FastAPI:
         file: UploadFile = File(),
         photo_id: str = Query(min_length=1, max_length=64),
         skip_empty: bool = Query(default=False),
+        cut_out: bool = Query(default=False),
         session: Session = Depends(get_session),
         sorter: SorterService = Depends(get_sorter),
         service=Depends(get_recognition_service),
+        readers: queue.Queue = Depends(get_sorter_readers),
         provider=Depends(get_price_provider),
     ):
         """A photo in, a bin out. The same `photo_id` always gets the answer it got first.
         With `skip_empty` a photo with no card in it is not written down: 204.
+        With `cut_out` the photo is one card and nothing else, either way up.
 
-        async like /recognize, so the two never run the shared OCR reader at once.
+        The looking runs off the event loop, a few cards side by side, each with a text
+        reader of its own: a machine with four cameras sends several photos at once.
         """
         raw = await file.read()
         with _sorter_errors():
@@ -1832,7 +1860,15 @@ def create_app() -> FastAPI:
                 raise HTTPException(status_code=409, detail="This run is finished.")
             image = _decode_upload(raw)
             service.persist_crops = False
-            result, _centering = service.recognize(image)
+
+            def look():
+                service.reader = reader = readers.get()
+                try:
+                    return service.recognize_cut_out(image) if cut_out else service.recognize(image)[0]
+                finally:
+                    readers.put(reader)
+
+            result = await run_in_threadpool(look)
             if skip_empty and result.status == "not_found":
                 return Response(status_code=204)
             if result.card_id and sorter.price_wanted(run, result.card_id):

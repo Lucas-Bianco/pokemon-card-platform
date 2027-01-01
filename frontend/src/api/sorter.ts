@@ -5,7 +5,7 @@ export const TYPES = [
   "Grass", "Fire", "Water", "Lightning", "Psychic", "Fighting",
   "Darkness", "Metal", "Dragon", "Fairy", "Colorless",
 ] as const;
-export const MAX_BINS = 15;
+export const MAX_BINS = 19;
 
 export interface SortBin {
   name: string;

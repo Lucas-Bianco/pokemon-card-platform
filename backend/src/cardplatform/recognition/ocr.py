@@ -78,7 +78,7 @@ _MIN_OCR_CONFIDENCE = 0.85
 _FINDER_SIDE = 396
 
 
-def _load_engine():
+def _load_engine(threads: int | None = None):
     """The text engine, allowed to keep its working memory between pictures. It asks for
     fresh memory every time by default, which took longer than the reading itself: a strip
     went from 233 to 120 ms with the same text on all 36 cards tried (2026-12-26)."""
@@ -95,7 +95,8 @@ def _load_engine():
     # The engine has no setting for this, so it is switched on while its models load.
     OrtInferSession._init_sess_opts = staticmethod(keep_memory)
     try:
-        return RapidOCR(det_limit_side_len=_FINDER_SIDE)
+        few = {} if threads is None else {"intra_op_num_threads": threads}
+        return RapidOCR(det_limit_side_len=_FINDER_SIDE, **few)
     finally:
         OrtInferSession._init_sess_opts = staticmethod(plain)
 
@@ -174,12 +175,15 @@ def select_number_region(regions: tuple[str, ...]) -> tuple[str | None, str | No
 
 
 class CollectorNumberReader:
-    def __init__(self) -> None:
+    def __init__(self, threads: int | None = None) -> None:
+        """`threads` is for readers that work side by side: with all cores each, they get in each
+        other's way."""
+        self._threads = threads
         self._engine = None  # loaded lazily; construction is expensive
 
     def _get_engine(self):
         if self._engine is None:
-            self._engine = _load_engine()
+            self._engine = _load_engine(self._threads)
         return self._engine
 
     def _read_band(self, rectified: Image.Image, band: tuple[float, float]) -> tuple[str, ...]:
