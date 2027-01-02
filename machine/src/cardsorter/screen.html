@@ -236,6 +236,7 @@ function teach(s) {
       backs.length ? make("div", { className: "row" }, ...backs.map((name, i) =>
         picture(`back/${name}`, `Card back ${i + 1}`, button("Remove", () => press("/teach/forget", { back: name }))))) : make("p", { className: "known", textContent: "None yet" }),
       make("p", { textContent: "Put one card on top in feeder 1 with its back up. Do this once for each back you have: sleeves and Japanese cards look different." }),
+      s.cameras.measured ? "" : make("p", { className: "known", textContent: "Start with a raw card. Each camera uses its size to measure." }),
       make("div", { className: "row" }, ...KINDS.map(([k, t]) => { const b = button(t, () => { picked.kind = k; draw(true); }); b.setAttribute("aria-pressed", picked.kind === k); return b; })),
       Object.assign(button("Photograph this back", () => press("/teach", { what: "back", kind: picked.kind }), trays ? "main" : ""), { disabled: !trays })),
   );
@@ -245,7 +246,7 @@ function choose() {
   const box = $("#choose");
   const cameras = now.cameras, set = () => { showing = true; draw(true); };
   // What keeps this sort from starting. The machine itself checks it too.
-  const lacks = (id) => !cameras ? "" : !cameras.trays ? "Needs the empty trays first" : id === 0 && !cameras.backs.length ? "Needs a card back first" : "";
+  const lacks = (id) => !cameras ? "" : !cameras.trays ? "Needs the empty trays first" : !cameras.measured ? "Needs the back of a raw card first" : id === 0 && !cameras.backs.length ? "Needs a card back first" : "";
   if (setups === null) { box.replaceChildren(make("p", { textContent: "Getting your sorts from the card app" })); return void loadSetups(); }
   if (setups.error) return box.replaceChildren(make("h2", { textContent: setups.error }), make("div", {}, button("Try again", () => { setups = null; draw(true); })));
   if (!setups.length) return box.replaceChildren(make("h2", { textContent: "No sorts yet" }), make("p", { textContent: "Make one in the card app, under More, Sort cards." }), make("div", {}, button("Look again", () => { setups = null; draw(true); })));

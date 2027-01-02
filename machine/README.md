@@ -64,8 +64,9 @@ Klipper waits 0.25 s whenever it starts from rest. So each pick is one script th
 real machine has to do the same, or every pick gets slower.
 
 Known gaps: nothing drives the real ring yet (`RingHardware` is only simulated), and `memory.py` and `teach.py`
-still have to be passed to `Machine` by the program that does. It also has to know how many pixels a mm is in the
-photos, and keep the exposure of the cameras fixed. Two cards lifted exactly on top of each other need a sensor that
+still have to be passed to `Machine` by the program that does. It also has to give `Taught` the planned number of pixels
+per mm (the back of a raw card then measures the real one for each camera, if it is within about 13%), and keep the
+exposure of the cameras fixed. Two cards lifted exactly on top of each other need a sensor that
 hasn't been tested. The simulator notices them unless `SimRing.sees_two` is False.
 
 Before a first real run: sensor and camera drivers, checked pins, half speed, no cards, and someone who

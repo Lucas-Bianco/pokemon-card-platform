@@ -26,6 +26,10 @@ _OFF = (9.0, 9.0)
 #: Width of the strip around a card that should look like tray, in search pixels.
 _RIM = 6
 _TURNS = np.arange(-7.5, 7.6, 1.5)
+#: A camera may hang this much nearer or further than planned.
+#: At the right size a card fits 0.75 or better, and at a wrong one 0.5 at most.
+_SIZE_FITS = 0.6
+_SIZES = [round(0.85 + 0.005 * i, 3) for i in range(61)]
 #: What the facing check looks at.
 SMALL = (30, 42)
 
@@ -105,6 +109,89 @@ def find(picture: np.ndarray, per_mm: float, empty: np.ndarray | None = None) ->
 def _find_changed(small: np.ndarray, empty: np.ndarray, scale: float) -> tuple[float, float, float, float]:
     """Where a card-sized shape covers most of what changed since the tray was empty. The last number
     is the share of it that changed, less the share of a strip around it."""
+    # Room for the search at the sides, where the picture ends. More if the scale is far off.
+    need = [(side + 2 * off) * _ROUGH + 2 * _RIM + 4 for side, off in zip(CARD[::-1], _OFF, strict=True)]
+    room = max(24, *(int(np.ceil((n - has) / 2)) for n, has in zip(need, small.shape, strict=False)))
+    changed = _changed(small, empty, room)
+    high, wide = changed.shape
+    w, h = (int(round(side * _ROUGH)) for side in CARD)
+    mid = (wide / 2, high / 2)
+    dx, dy = (int(off * _ROUGH) for off in _OFF)
+    best = (-1.0, 0.0, 0.0, 0.0)
+    for turn in _TURNS:
+        total = _turned(changed, float(turn))
+        fits, left, top = _fits(total, mid, w, h, dx, dy)
+        y, x = np.unravel_index(int(fits.argmax()), fits.shape)
+        if fits[y, x] > best[0]:
+            best = (float(fits[y, x]), left + x + w / 2, top + y + h / 2, float(turn))
+    fit, x, y, turn = best
+    at = cv2.invertAffineTransform(cv2.getRotationMatrix2D(mid, turn, 1.0)) @ np.array([x, y, 1.0]) - room
+    return float(at[0] / scale), float(at[1] / scale), turn, fit
+
+
+def measure(picture: np.ndarray, per_mm: float, empty: np.ndarray) -> float | None:
+    """How many pixels a mm really is, going by a raw card in the picture, when it was thought to be `per_mm`.
+    None if no card of any size near that fits."""
+    changed = _changed(rough(picture, per_mm), empty, 48)
+    high, wide = changed.shape
+    mid = (wide / 2, high / 2)
+    dx, dy = (int(off * _ROUGH) for off in _OFF)
+    best = (-1.0, 0.0, 0.0, 0.0, 0.0)
+    for turn in _TURNS:
+        total = _turned(changed, float(turn))
+        for size in _SIZES:
+            w, h = (int(round(side * _ROUGH * size)) for side in CARD)
+            fits, left, top = _fits(total, mid, w, h, dx, dy)
+            y, x = np.unravel_index(int(fits.argmax()), fits.shape)
+            if fits[y, x] > best[0]:
+                best = (float(fits[y, x]), left + x + w / 2, top + y + h / 2, float(turn), size)
+    fit, x, y, turn, size = best
+    if fit < _SIZE_FITS:
+        return None
+    at = cv2.invertAffineTransform(cv2.getRotationMatrix2D(mid, turn, 1.0)) @ np.array([x, y, 1.0]) - 48
+    return _by_edges(picture, per_mm, per_mm * size, (at[0] * per_mm / _ROUGH, at[1] * per_mm / _ROUGH), turn)
+
+
+def _by_edges(
+    picture: np.ndarray, guess: float, near: float, at: tuple[float, float], turn: float
+) -> float | None:
+    """The search above takes a blurred edge for card and comes out a little large. This looks for the edges
+    themselves: where the picture changes most, close to where they should be."""
+    grey = cv2.cvtColor(picture, cv2.COLOR_RGB2GRAY).astype(np.float32)
+    best: tuple[float, float] | None = None
+    for more in np.arange(-1.5, 1.6, 0.25):
+        # Straight, standing, in pixels of 0.1 mm if `near` were right.
+        wide, high = (int((side + 12) * SHARP) for side in CARD)
+        placed = cv2.getRotationMatrix2D(at, turn + float(more), SHARP / near)
+        placed[:, 2] += np.array((wide, high)) / 2 - at
+        flat = cv2.GaussianBlur(cv2.warpAffine(grey, placed, (wide, high), borderValue=-1.0), (0, 0), 3)
+        sides, clear = [], []
+        for strip, length in ((flat[high // 4 : -high // 4], CARD[0]), (flat[:, wide // 4 : -wide // 4].T, CARD[1])):
+            step = np.abs(np.diff(strip, axis=1).mean(axis=0))
+            ends = []
+            for end in (-1, 1):
+                mid = (len(step) + 1) / 2 + end * length * SHARP / 2
+                first = int(mid - 2.5 * SHARP)
+                part = step[max(first, 0) : int(mid + 2.5 * SHARP)]
+                i = int(part.argmax())
+                if 0 < i < len(part) - 1:
+                    low, top, after = part[i - 1 : i + 2]
+                    i += 0.5 * (low - after) / min(low - 2 * top + after, -1e-9)
+                ends.append(max(first, 0) + i)
+                clear.append(float(part.max()))
+            sides.append((ends[1] - ends[0]) / (length * SHARP))
+        # Straight edges are sharpest.
+        if best is None or min(clear) > best[0]:
+            best = (min(clear), sides[0], sides[1])
+    clear, across, down = best
+    found = near * (across + down) / 2
+    if clear < 0.15 or abs(across / down - 1) > 0.02 or not _SIZES[0] < found / guess < _SIZES[-1]:
+        return None
+    return float(found)
+
+
+def _changed(small: np.ndarray, empty: np.ndarray, room: int) -> np.ndarray:
+    """How surely each spot isn't the empty tray, from 0 to 1, with `room` around it."""
     rim = np.ones(small.shape[:2], bool)
     rim[8:-8, 8:-8] = False
     # The light may have drifted a little since.
@@ -112,28 +199,24 @@ def _find_changed(small: np.ndarray, empty: np.ndarray, scale: float) -> tuple[f
     changed = np.abs(small - empty * light).max(axis=2)
     # Whether it changed counts, hardly by how much: a card's picture has bold spots.
     changed = np.clip((changed - 5.0 - 0.06 * empty.max(axis=2)) / 12.0, 0.0, 1.0).astype(np.float32)
-    # Room for the search at the sides, where the picture ends.
-    room = 24
-    changed = cv2.copyMakeBorder(changed, room, room, room, room, cv2.BORDER_CONSTANT)
+    return cv2.copyMakeBorder(changed, room, room, room, room, cv2.BORDER_CONSTANT)
+
+
+def _turned(changed: np.ndarray, turn: float) -> np.ndarray:
     high, wide = changed.shape
-    w, h = (int(round(side * _ROUGH)) for side in CARD)
-    mid = (wide / 2, high / 2)
-    dx, dy = (int(off * _ROUGH) for off in _OFF)
+    return cv2.integral(cv2.warpAffine(
+        changed, cv2.getRotationMatrix2D((wide / 2, high / 2), turn, 1.0), (wide, high)))
+
+
+def _fits(
+    total: np.ndarray, mid: tuple[float, float], w: int, h: int, dx: int, dy: int
+) -> tuple[np.ndarray, int, int]:
+    """How well a card of w by h fits at each place within dx and dy of the middle, and the first corner."""
     left, top = int(round(mid[0] - w / 2)) - dx, int(round(mid[1] - h / 2)) - dy
-    best = (-1.0, 0.0, 0.0, 0.0)
-    for turn in _TURNS:
-        flat = cv2.warpAffine(changed, cv2.getRotationMatrix2D(mid, float(turn), 1.0), (wide, high))
-        total = cv2.integral(flat)
-        inside = _sums(total, left, top, w, h, 2 * dx + 1, 2 * dy + 1)
-        # Change just outside the card counts against a place.
-        wider = _sums(total, left - _RIM, top - _RIM, w + 2 * _RIM, h + 2 * _RIM, 2 * dx + 1, 2 * dy + 1)
-        fits = inside / (w * h) - (wider - inside) / (2 * _RIM * (w + h + 2 * _RIM))
-        y, x = np.unravel_index(int(fits.argmax()), fits.shape)
-        if fits[y, x] > best[0]:
-            best = (float(fits[y, x]), left + x + w / 2, top + y + h / 2, float(turn))
-    fit, x, y, turn = best
-    at = cv2.invertAffineTransform(cv2.getRotationMatrix2D(mid, turn, 1.0)) @ np.array([x, y, 1.0]) - room
-    return float(at[0] / scale), float(at[1] / scale), turn, fit
+    inside = _sums(total, left, top, w, h, 2 * dx + 1, 2 * dy + 1)
+    # Change just outside the card counts against a place.
+    wider = _sums(total, left - _RIM, top - _RIM, w + 2 * _RIM, h + 2 * _RIM, 2 * dx + 1, 2 * dy + 1)
+    return inside / (w * h) - (wider - inside) / (2 * _RIM * (w + h + 2 * _RIM)), left, top
 
 
 def _sums(total: np.ndarray, left: int, top: int, w: int, h: int, across: int, down: int) -> np.ndarray:
@@ -229,6 +312,19 @@ class Eye:
         self.per_mm, self._turn = per_mm, turn
         self.empty: dict[int, np.ndarray] = {}
         self.backs: list[np.ndarray] = []
+
+    def at(self, per_mm: float, picture: np.ndarray) -> Eye:
+        """The same camera with a better measured scale. `picture` is any photo it took."""
+        eye = Eye(per_mm, self._turn)
+        high, wide = self.standing(picture).shape[:2]
+        size = (round(wide * _ROUGH / per_mm), round(high * _ROUGH / per_mm))
+        eye.empty = {n: cv2.resize(seen, size, interpolation=cv2.INTER_LINEAR) for n, seen in self.empty.items()}
+        eye.backs = self.backs
+        return eye
+
+    def measure(self, tray: int, picture: np.ndarray) -> float | None:
+        """Pixels per mm, from a raw card in this tray."""
+        return measure(self.standing(picture), self.per_mm, self.empty[tray].astype(np.float32))
 
     def standing(self, picture: np.ndarray) -> np.ndarray:
         return cv2.rotate(picture, self._turn)

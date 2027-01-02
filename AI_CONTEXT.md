@@ -2032,6 +2032,10 @@ real motor, sensor or camera has run it.** See `machine/README.md` for the files
   those pictures before they are kept. Saved by place on the ring, so a new feeder only needs its own camera shown.
   No sort starts without the trays, and "Which way up" also needs a back. Plain backs are refused (one even color can't
   be told from a card front of that color), so face-down cards in plain sleeves go to Check me.
+  **A raw card's back also measures each camera's pixels per mm** (`eye.measure`, from the card's four edges), saved with
+  the tray pictures. On drawn photos it was within 0.1% for cameras up to 12% off and refused those 15% or more off; a
+  scale 6% too small already put a card in the wrong pile. New tray pictures ask for it again, and no sort starts
+  without it. Sleeves and toploaders never measure. Assumes the camera points straight down; not tried on a real photo.
   Tray numbers hold across restarts only because homing finds the ring's single magnet. Drawn pictures only so far.
 - `POST /sorter/runs/{id}/cards?cut_out=true` takes a card the machine already cut out and skips finding it
   (`recognize_cut_out`). On pretend machine photos: 58 of 60 promos and 49 of 57 own scans right, the rest unsure, none wrong.

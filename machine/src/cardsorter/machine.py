@@ -108,6 +108,8 @@ class Machine:
                 raise Refused("Show the cameras the empty trays first.")
             if self._taught and setup_id == BY_ITSELF and not self._taught.backs:
                 raise Refused("Show the cameras the back of a card first.")
+            if self._taught and not self._taught.measured:
+                raise Refused("Show the cameras the back of a raw card first. They use its size to measure.")
             if self._memory and not self._memory.fits(setup["piles"], kind):
                 raise Refused("The bins still hold cards from another sort. Empty them all, then say so here.")
             try:
@@ -187,6 +189,8 @@ class Machine:
                 raise Refused("Choose the trays or a card back.")
             if what == BACK and not self._taught.trays_done:
                 raise Refused("Show the cameras the empty trays first.")
+            if what == BACK and kind != "raw" and not self._taught.measured:
+                raise Refused("Start with the back of a raw card. The cameras use its size to measure.")
             settings = replace(self._settings, kind=kind, speed="careful")
             self.control = Control()
             self._lesson = Lesson(self._ring(settings), self.control, self._taught, what, settings)
@@ -201,7 +205,7 @@ class Machine:
                 raise Refused("Stop it first.")
             if keep and lesson.found:
                 try:
-                    self._taught.add_back(lesson.found)
+                    lesson.keep()
                 except OSError as error:
                     raise Refused("It couldn't be saved. Is the memory card full?") from error
             self._lesson = None
@@ -228,6 +232,7 @@ class Machine:
             return None
         return {
             "trays": taught.trays_done, "trays_at": taught.trays_at, "backs": list(taught.backs),
+            "measured": taught.measured,
             "lesson": lesson and {
                 "what": lesson.what, "state": self.control.state.value, "reason": self.control.reason,
                 "doing": lesson.doing, "found": len(lesson.found),

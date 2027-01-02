@@ -24,6 +24,8 @@ TRAYS, BACK = "trays", "back"
 _LIGHT = (20, 235)
 #: How much alike one card has to look to two cameras.
 _SAME = 0.75
+#: Two backs count as one kind from this share of how much a back looks like itself, which is under 1 too.
+_SAME_BACK = 0.95
 
 
 class Odd(Exception):
@@ -38,6 +40,8 @@ class Taught:
         self._folder, self._per_mm = Path(folder), per_mm
         self._places, self._trays = settings.camera_places, settings.places
         self.eyes = [Eye(per_mm) for _ in self._places]
+        #: Cameras whose scale a raw card has measured, by place. `per_mm` is only the planned one.
+        self._measured: set[int] = set()
         #: Each back as every camera saw it, by a name of its own.
         self.backs: dict[str, list[np.ndarray]] = {}
         self.trays_at: float | None = None
@@ -47,11 +51,15 @@ class Taught:
 
     def _load(self) -> None:
         for key, picture in self._read("trays").items():
-            place, tray = (int(n) for n in key.split("_"))
-            if place in self._places:
-                self.eyes[self._places.index(place)].empty[tray] = picture
-            else:
+            what, _, tray = key.partition("_")
+            place = int(tray) if what == "scale" else int(what)
+            if place not in self._places:
                 self._others[key] = picture
+            elif what == "scale":
+                self.eyes[self._places.index(place)].per_mm = float(picture)
+                self._measured.add(place)
+            else:
+                self.eyes[self._places.index(place)].empty[int(tray)] = picture
         if self.trays_done:
             self.trays_at = (self._folder / "trays.npz").stat().st_mtime
         for key, picture in self._read("backs").items():
@@ -87,6 +95,10 @@ class Taught:
     def trays_done(self) -> bool:
         return all(set(eye.empty) >= set(range(self._trays)) for eye in self.eyes)
 
+    @property
+    def measured(self) -> bool:
+        return self._measured >= set(self._places)
+
     def learn_trays(self, seen: list[dict[int, np.ndarray]]) -> None:
         """One dict for each camera: tray number to what `Eye.rough` made of it. All of them or none."""
         for camera, trays in enumerate(seen, 1):
@@ -101,9 +113,25 @@ class Taught:
                 )
         for eye, trays in zip(self.eyes, seen, strict=True):
             eye.empty = dict(trays)
-        fitted = {f"{p}_{t}": x for p, e in zip(self._places, self.eyes, strict=True) for t, x in e.empty.items()}
-        self._write("trays", self._others | fitted)
+        # New tray pictures are often taken because a camera was moved, so its scale has to be measured again.
+        self._measured = set()
+        self._write_trays(self.eyes, self._measured)
         self.trays_at = time.time()
+
+    def _write_trays(self, eyes: list[Eye], measured: set[int]) -> None:
+        """The scales go in the same file, because the tray pictures only hold for their own scale."""
+        fitted = {f"{p}_{t}": x for p, e in zip(self._places, eyes, strict=True) for t, x in e.empty.items()}
+        scales = {f"scale_{p}": np.float64(e.per_mm) for p, e in zip(self._places, eyes, strict=True) if p in measured}
+        self._write("trays", self._others | fitted | scales)
+
+    def set_scales(self, eyes: list[Eye]) -> None:
+        """Takes over eyes that a raw card has measured."""
+        self._write_trays(eyes, set(self._places))
+        # The trays themselves were photographed earlier.
+        if self.trays_at:
+            os.utime(self._folder / "trays.npz", (self.trays_at, self.trays_at))
+        self.eyes, self._measured = eyes, set(self._places)
+        self._share_backs()
 
     def check_back(self, cards: list[np.ndarray | None]) -> None:
         for camera, card in enumerate(cards, 1):
@@ -123,7 +151,10 @@ class Taught:
                 )
 
     def add_back(self, cards: list[np.ndarray]) -> None:
-        self._set_backs(self.backs | {uuid.uuid4().hex: cards})
+        """Takes the place of the same back from before."""
+        same = _SAME_BACK * like(cards[0], cards[0])
+        others = {n: old for n, old in self.backs.items() if like(cards[0], old[0]) < same}
+        self._set_backs(others | {uuid.uuid4().hex: cards})
 
     def forget_back(self, name: str) -> None:
         self._set_backs({n: cards for n, cards in self.backs.items() if n != name})
@@ -145,9 +176,17 @@ class Lesson(RingSorter):
         self.doing = ""
         #: The back as each camera saw it, for a person to look at.
         self.found: list[np.ndarray] = []
+        #: The cameras with the scale that a raw card showed. They count once a person keeps the pictures.
+        self.eyes: list[Eye] = []
+
+    def keep(self) -> None:
+        if self.eyes:
+            self._taught.set_scales(self.eyes)
+        if self.found:
+            self._taught.add_back(self.found)
 
     def _work(self) -> None:
-        self.found = []
+        self.found, self.eyes = [], []
         self.doing = "Emptying the trays into Check me"
         self._begin()
         try:
@@ -228,10 +267,27 @@ class Lesson(RingSorter):
         tray.card = None
         if two:
             raise Odd("Two cards came out together. They are in Check me. Put one in feeder 1, then press Resume.")
-        cards = [self._taught.eyes[camera].card_in(number, photos[camera]) for camera in sorted(photos)]
+        # Sleeves and toploaders differ too much in size to measure with.
+        measured = self._measure(number, photos) if self._s.kind == "raw" else []
+        eyes = measured or self._taught.eyes
+        cards = [eyes[camera].card_in(number, photos[camera]) for camera in sorted(photos)]
         self._taught.check_back(cards)
-        self.found = cards
+        self.found, self.eyes = cards, measured
         return "Is this the back of the card, whole and sharp? The card is in Check me."
+
+    def _measure(self, tray: int, photos: dict[int, np.ndarray]) -> list[Eye]:
+        eyes = []
+        for camera, eye in enumerate(self._taught.eyes):
+            if eye.card_in(tray, photos[camera]) is None:
+                continue
+            if (per_mm := eye.measure(tray, photos[camera])) is None:
+                raise Odd(
+                    f"Camera {camera + 1} can't measure the card. Use a raw card with straight edges. If that "
+                    "doesn't help, check that the camera sits at the right height and points straight down."
+                )
+            eyes.append(eye.at(per_mm, photos[camera]))
+        # A camera that sees no card is told about by the check that follows.
+        return eyes if len(eyes) == len(photos) else []
 
     def _lift_one(self) -> Pick:
         for _ in range(self._s.misses_before_help):

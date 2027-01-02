@@ -38,10 +38,12 @@ def back() -> np.ndarray:
 
 def photo(
     what: np.ndarray | None = None, turn: float = 0.0, off: tuple[float, float] = (0, 0), tray: float = 90,
-    light: float = 1.0, seed: int = 0, per_mm: float = 10.0,
+    light: float = 1.0, seed: int = 0, per_mm: float = 10.0, nearer: float = 1.0,
 ) -> np.ndarray:
-    """What a camera gives: the tray lying sideways, and a card in it. `turn` of 180 lies the other way."""
+    """What a camera gives: the tray lying sideways, and a card in it. `turn` of 180 lies the other way.
+    A camera that hangs too low shows everything larger: `nearer` is how much."""
     wide, high = (int(side * per_mm) for side in SIGHT)
+    per_mm *= nearer
     img = np.full((high, wide, 3), tray, np.float32)
     line = int(30 * per_mm)
     cv2.line(img, (0, line), (wide, line), (tray * 0.6,) * 3, int(per_mm))
@@ -61,6 +63,8 @@ class Pictured:
     per_mm = 10.0
     #: How bright the lamp of each camera is. 1 is normal.
     lamps: dict[int, float] = {}
+    #: How much too large each camera shows things, because it hangs too low. 1 is as planned.
+    nearer: dict[int, float] = {}
     #: What a card looks like, by its name, and how it is turned.
     faces: dict[str, tuple[np.ndarray, float]] = {}
 
@@ -71,4 +75,5 @@ class Pictured:
         # No two trays look quite the same.
         return as_jpeg(photo(
             what, turn, tray=86 + number % 5, light=self.lamps.get(camera, 1.0), seed=number, per_mm=self.per_mm,
+            nearer=self.nearer.get(camera, 1.0),
         ))

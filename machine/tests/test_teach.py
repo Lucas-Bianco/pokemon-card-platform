@@ -52,7 +52,8 @@ def shown(tmp_path_factory):
     assert teach(taught, TRAYS, ring_with()).control.state is State.FINISHED
     lesson = teach(taught, BACK, ring_with(["back"], []))
     assert lesson.control.state is State.FINISHED, lesson.control.reason
-    taught.add_back(lesson.found)
+    assert not taught.measured
+    lesson.keep()
     return folder
 
 
@@ -172,6 +173,75 @@ def test_what_can_go_wrong_with_a_back(known):
     assert "Check me is out" in teach(known, BACK, ring).control.reason
 
 
+def far_off():
+    ring = ring_with(["back"], [])
+    ring.nearer = {0: 1.08, 1: 0.9}
+    return ring
+
+
+def test_a_raw_card_measures_how_high_each_camera_hangs(tmp_path):
+    taught = Taught(tmp_path, TWO, PER_MM)
+    teach(taught, TRAYS, far_off())
+    since = taught.trays_at
+    lesson = teach(taught, BACK, far_off())
+    assert lesson.control.state is State.FINISHED, lesson.control.reason
+    # Nothing counts until a person has looked at the pictures.
+    assert not taught.measured and [e.per_mm for e in taught.eyes] == [PER_MM, PER_MM]
+    lesson.keep()
+    again = Taught(tmp_path, TWO, PER_MM)
+    for known in (taught, again):
+        assert known.measured and known.trays_done and len(known.backs) == 1
+        assert [e.per_mm / PER_MM for e in known.eyes] == pytest.approx([1.08, 0.9], abs=0.003)
+        assert known.trays_at == pytest.approx(since, abs=1)
+    # The cut-outs are the whole card and nothing else, and so are those that come after.
+    ring = far_off()
+    ring.faces["front"] = (card(3), 180.0)
+    for camera, eye in enumerate(again.eyes):
+        ring.trays[ring._tray(TWO.camera_places[camera])] = ["front"]
+        seen = eye.look(ring._tray(TWO.camera_places[camera]), eye_photo(ring, camera))
+        assert seen.facing.name == "DOWN" and np.abs(seen.card[30:-30, 8:18].mean((0, 1)) - (235, 205, 60)).max() < 12
+
+
+def eye_photo(ring, camera):
+    from cardsorter.eye import as_picture
+
+    return as_picture(ring.photo_at(camera))
+
+
+def test_a_camera_at_the_wrong_height_is_told_about(tmp_path):
+    for nearer in (1.3, 0.8):
+        taught = Taught(tmp_path / str(nearer), TWO, PER_MM)
+        ring = ring_with(["back"], [])
+        ring.nearer = {1: nearer}
+        teach(taught, TRAYS, ring)
+        lesson = teach(taught, BACK, ring)
+        assert lesson.control.state is State.STOPPED and "Camera 2" in lesson.control.reason
+        assert "height" in lesson.control.reason or "didn't see" in lesson.control.reason
+        assert lesson.found == [] and not taught.measured
+
+
+def test_new_tray_pictures_ask_for_a_new_measurement(known):
+    assert known.measured
+    teach(known, TRAYS, far_off())
+    assert not known.measured and len(known.backs) == 1
+    lesson = teach(known, BACK, far_off())
+    lesson.keep()
+    # The same back takes the place of the one from before.
+    assert known.measured and len(known.backs) == 1
+    # Another back gets its own place.
+    known.add_back([255 - found for found in lesson.found])
+    assert len(known.backs) == 2
+
+
+def test_a_sleeved_card_does_not_measure(known):
+    sleeved = replace(TWO, kind="sleeved")
+    before = [e.per_mm for e in known.eyes]
+    lesson = teach(known, BACK, ring_with(["back"], [], settings=sleeved), sleeved)
+    assert lesson.found and lesson.eyes == []
+    lesson.keep()
+    assert [e.per_mm for e in known.eyes] == before and known.measured
+
+
 def test_a_new_feeder_only_needs_its_own_camera_shown(known, tmp_path):
     four = RingSettings(feeders=(0, 5, 10, 15))
     more = Taught(tmp_path, four, PER_MM)
@@ -260,8 +330,9 @@ def test_from_the_screen(page):
     assert json.loads(call("/teach/done", {"keep": True})[1])["cameras"]["trays"] is True
     assert b"back of a card first" in call("/start", {"setup": 0, "kind": "raw"})[1]
 
+    assert b"back of a raw card" in call("/teach", {"what": "back", "kind": "sleeved"})[1]
     # Not good: nothing is kept.
-    call("/teach", {"what": "back", "kind": "sleeved"})
+    call("/teach", {"what": "back"})
     assert until("finished")["lesson"]["found"] == 2
     status, raw = call("/picture/new/1?123")
     assert status == 200 and raw[:2] == b"\xff\xd8"
