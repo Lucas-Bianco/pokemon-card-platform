@@ -24,6 +24,8 @@ class Answer:
     name: str | None = None
     #: The app saw no card in the photo.
     empty: bool = False
+    #: The machine's own reason for check me. The app has to be told, as it may think otherwise.
+    why: str | None = None
 
 
 class Question(Protocol):

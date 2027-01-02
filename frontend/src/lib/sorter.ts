@@ -66,10 +66,16 @@ const REASONS: Record<string, string> = {
   printing: "Which printing is it? It changes the bin",
   no_type: "Its type is not known",
   no_bin: "None of your bins takes it",
+  machine_late: "The answer came too late for the machine",
+  machine_full: "Its bin was full",
+  machine_stuck: "Its tray didn't let go in time",
+  machine_stopped: "It was in a tray when the machine stopped",
 };
 
-export const reasonText = (reason: string | null): string =>
-  REASONS[reason ?? ""] ?? "Not sure which card this is";
+export const reasonText = ({ reason, belongs_in }: Pick<SortedCard, "reason" | "belongs_in">): string => {
+  const why = REASONS[reason ?? ""] ?? "Not sure which card this is";
+  return belongs_in ? `${why}. It belongs in ${belongs_in}` : why;
+};
 
 /** Cards only the owner can place: which card is it, or which printing. */
 export const needsYou = (row: SortedCard): boolean =>

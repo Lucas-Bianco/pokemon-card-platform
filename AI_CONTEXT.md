@@ -2014,7 +2014,10 @@ real motor, sensor or camera has run it.** See `machine/README.md` for the files
 - Control code: a feeder that misses six times in a row is left out while the others go on; a slow answer costs one
   card and not a stop (three late in a row ask for help); short gaps in the link are tried again; Check me may get a
   spare bin; `memory.py` keeps what is in the bins across a restart.
-- Open: the app isn't told when the machine sent a card to Check me on its own.
+- **Cards the machine puts in Check me on its own** (late answer, full bin, stuck tray, stop) go along in the report as
+  `moved`, by run and photo. The app sets the row to Check me with reason `machine_late|full|stuck|stopped`, keeps
+  `first_bin`, and says where the card belongs (`belongs_in`). An unknown photo isn't in `heard`, so the machine says it
+  again, for about two minutes: a late photo may still be looked at. A row the owner settled is left alone.
 - The Pi can use the owner's private HTTPS address with `/api` in front. Tested from the PC, not from a Pi.
 - **Now 20 places** (`RingSettings`): feeders fit at 0, 5, 10 and 15, Check me is place 19, the screen is at 12, and a
   setup can have up to 19 piles. Bin numbers match the printed plates (tested). With spare bins, Check me may open a

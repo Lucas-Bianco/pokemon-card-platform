@@ -23,6 +23,9 @@ class Sorted:
     bin: int
     wanted: int
     reason: str | None
+    #: Set when the machine itself sent the card to check me, whatever the app said or says later:
+    #: "late", "full", "stuck" or "stopped".
+    why: str | None = None
 
 
 class Side:

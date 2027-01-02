@@ -177,6 +177,17 @@ def test_it_can_send_the_rest_to_check_me_instead(small_bins):
     assert rig.control.state is State.FINISHED and rig.paused == []
     assert len(rig.hw.bins[CHECK_ME]) == 10
     assert sum(c.bin == CHECK_ME and c.wanted == 1 for c in rig.log) == 10
+    assert misplaced(rig) == {n: "full" for n in rig.hw.bins[CHECK_ME]}
+
+
+def misplaced(rig):
+    """Cards the app has to hear about, by what the log said last of each."""
+    return {n: why for n, why in {c.photo_id: c.why for c in rig.log if c.photo_id}.items() if why}
+
+
+def in_check_me_unknown(rig):
+    """Cards in check me that the app thinks are somewhere else."""
+    return {n for n in rig.hw.bins[CHECK_ME] if wants(rig)[n] != CHECK_ME and n in rig.brain.asked}
 
 
 def test_check_me_moves_on_when_it_is_full_too(small_bins):
@@ -281,6 +292,8 @@ def test_a_tray_that_does_not_open_never_gets_a_second_card():
     landed, want = rig.landed(), wants(rig)
     assert set(landed) == set(want)
     assert all(right(rig, n, b) for n, b in landed.items())
+    (late,) = in_check_me_unknown(rig)
+    assert misplaced(rig) == {late: "stuck"}
 
 
 def test_a_tray_that_keeps_sticking_asks_for_help():
@@ -317,6 +330,7 @@ def test_after_a_stop_it_clears_the_trays_before_it_goes_on(when):
     landed, want = rig.landed(), wants(rig)
     assert set(landed) == set(want)
     assert all(right(rig, n, b) for n, b in landed.items())
+    assert set(misplaced(rig)) == in_check_me_unknown(rig) and set(misplaced(rig).values()) <= {"stopped"}
 
 
 def test_losing_the_app_waits_with_every_card_in_its_tray():
@@ -343,6 +357,7 @@ def test_a_slow_app_means_another_round_and_then_check_me():
     assert rig.landed() == wants(rig)
     rig = Rig([[1, 2, 3], []], think_time=60, person=lambda r: r.control.resume()).run()
     assert set(rig.landed()) == set(wants(rig)) and "too slow" in rig.paused[0]
+    assert misplaced(rig) == dict.fromkeys(rig.hw.bins[CHECK_ME], "late")
     assert set(rig.landed().values()) == {CHECK_ME}
 
 

@@ -8,6 +8,7 @@ import uuid
 from collections import deque
 from collections.abc import Callable
 from dataclasses import replace
+from functools import partial
 
 from cardsorter.app import App
 from cardsorter.brain import Brain
@@ -17,6 +18,7 @@ from cardsorter.looking import WAYS
 from cardsorter.memory import Memory
 from cardsorter.ring import RingSorter
 from cardsorter.settings import KINDS, RingSettings
+from cardsorter.side import Sorted
 from cardsorter.teach import BACK, TRAYS, Lesson, Taught
 
 STOPPED_HERE = "Stopped on the screen."
@@ -24,6 +26,8 @@ STOPPED_HERE = "Stopped on the screen."
 BY_ITSELF = 0
 #: Messages kept while the app is away. Older ones are no use by then.
 KEEP = 50
+#: Reports with the same moved card before it gives up: about two minutes.
+TELL_TIMES = 60
 
 
 class Refused(Exception):
@@ -58,6 +62,8 @@ class Machine:
         self.app_ok: bool | None = None
         self._unheard: deque[dict] = deque(maxlen=KEEP)
         self._recent: deque[dict] = deque(maxlen=6)
+        #: Cards it sent to check me on its own, and how often the app was told. By photo.
+        self._moved: dict[str, dict] = {}
 
     # -- the thread that moves things ---------------------------------------------
 
@@ -124,7 +130,7 @@ class Machine:
             self.control = Control()
             self._sorter = RingSorter(
                 hardware, brain, self.control, setup["piles"], settings,
-                log=lambda card: self._save(self._sorter), tell=self._tell,
+                log=partial(self._sorted, run_id), tell=self._tell,
             )
             if self._memory:
                 self._memory.restore(self._sorter.bins)
@@ -239,6 +245,11 @@ class Machine:
             },
         }
 
+    def _sorted(self, run_id: int | None, card: Sorted) -> None:
+        if run_id is not None and card.why and card.photo_id:
+            self._moved[card.photo_id] = {"run_id": run_id, "photo_id": card.photo_id, "why": card.why, "told": 0}
+        self._save(self._sorter)
+
     def _save(self, sorter: RingSorter | None) -> None:
         run = self._run
         if self._memory and sorter and run and sorter is self._sorter:
@@ -295,9 +306,10 @@ class Machine:
 
     def report(self) -> None:
         """Once every few seconds, on its own thread. A message goes again until the app has it."""
-        messages = list(self._unheard)
+        messages, moved = list(self._unheard), list(self._moved.values())[:50]
         try:
-            said = self._app.report(self.status(), messages)
+            said = self._app.report(
+                self.status(), messages, [{k: m[k] for k in ("run_id", "photo_id", "why")} for m in moved])
             heard = set(said.get("heard", []))
             pause = said.get("pause") is True
         except (OSError, ValueError, AttributeError, TypeError):
@@ -307,5 +319,10 @@ class Machine:
         for message in messages:
             if message["id"] in heard and message in self._unheard:
                 self._unheard.remove(message)
+        for card in moved:
+            # The app may still be working on the photo. One it never got, it will never know.
+            card["told"] += 1
+            if card["photo_id"] in heard or card["told"] >= TELL_TIMES:
+                self._moved.pop(card["photo_id"], None)
         if pause:
             self.pause("Paused from the app.")

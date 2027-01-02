@@ -16,9 +16,9 @@ class App(Protocol):
 
     def finish(self, run_id: int) -> None: ...
 
-    #: Takes the machine's state and its messages for the owner. Answers `heard`, the messages it has
-    #: taken over, and `pause` when somebody pressed Pause in the app. All raise OSError without a link.
-    def report(self, status: dict, messages: list[dict]) -> dict: ...
+    #: Takes the machine's state, its messages for the owner, and cards that it sent to check me on its own.
+    #: Answers `heard`, the messages and photo ids it has taken over, and `pause` when somebody pressed Pause in the app. All raise OSError without a link.
+    def report(self, status: dict, messages: list[dict], moved: list[dict]) -> dict: ...
 
 
 class CardApp:
@@ -47,5 +47,5 @@ class CardApp:
     def finish(self, run_id: int) -> None:
         self._call("POST", f"/sorter/runs/{run_id}/finish", {})
 
-    def report(self, status: dict, messages: list[dict]) -> dict:
-        return self._call("POST", "/sorter/machine", {"status": status, "messages": messages})
+    def report(self, status: dict, messages: list[dict], moved: list[dict]) -> dict:
+        return self._call("POST", "/sorter/machine", {"status": status, "messages": messages, "moved": moved})

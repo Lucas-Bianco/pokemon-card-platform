@@ -18,6 +18,8 @@ class PretendApp:
     def __init__(self):
         self.on, self.pause, self.deaf = True, False, False
         self.got, self.finished, self.last = [], [], None
+        #: Cards it was told about, and photos it doesn't know yet.
+        self.moved, self.unknown = [], set()
 
     def _link(self):
         if not self.on:
@@ -38,13 +40,15 @@ class PretendApp:
         self._link()
         self.finished.append(run_id)
 
-    def report(self, status, messages):
+    def report(self, status, messages, moved):
         self._link()
+        self.moved += moved
         json.dumps(status)
         self.last = status
         self.got += [m["text"] for m in messages]
         pause, self.pause = self.pause, False
-        return {"heard": [] if self.deaf else [m["id"] for m in messages], "pause": pause}
+        heard = [m["id"] for m in messages] + [m["photo_id"] for m in moved if m["photo_id"] not in self.unknown]
+        return {"heard": [] if self.deaf else heard, "pause": pause}
 
 
 class Rig:
@@ -95,6 +99,38 @@ def rig():
     for r in made:
         r.gate.set()
         r.machine.close()
+
+
+def test_the_app_hears_of_cards_it_sent_to_check_me(rig, monkeypatch):
+    monkeypatch.setattr("cardsorter.machine.TELL_TIMES", 3)
+    r = rig(bins=(1,) * 60, holds=100)
+    make = r.make
+
+    def sticky(*args):
+        ring, brain = make(*args)
+        ring.sticky[3] = 1
+        return ring, brain
+
+    r.machine._make = sticky
+    r.machine.start(7, "raw")
+    r.until("finished")
+    (name,) = r.rings[0].bins[0]
+    told = {"run_id": 40, "photo_id": name, "why": "stuck"}
+    # No link, then an app that is still looking at the photo.
+    r.app.on = False
+    r.machine.report()
+    r.app.on, r.app.unknown = True, {name}
+    r.machine.report()
+    r.app.unknown = set()
+    r.machine.report()
+    r.machine.report()
+    assert r.app.moved == [told, told]
+    # One the app never got isn't told for ever, also after the run.
+    r.machine._moved[name], r.app.unknown = told | {"told": 0}, {name}
+    r.machine.end()
+    for _ in range(5):
+        r.machine.report()
+    assert r.app.moved == [told] * 5
 
 
 def test_a_run_from_choosing_to_choosing_again(rig):

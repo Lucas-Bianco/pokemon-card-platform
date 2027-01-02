@@ -1922,7 +1922,9 @@ def create_app() -> FastAPI:
 
     @app.post("/sorter/machine", response_model=sorter_models.MachineReply)
     def machine_reports(
-        payload: sorter_models.MachineReport, session: Session = Depends(get_session)
+        payload: sorter_models.MachineReport,
+        session: Session = Depends(get_session),
+        sorter: SorterService = Depends(get_sorter),
     ):
         """The machine, every two seconds. Its new messages go to the owner's phone."""
         new, pause = machine_board.report(payload.status, payload.messages)
@@ -1932,7 +1934,9 @@ def create_app() -> FastAPI:
                 "Card sorter", message.text, tag=None if message.urgent else "sorter",
                 urgent=message.urgent,
             )
-        return sorter_models.MachineReply(heard=[m.id for m in payload.messages], pause=pause)
+        heard = [m.id for m in payload.messages]
+        heard += [m.photo_id for m in payload.moved if sorter.sent_to_check(m.run_id, m.photo_id, m.why)]
+        return sorter_models.MachineReply(heard=heard, pause=pause)
 
     @app.get("/sorter/machine", response_model=sorter_models.MachineStatus | None)
     def see_machine():
@@ -3234,6 +3238,11 @@ def _sorted_out(
                 bin=row.bin,
                 bin_name="Check me" if checking else run.bins[row.bin - 1]["name"],
                 reason=row.reason,
+                belongs_in=(
+                    run.bins[row.first_bin - 1]["name"]
+                    if row.first_bin != CHECK_ME and (row.reason or "").startswith("machine_")
+                    else None
+                ),
                 card=known.get(row.card_id),
                 variant=row.variant,
                 price=row.price,

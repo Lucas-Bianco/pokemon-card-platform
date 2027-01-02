@@ -30,6 +30,8 @@ class _Card:
 class _Tray:
     card: _Card | None = None
     open: bool = False
+    #: The photo of the card it let go of last, in case it didn't.
+    last: Question | None = None
     #: Times it kept a card it should have dropped.
     stuck: int = 0
     #: It opened after the last sensor that could tell whether it let go of its card.
@@ -84,6 +86,8 @@ class RingSorter(Side):
         #: Cards that went to check me, wherever its pile is now.
         self.checked = 0
         self._photos: list[tuple[int, _Tray]] = []
+        #: Photos of cards that were in trays when it stopped. Without a photo it is "".
+        self._left: list[str] = []
         self._photos_from = self._clear_at = 0.0
 
     @property
@@ -147,12 +151,13 @@ class RingSorter(Side):
     # -- one run --------------------------------------------------------------
 
     def _work(self) -> None:
-        left = sum(t.card is not None for t in self._trays)
+        self._left += [t.card.question.photo_id if t.card.question else "" for t in self._trays if t.card]
         self._begin()
-        self.checked += left
-        for _ in range(left):
+        self.checked += len(self._left)
+        while self._left:
             self.bins.dropped(CHECK_ME)
-            self._count(Sorted("", CHECK_ME, CHECK_ME, "It was in a tray when the machine stopped."))
+            self._count(Sorted(
+                self._left.pop(0), CHECK_ME, CHECK_ME, "It was in a tray when the machine stopped.", "stopped"))
         while True:
             self._read_answers()
             self._drop_load_and_photograph()
@@ -257,7 +262,7 @@ class RingSorter(Side):
             self._stop("A card fell out of its tray. Look for it, press START, then press Resume.")
         if tray.card is None and not empty:
             tray.stuck, tray.unseen = tray.stuck + 1, False
-            tray.card = _Card(answer=Answer(CHECK_ME, "A tray didn't let go of it."))
+            tray.card = _Card(tray.last, Answer(CHECK_ME, "A tray didn't let go of it.", why="stuck"))
             if tray.stuck >= 2:
                 tray.stuck = 0
                 self._hold(f"A tray doesn't open well. It is one place before feeder {self.feeders.index(feeder) + 1}. "
@@ -276,7 +281,7 @@ class RingSorter(Side):
                 card.question.again()
                 card.asked_at = self._hw.now()
             elif card.answer is None and self._hw.now() - card.asked_at > self._s.answer_time:
-                card.answer = Answer(CHECK_ME, "The app took too long.")
+                card.answer = Answer(CHECK_ME, "The app took too long.", why="late")
                 self._late += 1
                 if self._late >= self._s.late_before_help:
                     self._late = 0
@@ -363,15 +368,17 @@ class RingSorter(Side):
         self._see_cards_leave(loads)
         self._finish_moves()
         for tray, number in drops:
-            card, tray.card = tray.card, None
+            card, tray.card, tray.last = tray.card, None, tray.card.question
+            in_check_me = self.bins.bins[number].pile == CHECK_ME
             tray.open = tray.unseen = True
             self.bins.dropped(number)
             self.done_at.append(self._hw.now())
-            self.checked += number == CHECK_ME or card.answer.bin == CHECK_ME
+            self.checked += in_check_me
             self._count(
                 Sorted(
                     card.question.photo_id if card.question else "",
                     number, card.answer.bin, card.answer.reason,
+                    card.answer.why or ("full" if in_check_me and card.answer.bin != CHECK_ME else None),
                 )
             )
         for number in self.bins.bins:

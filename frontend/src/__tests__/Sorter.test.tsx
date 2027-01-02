@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SortBin, SortedCard, SortRunDetail, SortSetup } from "../api/sorter";
 import Sorter from "../components/Sorter";
-import { STARTERS, describeBin, emptyBin } from "../lib/sorter";
+import { STARTERS, describeBin, emptyBin, needsYou, reasonText } from "../lib/sorter";
 
 const reply = (body: unknown, status = 200) => ({ ok: status < 400, status, json: async () => body });
 const mew = { card_id: "m", name: "Mew", set_name: "Base", number: "8", image_small: null };
@@ -193,4 +193,11 @@ describe("making a setup", () => {
     fireEvent.click(button("Add a bin"));
     expect(screen.getByText(/Bin 2 takes everything/)).toBeTruthy();
   });
+});
+
+it("says where a card belongs that the machine put in Check me", () => {
+  const late = row({ bin: 0, reason: "machine_full", belongs_in: "Keep" });
+  expect(reasonText(late)).toBe("Its bin was full. It belongs in Keep");
+  expect(needsYou(late)).toBe(false);
+  expect(reasonText(row({ bin: 0, reason: "blurry" }))).toBe("The photo is blurry");
 });

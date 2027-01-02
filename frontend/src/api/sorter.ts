@@ -48,6 +48,8 @@ export interface SortedCard {
   bin: number;
   bin_name: string;
   reason: string | null;
+  /** The bin for a card that the machine couldn't put there itself. */
+  belongs_in?: string | null;
   card: SorterCard | null;
   variant: string | null;
   price: number | null;

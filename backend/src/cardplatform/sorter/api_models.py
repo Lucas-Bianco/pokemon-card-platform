@@ -70,6 +70,8 @@ class SortedCardOut(BaseModel):
     bin: int
     bin_name: str
     reason: str | None
+    #: The bin for a card that the machine couldn't put there itself.
+    belongs_in: str | None = None
     card: SorterCardOut | None
     variant: str | None
     #: US dollars, with the day the price is from. None is unknown, never zero.
@@ -138,11 +140,21 @@ class MachineMessage(BaseModel):
     urgent: bool = False
 
 
+class MachineMoved(BaseModel):
+    """A card the machine sent to "check me" on its own, whatever it was told."""
+
+    run_id: int
+    photo_id: str = Field(min_length=1, max_length=64)
+    why: Literal["late", "full", "stuck", "stopped"]
+
+
 class MachineReport(BaseModel):
     status: MachineStatus
     messages: list[MachineMessage] = Field(default=[], max_length=100)
+    moved: list[MachineMoved] = Field(default=[], max_length=100)
 
 
 class MachineReply(BaseModel):
+    #: Messages by id and moved cards by photo. What is missing should come again.
     heard: list[str]
     pause: bool

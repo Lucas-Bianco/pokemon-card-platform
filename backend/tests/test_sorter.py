@@ -314,6 +314,37 @@ def test_two_photos_are_looked_at_side_by_side(client, scanner):
     assert client.get(f"/sorter/runs/{run}").json()["counts"] == [0, 2]
 
 
+READY = {"state": "ready", "reason": "", "run": None, "cards": 0, "check_me": 0, "per_hour": None, "bins": []}
+
+
+def test_the_machine_says_which_cards_it_put_in_check_me_itself(client, scanner, prices):
+    run = start(client, {})
+
+    def moved(photo_id, why="full", run_id=run):
+        body = {"status": READY, "moved": [{"run_id": run_id, "photo_id": photo_id, "why": why}]}
+        return client.post("/sorter/machine", json=body).json()["heard"]
+
+    def cards():
+        return {c["photo_id"]: c for c in client.get(f"/sorter/runs/{run}/cards").json()["cards"]}
+
+    # The photo is still being looked at: the machine has to say it again.
+    assert moved("a") == [] and moved("a", run_id=99) == []
+    first = sort(client, run, "a").json()
+    assert first["bin"] != CHECK_ME and first["belongs_in"] is None
+    assert moved("a") == ["a"] and moved("a", "late") == ["a"]
+    now = cards()["a"]
+    assert (now["bin"], now["reason"], now["belongs_in"]) == (CHECK_ME, "machine_full", first["bin_name"])
+    assert now["card"] == first["card"]
+    assert client.get(f"/sorter/runs/{run}").json()["counts"][CHECK_ME] == 1
+
+    # Once the owner has said what it is, that stands.
+    settled = client.post(f"/sorter/cards/{now['id']}/settle", json={"card_id": now["card"]["card_id"]}).json()
+    assert settled["bin"] == first["bin"] and settled["belongs_in"] is None
+    assert moved("a") == ["a"] and cards()["a"]["bin"] == first["bin"]
+    assert client.post("/sorter/machine", json={"status": READY, "moved": [
+        {"run_id": run, "photo_id": "a", "why": "bored"}]}).status_code == 422
+
+
 def test_an_empty_photo_is_check_me(client, scanner):
     scanner.sees(None, "not_found", ())
     assert sort(client, start(client, {}), "p1").json()["reason"] == "no_card"

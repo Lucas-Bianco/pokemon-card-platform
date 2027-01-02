@@ -270,7 +270,7 @@ class NoLink:
     def setups(self):
         raise OSError
 
-    def report(self, status, messages):
+    def report(self, status, messages, moved):
         self.last = json.loads(json.dumps(status))
         return {"heard": [m["id"] for m in messages]}
 

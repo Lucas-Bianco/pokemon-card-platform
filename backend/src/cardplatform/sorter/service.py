@@ -168,6 +168,18 @@ class SorterService:
         self.session.commit()
         return row
 
+    def sent_to_check(self, run_id: int, photo_id: str, why: str) -> bool:
+        """The machine put this card in "check me" on its own. False while the photo isn't known here:
+        it may still be looked at."""
+        row = self.already(run_id, photo_id)
+        if row is None:
+            return False
+        # What the owner said since, or why the app itself was unsure, is worth more.
+        if row.bin != CHECK_ME and not row.settled:
+            row.bin, row.reason = CHECK_ME, f"machine_{why}"
+            self.session.commit()
+        return True
+
     def settle(self, sorted_id: int, card_id: str, variant: str | None) -> SortedCard:
         """The owner says which card, or which printing, this is."""
         row = self._get(SortedCard, sorted_id)

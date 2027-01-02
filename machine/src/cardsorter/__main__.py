@@ -104,8 +104,8 @@ class NoApp:
     def finish(self, run_id: int) -> None:
         pass
 
-    def report(self, status: dict, messages: list[dict]) -> dict:
-        return {"heard": [m["id"] for m in messages]}
+    def report(self, status: dict, messages: list[dict], moved: list[dict]) -> dict:
+        return {"heard": [m["id"] for m in messages] + [m["photo_id"] for m in moved]}
 
 
 def screen(args: argparse.Namespace) -> None:

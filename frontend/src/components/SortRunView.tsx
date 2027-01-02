@@ -73,7 +73,7 @@ function Row({ row, onSettle }: {
             {card && `${card.set_name}, number ${card.number}. `}
             {row.price !== null && formatMoney(row.price)}
           </span>
-          <span>{row.bin === 0 ? reasonText(row.reason) : placeText(row)}</span>
+          <span>{row.bin === 0 ? reasonText(row) : placeText(row)}</span>
         </div>
         {!row.in_collection && row.reason !== "no_card" && (
           <div className="stack-actions">
@@ -249,7 +249,7 @@ export default function SortRunView({ runId, onBack }: { runId: number; onBack: 
             ) : row ? (
               <>
                 <strong>{placeText(row)}</strong>
-                <span>{row.bin === 0 ? reasonText(row.reason) : row.card?.name}{row.price !== null && `, ${formatMoney(row.price)}`}</span>
+                <span>{row.bin === 0 ? reasonText(row) : row.card?.name}{row.price !== null && `, ${formatMoney(row.price)}`}</span>
               </>
             ) : (
               <span className="muted">
